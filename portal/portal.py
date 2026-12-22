@@ -15,6 +15,7 @@ X-Authentik-* headers; the host firewall lets only Caddy reach this port, so the
   /mockup/  the design mockup the app was built from, frozen, sample data only.
   /ai/      copy the player's Cockatrice decks into the AI table (ai.py) and go there.
   /feed/*   the card feed (feed.py writes it), served without sign-in because Oracle cannot sign in.
+  /plugin/* the Claude Code plugin's sign-in and AI seat (plugin.py), with an Authentik bearer token instead.
 
 The Authentik username is the key every app links a player's data to (table `accounts` here;
 Moxfield, Forge and the rest add their own columns or tables keyed the same way).
@@ -212,6 +213,8 @@ class Store:
 
         custom_cards.migrate(self)
         proxies.migrate(self)
+        import plugin  # imported late, as moxfield: it imports this module
+        plugin.migrate(self)
         friends.migrate(self)
 
     def settings_of(self, who):
@@ -380,7 +383,8 @@ class Portal:
         if path == "/account/link":
             if linked:
                 return "err", f"You already have the account {linked}."
-            if self.store.owner_of(name):
+            import plugin
+            if self.store.owner_of(name) or plugin.is_seat(self.store, name):
                 return "err", f"{name} is already linked to someone."
             if not check_password(pw, self.store.user_hash(name) or ""):
                 return "err", "That name and password don't match an account here."
@@ -537,6 +541,10 @@ def make_handler(portal: Portal):
                 return self._send(200, "ok")
             if path.startswith("/feed/") and not post:
                 return self._feed(path.removeprefix("/feed/"))
+            if path.startswith("/plugin/"):
+                # The Claude Code plugin: no forward-auth here, plugin.py checks its Authentik bearer token.
+                import plugin
+                return self._bytes(*plugin.handle(portal, method, path, self.headers.get("Authorization", "")))
             who, display, email, groups = self._who()
             if not who:
                 return self._send(403, page("Forbidden", "<p>Sign in through the portal.</p>"))

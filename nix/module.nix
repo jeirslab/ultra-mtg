@@ -71,6 +71,8 @@ let
     webDir = cfg.webatrice;
     playHost = cfg.playHost;
     lanHost = cfg.lanHost;
+    pluginUserinfoUrl = cfg.portal.plugin.userinfoUrl;
+    pluginGroups = cfg.portal.plugin.groups;
     dbSocket = "/run/mysqld/mysqld.sock";
     dbUser = "ultra-mtg-portal";
   }));
@@ -118,6 +120,21 @@ in
         description = "Addresses allowed to reach the portal port: the reverse proxy doing Authentik forward-auth. The portal trusts its X-Authentik-* headers.";
       };
       adminGroups = lib.mkOption { type = lib.types.listOf lib.types.str; default = [ "platform-admins" ]; };
+      # The Claude Code plugin (LAB-17, portal/plugin.py): /plugin/* takes an Authentik access token instead of
+      # forward-auth, so the reverse proxy must pass /plugin/* through without it.
+      plugin = {
+        userinfoUrl = lib.mkOption {
+          type = lib.types.nullOr lib.types.str;
+          default = null;
+          example = "https://auth.example.com/application/o/userinfo/";
+          description = "Authentik's OAuth userinfo endpoint, which checks the plugin's token; null switches /plugin/* off.";
+        };
+        groups = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [ "platform-admins" "users" "mtg" ];
+          description = "Authentik groups whose members may use the plugin (get an AI seat).";
+        };
+      };
       logoutUrl = lib.mkOption { type = lib.types.str; default = "/outpost.goauthentik.io/sign_out"; };
       apps = lib.mkOption {
         type = lib.types.listOf (lib.types.submodule {

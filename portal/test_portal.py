@@ -21,6 +21,7 @@ class FakeStore:
         self.decks_ = {}   # cockatrice name -> [(id, name, uploaded, .cod, from Moxfield)]
 
     def decks(self, who): return self.decks_.get(self.links.get(who), [])
+    def _q(self, db, sql, args=()): return 0, []  # plugin.py's ai_seats: none here
 
     def settings_of(self, who): return {k: v for (w, k), v in self.settings.items() if w == who}
 
