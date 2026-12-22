@@ -99,6 +99,15 @@ class Maker(Base):
         self.assertEqual(Fake.seen, [])  # the LLM is not woken for nothing
         self.assertEqual(cm.CardMaker(self.c, {}).hub_card(), "")
 
+    def test_available(self):
+        app = portal.Portal(SqliteStore(), {**self.cfg, "apps": [{"name": "Maker", "status": "live", "url": "https://x/card-maker"}]})
+        self.assertIn(">available<", app.apps_table())
+        app.maker.cfg = {**app.maker.cfg, "comfyUrl": "http://127.0.0.1:1"}
+        self.assertIn(">available<", app.apps_table())  # cached
+        app.maker._seen = (-60.0, True)
+        self.assertIn(">unavailable<", app.apps_table())
+        self.assertIn(">unavailable<", app.maker.page("a"))
+
     def test_route(self):
         port = serve(self, portal.make_handler(portal.Portal(SqliteStore(), self.cfg)))
 

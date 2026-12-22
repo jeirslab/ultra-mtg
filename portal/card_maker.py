@@ -212,6 +212,7 @@ class CardMaker:
         self.cfg = cfg.get("cardMaker") or {}
         self.drafts = {}  # one preview per player, lost on restart
         self.busy = threading.Lock()  # one card at a time: the GPUs are shared
+        self._seen = (0.0, False)  # (when, both services answered)
 
     def _key(self) -> str:
         # systemd LoadCredential (nix/card-maker.nix)
@@ -221,6 +222,25 @@ class CardMaker:
                 return f.read().strip()
         except OSError:
             return ""
+
+    def available(self) -> bool:
+        """Do ComfyUI (started by hand, so often off) and the LLM gateway answer now? Cached 30 s."""
+        when, ok = self._seen
+        if time.monotonic() - when < 30:
+            return ok
+        key = self._key()
+        try:
+            _read(self.cfg["comfyUrl"].rstrip("/") + "/system_stats", MAX_REPLY, timeout=3)
+            _read(self.cfg["llmUrl"].rstrip("/") + "/models", MAX_REPLY,
+                  headers={"Authorization": f"Bearer {key}"} if key else None, timeout=3)
+            ok = True
+        except (OSError, MakerError):
+            ok = False
+        self._seen = (time.monotonic(), ok)
+        return ok
+
+    def status_tag(self) -> str:
+        return "<span class=tag>available</span>" if self.available() else "<span class='tag off'>unavailable</span>"
 
     def generate(self, who: str, prompt: str) -> dict:
         prompt = prompt.strip()
@@ -274,11 +294,16 @@ class CardMaker:
     def hub_card(self) -> str:
         if not self.cfg:
             return ""
-        return ("<div class=card><h2>AI card maker</h2><p class=muted>Describe a silly card, get it written and drawn.</p>"
+        return (f"<div class=card><h2>AI card maker</h2><p>{self.status_tag()}</p>"
+                "<p class=muted>Describe a silly card, get it written and drawn.</p>"
                 "<p><a href=/card-maker>Make a card</a></p></div>")
 
     def page(self, who: str) -> str:
         e, draft, preview = html.escape, self.drafts.get(who), ""
+        status = ""
+        if self.cfg:
+            status = f"<p>{self.status_tag()}" + ("" if self.available() else
+                                                  " The AI is off right now. Ask an admin to start it.") + "</p>"
         if draft:
             data = base64.b64encode(draft["image"]).decode()
             preview = (f"<div class=card><img src='data:image/jpeg;base64,{data}' width=372 alt='{e(draft['card']['name'])}'>"
@@ -287,7 +312,7 @@ class CardMaker:
                        f"<input type=text name=name maxlength={CAPS['name']} value='{e(draft['card']['name'])}'><br>"
                        "<button>Save to the shared set</button></form></div>")
         return ("<p class=muted><a href=/>&larr; Portal</a> &middot; <a href=/custom>Custom cards</a></p><h1>AI card maker</h1>"
-                "<div class=card><form method=post action=/card-maker><label>What should the card be?</label>"
+                f"{status}<div class=card><form method=post action=/card-maker><label>What should the card be?</label>"
                 f"<textarea name=prompt rows=3 cols=50 maxlength={MAX_PROMPT} required>{e(draft['prompt'] if draft else '')}"
                 "</textarea><br><button>Make it</button></form>"
                 "<p class=muted>Takes a minute or two; leave the page open.</p></div>" + preview)

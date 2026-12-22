@@ -17,6 +17,11 @@ let
     sourceRoot = "${src.name}/web";
     npmDepsHash = "sha256-8nGXXEgr05ScDsVGFpOgGRE2B3YWFyBfNPLtpWsrqvY=";
     env.GRIMORIO_BUILD = version;
+    # "Classic Forge" needs Docker and noVNC, which this setup does not run: only Grimorio's own table is offered.
+    postPatch = ''
+      substituteInPlace src/Play.jsx --replace-fail "native && modo === 'grimorio'" "native"
+      sed -i "/setModo('classico')/,+1d" src/Play.jsx
+    '';
     buildPhase = "npx vite build --logLevel warn";
     installPhase = "cp -r dist $out";
   };
@@ -33,6 +38,7 @@ stdenvNoCC.mkDerivation {
   pname = "grimorio";
   inherit version src;
   nativeBuildInputs = [ python3 jdk17_headless unzip ];
+  # Shared settings are admin-only.
   # A public-tunnel button and "join another server by URL" have no place behind our sign-in.
   patches = [ ./grimorio.patch ];
   postPatch = "patchShebangs build/forge/build.sh";

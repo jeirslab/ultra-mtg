@@ -1,6 +1,8 @@
 # services.ultra-mtg.ai: play your decks against an AI (LAB-11). Grimório with Forge, on its own hostname (its web app
 # calls /api at the root), behind the same Authentik forward-auth: the proxy sets Remote-User to the Authentik
 # username, which owns the decks. The portal's /ai/ copies the player's Cockatrice decks in and redirects there.
+# Settings everyone shares (AI keys, data folder, backups, update) are for portal.adminGroups (grimorio.patch), so the
+# proxy must also set X-Authentik-Groups and drop the caller's copy.
 # A game is a Java process of up to ~2.5 GB.
 self:
 { config, lib, pkgs, ... }:
@@ -46,6 +48,7 @@ in
         GRIMORIO_FORGE_DIR = "${ai.package}/forge";
         GRIMORIO_VERSION = ai.package.version;
         PYTHONUNBUFFERED = "1";
+        GRIMORIO_ADMIN_GROUPS = lib.concatStringsSep "|" cfg.portal.adminGroups;
       };
       # Card data is read-only and versioned with the package.
       preStart = ''

@@ -1,6 +1,19 @@
---- a/server.py	2026-12-22 03:13:39.862168241 -0800
-+++ b/server.py	2026-12-22 03:13:39.883168523 -0800
-@@ -433,6 +433,8 @@
+--- a/server.py	2026-12-22 03:52:23.867245533 -0800
++++ b/server.py	2026-12-22 03:52:23.856398888 -0800
+@@ -392,6 +392,12 @@
+         # escritas só a partir das páginas deste Grimório; a app de um amigo e os outros aparelhos vêm com Bearer (sem cookies)
+         if method not in ("GET", "HEAD") and not guests.bearer(self.headers) and self.other_site():
+             return self.json({"erro": "Pedido recusado: não veio deste Grimório."}, 403)
++        # ultra-mtg: what everyone shares (AI keys, data folder, backups, sync, update) is for admins; the proxy sets the groups
++        if (p.startswith(("/api/backup", "/api/sync", "/api/storage", "/api/devices"))
++                or method not in ("GET", "HEAD") and p.startswith(("/api/ia/config", "/api/sim/settings", "/api/update", "/api/friends"))):
++            groups = set((self.headers.get("X-Authentik-Groups") or "").split("|"))
++            if not groups & set(os.environ.get("GRIMORIO_ADMIN_GROUPS", "").split("|")) - {""}:
++                return self.json({"erro": "Only admins can change this."}, 403)
+         if devsync.route(self, method, p, ARGS.data_dir, db):  # outro aparelho do dono (pelo código ou pelo token dele: devsync.py)
+             return None
+         if p.startswith("/avatars/") and method == "GET":  # imagens de perfil: nomes ao acaso, para todos (avatars.serve)
+@@ -433,6 +439,8 @@
              return self.json({"guest": None, "expired": bool(guests.cookie_token(self.headers)), "guestHost": guests.is_guest_host(self.headers)})
          if guests.is_guest_host(self.headers) and not guests.public_ok(method, p):
              return self.json({"erro": "Precisas de um convite para entrar.", "code": "invite"}, 403)
