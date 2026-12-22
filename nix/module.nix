@@ -49,6 +49,9 @@ let
       "roomlist\\size" = 1;
       "roomlist\\1\\name" = cfg.roomName;
       "roomlist\\1\\autojoin" = true;
+      # Both must say "none": servatrice reads a missing privilegelevel as "" and lets only moderators join the room.
+      "roomlist\\1\\permissionlevel" = "none";
+      "roomlist\\1\\privilegelevel" = "none";
       "roomlist\\1\\joinmessage" = "Welcome to ${cfg.roomName}. Grab a seat and make a game.";
     };
   } cfg.servatriceSettings);
