@@ -9,6 +9,7 @@ X-Authentik-* headers; the host firewall lets only Caddy reach this port, so the
   /admin    for members of the admin groups: every Cockatrice account, set password, admin, ban, delete.
   /web/     Webatrice (Cockatrice in the browser); /web/session.json hands it the server and the player's login.
   /web/deck-import?url=  a Moxfield or Archidekt deck link as {name, text} for Webatrice's importer.
+  /custom   players' own cards and sets (custom_cards.py).
   /feed/*   the card feed (feed.py writes it), served without sign-in because Oracle cannot sign in.
 
 The Authentik username is the key every app links a player's data to (table `accounts` here;
@@ -34,6 +35,9 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # python -I leaves the script's folder out
+import custom_cards  # noqa: E402
 
 ALNUM = string.digits + string.ascii_uppercase + string.ascii_lowercase
 MIN_NAME, MAX_NAME, MIN_PW = 3, 35, 8
@@ -195,6 +199,8 @@ class Store:
                 " updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,"
                 " PRIMARY KEY (authentik_user, k))")
 
+        custom_cards.migrate(self)
+
     def settings_of(self, who):
         return dict(self._q("ultra_mtg", "SELECT k, v FROM settings WHERE authentik_user=%s", (who,))[1])
 
@@ -293,6 +299,7 @@ class Portal:
     def __init__(self, store, cfg: dict):
         self.store, self.cfg = store, cfg
         self.admin_groups = set(cfg.get("adminGroups", []))
+        self.custom = custom_cards.CustomCards(store, cfg)
 
     # ---- hub
     def hub(self, who: str, display: str, is_admin: bool, msg: str = "") -> str:
@@ -324,7 +331,7 @@ class Portal:
         admin = "<p><a href=/admin>User admin</a></p>" if is_admin else ""
         return page(c["title"],
                     f"<p class=muted>Signed in as <b>{e(display or who)}</b> &middot; <a href='{e(c['logoutUrl'])}'>Sign out</a></p>"
-                    f"<h1>{e(c['title'])}</h1>{msg}{apps}<div class=card><h2>Cockatrice</h2>{acct}</div>{settings}{feed}" + admin)
+                    f"<h1>{e(c['title'])}</h1>{msg}{apps}<div class=card><h2>Cockatrice</h2>{acct}</div>{settings}{feed}{self.custom.hub_card()}" + admin)
 
     def apps_table(self) -> str:
         e, c = html.escape, self.cfg
@@ -482,6 +489,8 @@ def make_handler(portal: Portal):
             self.wfile.write(b)
 
         def _feed(self, name: str) -> None:
+            if portal.custom.serve_feed(self, name):
+                return None
             if name not in FEED_FILES:
                 return self._send(404, page("Not found", "<p>No such feed file.</p>"))
             path = os.path.join(portal.cfg.get("feedDir", ""), name)
@@ -546,7 +555,12 @@ def make_handler(portal: Portal):
                 return self._send(403, page("Forbidden", "<p>Cross-site request refused.</p>"))
             is_admin = bool(groups & portal.admin_groups)
             form = {}
-            if post:
+            if post and path == "/custom":
+                n = int(self.headers.get("Content-Length", 0) or 0)
+                if not 0 <= n <= custom_cards.MAX_UPLOAD:
+                    return self._send(413, page("Too large", "<p>That upload is too large. <a href=/custom>Back</a></p>"))
+                form = custom_cards.parse_form(self.headers.get("Content-Type", ""), self.rfile.read(n))
+            elif post:
                 n = int(self.headers.get("Content-Length", 0) or 0)
                 form = {k: v[0] for k, v in urllib.parse.parse_qs(self.rfile.read(min(n, 65536)).decode("utf-8")).items()}
             try:
@@ -555,6 +569,10 @@ def make_handler(portal: Portal):
                         return self._send(403, page("Forbidden", "<p>Admins only.</p>"))
                     msg = note(*portal.admin_post(form)) if post else ""
                     return self._send(200, portal.admin(who, msg))
+                if path == "/custom":
+                    msg = note(*portal.custom.post(who, is_admin, form)) if post else ""
+                    body = msg + portal.custom.page(who, is_admin)
+                    return self._send(200, page("Custom cards", body))
                 if post and path == "/settings":
                     return self._send(200, portal.hub(who, display, is_admin, note(*portal.settings_post(who, form))))
                 if post and path.startswith("/account/"):

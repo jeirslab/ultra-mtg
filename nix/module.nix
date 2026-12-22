@@ -59,6 +59,8 @@ let
   portalConfig = pkgs.writeText "ultra-mtg-portal.json" (builtins.toJSON {
     inherit (cfg.portal) title port adminGroups apps logoutUrl host ticketUrl;
     inherit feedDir;
+    customDir = "/var/lib/ultra-mtg-custom";
+    customMaxPerUser = cfg.customCards.maxPerUser;
     webDir = cfg.webatrice;
     playHost = cfg.playHost;
     lanHost = cfg.lanHost;
@@ -67,6 +69,8 @@ let
   });
 in
 {
+  imports = [ ./custom-cards.nix ];
+
   options.services.ultra-mtg = {
     enable = lib.mkEnableOption "the ultra-mtg Cockatrice server and portal";
     servatrice = lib.mkOption {
