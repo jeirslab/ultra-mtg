@@ -25,18 +25,11 @@ Scryfall, EDHREC, Moxfield, combos, rules) behind `portal/mtg_mcp.py`, which add
 
 ## Playing with your own Claude Code (LAB-17)
 
-`claude-plugin/` is a Claude Code plugin (this repository is its marketplace). It signs the player in to
-Authentik with a device code (client `ultra-mtg-cli`) and asks the portal for their **AI seat**: a second
-Cockatrice account, `<their name>-ai`, that their Claude Code plays as. The portal serves `/plugin/*` with that
-bearer token instead of forward-auth (`portal/plugin.py`, `services.ultra-mtg.portal.plugin`). So far it signs
-in; game tools come next.
-
-    /plugin marketplace add jeirslab/ultra-mtg
-    /plugin install ultra-mtg@ultra-mtg
-
-Then ask Claude to log in to ultra-mtg (the `ultra-mtg:login` skill), or from a terminal:
-`node claude-plugin/server/cli.mjs login`. The sign-in and the seat's password are kept in
-`~/.config/ultra-mtg/plugin.json` (mode 600). `checks.claude-plugin` tests it.
+The Claude Code plugin lives in its own public repository,
+[jeirslab/ultra-mtg-claude](https://git.jeirslab.xyz/jeirslab/ultra-mtg-claude), which is also its marketplace. It
+signs the player in to Authentik with a device code (client `ultra-mtg-cli`) and asks the portal for their **AI
+seat**: a second Cockatrice account, `<their name>-ai`, that their Claude Code plays as. The portal serves
+`/plugin/*` with that bearer token instead of forward-auth (`portal/plugin.py`, `services.ultra-mtg.portal.plugin`).
 
 ## One identity, linked data
 
@@ -60,7 +53,7 @@ same player.
 | `portal/card_maker.py` | AI card maker at `/card-maker` (`services.ultra-mtg.cardMaker`): LLM text, ComfyUI art, our own frame; saved as set `AICM` |
 | `portal/moxfield.py`, `nix/moxfield.nix` | Moxfield deck sync: the app's button and daily unit |
 | `portal/ai.py`, `nix/ai.nix`, `nix/grimorio.nix` | Play against the AI (LAB-11): Grimório + Forge (`services.ultra-mtg.ai`); Grimório is PolyForm Noncommercial |
-| `portal/plugin.py`, `claude-plugin/` | The Claude Code plugin's sign-in and AI seat (LAB-17) |
+| `portal/plugin.py` | The Claude Code plugin's sign-in and AI seat (LAB-17) |
 | `portal/test_portal.py` | Its tests (`nix flake check`, or `python3 -m unittest test_portal` in `portal/`) |
 
 ## How it is deployed
