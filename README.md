@@ -35,6 +35,7 @@ same player.
 | `portal/proxies.py` | `/proxies`: a deck as a print-ready PDF (3x3, 63x88 mm) or an MPC Autofill order (LAB-13) |
 | `portal/card_maker.py` | AI card maker at `/card-maker` (`services.ultra-mtg.cardMaker`): LLM text, ComfyUI art, our own frame; saved as set `AICM` |
 | `portal/moxfield.py`, `nix/moxfield.nix` | Moxfield deck sync: hub button and daily unit |
+| `portal/ai.py`, `nix/ai.nix`, `nix/grimorio.nix` | Play against the AI (LAB-11): Grimório + Forge (`services.ultra-mtg.ai`); Grimório is PolyForm Noncommercial |
 | `portal/test_portal.py` | Its tests (`nix flake check`, or `python3 -m unittest test_portal` in `portal/`) |
 | `portal/art.py` | Card art per player (LAB-5): the /art picker, the desktop Cockatrice URL template `/feed/art/<token>?card=!name!`, a Webatrice service worker |
 

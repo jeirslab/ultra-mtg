@@ -9,7 +9,7 @@ buildNpmPackage {
   src = fetchgit {
     url = "https://git.jeirslab.xyz/jeirslab/webatrice.git";
     rev = "58aea892bdae77aaa7d9969deff40064589c796c";
-    hash = "sha256-dR5C919wEo+yFqaZZbbAJgqWX6gUTKA4yffW18lHhmQ=";
+    hash = "sha256-0LmZiKFvFuOg9QQsyPYnuwde71c7WsKQ/DVtjdnT80Y=";
   };
   nodejs = nodejs_22;
   npmDepsHash = "sha256-aW5OTdsxNF7bym8kQZ+PBPCbij4X9xot9GjVpvoK3Ts=";

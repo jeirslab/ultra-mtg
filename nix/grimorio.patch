@@ -1,0 +1,11 @@
+--- a/server.py	2026-12-22 03:13:39.862168241 -0800
++++ b/server.py	2026-12-22 03:13:39.883168523 -0800
+@@ -433,6 +433,8 @@
+             return self.json({"guest": None, "expired": bool(guests.cookie_token(self.headers)), "guestHost": guests.is_guest_host(self.headers)})
+         if guests.is_guest_host(self.headers) and not guests.public_ok(method, p):
+             return self.json({"erro": "Precisas de um convite para entrar.", "code": "invite"}, 403)
++        if p.startswith(("/api/share", "/api/rooms/remote")):  # ultra-mtg: no public tunnel, no fetching other servers
++            return self.json({"erro": "Disabled on this server."}, 403)
+         if p.startswith("/api/share") and method in ("GET", "POST"):  # partilhar pela internet (túnel da Cloudflare)
+             return self.json(*reversed(share.route(method, p, ARGS.data_dir, ARGS.port, getattr(ARGS, "host", "0.0.0.0"), self.body() if method == "POST" else None)))
+         if p == "/api/rooms/remote" and method == "POST":  # entrar na sala de outro Grimório como o meu perfil, com os meus decks
