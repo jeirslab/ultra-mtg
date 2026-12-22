@@ -55,29 +55,9 @@ const SAMPLE = (() => {
       "Vigilance": "Attacking doesn't cause this creature to tap.",
       "Ward": "Whenever this becomes the target of an opponent's spell or ability, counter it unless they pay the ward cost.",
     },
-    cockatriceDecks: [
-      { name: "Krenko goblins", cards: 100, when: "2 days ago", list: ["Krenko, Mob Boss","Goblin Guide","Lightning Bolt","Sol Ring","Arcane Signet","Command Tower"] },
-      { name: "Elves (pauper night)", cards: 60, when: "last week", list: ["Llanowar Elves","Sakura-Tribe Elder","Cultivate","Forest"] },
-      { name: "Kitchen table blue", cards: 60, when: "November", list: ["Counterspell","Mulldrifter","Rhystic Study","Island"] },
-    ],
-    moxfieldDecks: [
-      { name: "Atraxa superfriends", cards: 100, when: "synced today", list: ["Atraxa, Praetors' Voice","Sol Ring","Arcane Signet","Cultivate","Swords to Plowshares","Wrath of God","Birds of Paradise","Command Tower","Llanowar Elves","Sakura-Tribe Elder","Serra Angel","Solemn Simulacrum","Mulldrifter","Kodama's Reach","Counterspell","Rhystic Study","Forest","Island"] },
-      { name: "Muldrotha value", cards: 100, when: "synced today", list: ["Muldrotha, the Gravetide","Solemn Simulacrum","Mulldrifter","Kodama's Reach","Dark Ritual","Sol Ring"] },
-    ],
   };
 })();
 
 // Everything the views that are not wired up yet show: phase 2 replaces each with API calls and deletes its keys.
 SAMPLE.official = OFFICIAL_SAMPLE;
 SAMPLE.conn = { Grok: false, ChatGPT: false, Claude: false };
-SAMPLE.groups = [{ name: "Closeted Magical Gays", members: ["ultra-bot", "Kel", "Sam", "Dani", "Rowan"] }, { name: "Thursday pauper", members: ["ultra-bot", "Sam"] }];
-SAMPLE.share = { results: true, replays: false, cards: true, decks: false };
-SAMPLE.feed = [
-  { who: "Kel", kind: "games", when: "2 hours ago", text: "beat you in a Commander game", result: "You lost", detail: "Krenko goblins beat Atraxa superfriends, 11 turns" },
-  { who: "Sam", kind: "cards", when: "3 hours ago", text: "made a card", card: "Pigeon of Paradise" },
-  { who: "Dani", kind: "games", when: "yesterday", text: "lost to you", result: "You won", detail: "Elves (pauper night) beat Azorius flyers, 8 turns" },
-  { who: "Rowan", kind: "decks", when: "yesterday", text: "made a deck", detail: "Host's Hostile Takeover, 100 cards" },
-  { who: "Kel", kind: "cards", when: "2 days ago", text: "made a card", card: "Absolutely Not" },
-  { who: "Sam", kind: "games", when: "3 days ago", text: "played with you in a four-player game", result: "Rowan won", detail: "Muldrotha value, Krenko goblins and two more, 19 turns" },
-  { who: "Rowan", kind: "cards", when: "last week", text: "made a card", card: "Board Wipe Brenda" },
-];

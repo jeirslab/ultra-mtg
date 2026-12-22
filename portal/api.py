@@ -16,6 +16,8 @@ worked answers {"message": text}. portal.py has already checked sign-in and, for
   POST /api/account/password {password, confirm}
   POST /api/avatar           multipart, field "image"
   /api/catalog, /api/cards*  the card editor, collection and community (cards_api.py)
+  /api/proxies...            proxy sheets (proxies.py)
+  /api/groups...             friend groups and their feed (friends.py)
 """
 import hashlib
 import json
@@ -30,6 +32,8 @@ from typing import NamedTuple
 import ai
 import cards_api
 import custom_cards
+import friends
+import proxies
 
 MAX_BODY = 1 << 16
 CACHE_MAX = 20000
@@ -268,6 +272,19 @@ ROUTES = [
     ("POST", r"cards/([0-9a-f]{16})", cards_api.post_card, custom_cards.MAX_IMAGE + MAX_BODY),
     ("DELETE", r"cards/([0-9a-f]{16})", cards_api.delete_card, MAX_BODY),
     ("POST", r"cards/([0-9a-f]{16})/hidden", cards_api.post_hidden, MAX_BODY),
+    ("GET", r"proxies", proxies.get_sheets, 0),
+    ("POST", r"proxies/paste", proxies.post_paste, MAX_BODY),
+    ("GET", r"proxies/(\d{1,10}|custom|paste)", proxies.get_sheet, 0),
+    ("PUT", r"proxies/(\d{1,10}|custom|paste)", proxies.put_sheet, MAX_BODY),
+    ("POST", r"proxies/(\d{1,10}|custom|paste)/add", proxies.post_add, MAX_BODY),
+    ("POST", r"proxies/(\d{1,10}|custom|paste)/order", proxies.post_order, MAX_BODY),
+    ("GET", r"groups", friends.get_groups, 0),
+    ("POST", r"groups", friends.post_group, MAX_BODY),
+    ("POST", r"groups/join", friends.post_join, MAX_BODY),
+    ("PUT", r"groups/share", friends.put_share, MAX_BODY),
+    ("POST", r"groups/(\d{1,10})/(leave|invite|revoke)", friends.post_action, MAX_BODY),
+    ("GET", r"groups/(\d{1,10})/feed", friends.get_feed, 0),
+    ("GET", r"groups/(\d{1,10})/decks/(\d{1,10})", friends.get_friend_deck, 0),
 ]
 
 
