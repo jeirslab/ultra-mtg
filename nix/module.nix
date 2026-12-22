@@ -56,6 +56,7 @@ let
   portalConfig = pkgs.writeText "ultra-mtg-portal.json" (builtins.toJSON {
     inherit (cfg.portal) title port adminGroups apps logoutUrl host ticketUrl;
     inherit feedDir;
+    webDir = cfg.webatrice;
     playHost = cfg.playHost;
     lanHost = cfg.lanHost;
     dbSocket = "/run/mysqld/mysqld.sock";
@@ -69,6 +70,12 @@ in
       type = lib.types.package;
       default = self.packages.${system}.servatrice;
       defaultText = lib.literalExpression "ultra-mtg.packages.\${system}.servatrice";
+    };
+    webatrice = lib.mkOption {
+      type = lib.types.package;
+      default = self.packages.${system}.webatrice;
+      defaultText = lib.literalExpression "ultra-mtg.packages.\${system}.webatrice";
+      description = "Webatrice build the portal serves at /web/ (signed-in players only).";
     };
     serverName = lib.mkOption { type = lib.types.str; default = "ultra-mtg"; };
     roomName = lib.mkOption { type = lib.types.str; default = "ultra-mtg"; };

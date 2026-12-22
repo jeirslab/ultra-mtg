@@ -12,6 +12,7 @@
       packages = forAll (pkgs: rec {
         servatrice = pkgs.callPackage ./nix/servatrice.nix { };
         portal = pkgs.callPackage ./nix/portal.nix { };
+        webatrice = pkgs.callPackage ./nix/webatrice.nix { inherit servatrice; };
         default = portal;
       });
 

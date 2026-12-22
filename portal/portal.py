@@ -7,6 +7,7 @@ X-Authentik-* headers; the host firewall lets only Caddy reach this port, so the
             Cockatrice account (create, link, change password) and the card feed.
   /settings POST: the player's per-app settings (SETTINGS below), e.g. the Moxfield username the sync reads.
   /admin    for members of the admin groups: every Cockatrice account, set password, admin, ban, delete.
+  /web/     Webatrice (Cockatrice in the browser); /web/session.json hands it the server and the player's login.
   /feed/*   the card feed (feed.py writes it), served without sign-in because Oracle cannot sign in.
 
 The Authentik username is the key every app links a player's data to (table `accounts` here;
@@ -21,6 +22,7 @@ import hashlib
 import html
 import http.server
 import json
+import mimetypes
 import os
 import re
 import secrets
@@ -204,7 +206,8 @@ class Portal:
         name = self.store.link_of(who)
         e = html.escape
         if name:
-            acct = (f"<p>Your Cockatrice account is <b>{e(name)}</b>.</p>"
+            acct = (f"<p>Your Cockatrice account is <b>{e(name)}</b>. <a href=/web/><b>Play in your browser</b></a> "
+                    "(signs you in; if you close the tab mid-game, open it again to go back to the game).</p>"
                     f"<p class=muted>In Cockatrice: <i>Connect</i>, host <code>{e(c['playHost'])}</code>, port <code>443</code> "
                     f"(websocket), or <code>{e(c['lanHost'])}:4747</code> at home. Log in as <code>{e(name)}</code>.</p>"
                     "<details><summary>Change your Cockatrice password</summary>"
@@ -243,6 +246,17 @@ class Portal:
             return ""
         return ("<div class=card><h2>Apps</h2><table><tr><th>App</th><th>What it's for</th><th>Status</th><th>Ticket</th></tr>"
                 f"{rows}</table></div>")
+
+    def web_session(self, who: str) -> dict:
+        """What the Webatrice build reads at start: this server, and the player's login if they have an account.
+        hashedPassword is the stored salted hash, which servatrice accepts as a login (Webatrice's own
+        "remember password" keeps the same value). Only ever sent to its owner, behind Authentik."""
+        c, name = self.cfg, self.store.link_of(who)
+        s = {"name": c["title"], "host": c["playHost"], "port": "443"}
+        h = self.store.user_hash(name) if name else None
+        if h:
+            s.update(userName=name, hashedPassword=h)
+        return s
 
     def settings_card(self, who: str) -> str:
         e, saved, fields = html.escape, self.store.settings_of(who), ""
@@ -377,23 +391,47 @@ def make_handler(portal: Portal):
             if name not in FEED_FILES:
                 return self._send(404, page("Not found", "<p>No such feed file.</p>"))
             path = os.path.join(portal.cfg.get("feedDir", ""), name)
+            if not self._file(path, FEED_FILES[name], "no-cache"):
+                return self._send(503, page("Not ready", "<p>The card feed has not been downloaded yet.</p>"))
+
+        def _web(self, rest: str) -> None:
+            root = os.path.realpath(portal.cfg.get("webDir", "") or "/nonexistent")
+            path = os.path.realpath(os.path.join(root, rest or "index.html"))
+            if not path.startswith(root + os.sep) or not os.path.isfile(path):
+                return self._send(404, page("Not found", "<p><a href=/web/>Webatrice</a></p>"))
+            ctype = mimetypes.guess_type(path)[0] or "application/octet-stream"
+            # Vite names assets by content hash, so they never change; everything else is checked each time.
+            cache = "public, max-age=31536000, immutable" if rest.startswith("assets/") else "no-cache"
+            self._file(path, ctype, cache)
+
+        def _json(self, obj) -> None:
+            b = json.dumps(obj).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(b)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(b)
+
+        def _file(self, path: str, ctype: str, cache: str) -> bool:
             try:
                 f = open(path, "rb")
             except OSError:
-                return self._send(503, page("Not ready", "<p>The card feed has not been downloaded yet.</p>"))
+                return False
             with f:
                 st = os.fstat(f.fileno())
                 self.send_response(200)
-                self.send_header("Content-Type", FEED_FILES[name])
+                self.send_header("Content-Type", ctype)
                 self.send_header("Content-Length", str(st.st_size))
                 self.send_header("Last-Modified", email.utils.formatdate(st.st_mtime, usegmt=True))
-                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Cache-Control", cache)
                 self.end_headers()
                 try:
                     while chunk := f.read(1 << 20):
                         self.wfile.write(chunk)
                 except (BrokenPipeError, ConnectionResetError):
                     pass  # the client went away mid-download
+            return True
 
         def _who(self):
             return (self.headers.get("X-Authentik-Username", ""), self.headers.get("X-Authentik-Name", ""),
@@ -427,6 +465,12 @@ def make_handler(portal: Portal):
                     return self._send(200, portal.hub(who, display, is_admin, note(*portal.settings_post(who, form))))
                 if post and path.startswith("/account/"):
                     return self._send(200, portal.hub(who, display, is_admin, note(*portal.account_post(path, who, email, form))))
+                if path == "/web/session.json" and not post:
+                    return self._json(portal.web_session(who))
+                if path in ("/web", "/web/") and not post:
+                    return self._web("")
+                if path.startswith("/web/") and not post:
+                    return self._web(path.removeprefix("/web/"))
                 if path == "/" and not post:
                     return self._send(200, portal.hub(who, display, is_admin))
                 return self._send(404, page("Not found", "<p><a href=/>Portal</a></p>"))

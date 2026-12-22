@@ -44,8 +44,12 @@ class FakeStore:
         return [(n, a, act, "2026-12-21", self.owner_of(n)) for n, (h, a, act) in self.users_.items()]
 
 
-FEED = tempfile.mkdtemp()
-CFG = {"feedDir": FEED, "host": "portal.example", "title": "ultra-mtg", "playHost": "play.example", "lanHost": "10.0.0.1", "logoutUrl": "/logout",
+FEED, WEB = tempfile.mkdtemp(), tempfile.mkdtemp()
+os.makedirs(os.path.join(WEB, "assets"))
+for _name in ("index.html", "assets/app-1.js"):
+    with open(os.path.join(WEB, _name), "w") as _f:
+        _f.write("x")
+CFG = {"feedDir": FEED, "webDir": WEB, "host": "portal.example", "title": "ultra-mtg", "playHost": "play.example", "lanHost": "10.0.0.1", "logoutUrl": "/logout",
        "adminGroups": ["platform-admins"], "ticketUrl": "https://t.example/",
        "apps": [{"name": "Forge", "url": "https://forge.example", "description": "vs AI", "status": "live", "ticket": "LAB-11"},
                 {"name": "Proxies", "url": None, "description": "print", "status": "planned", "ticket": "LAB-13"}]}
@@ -100,6 +104,12 @@ class Logic(unittest.TestCase):
         self.assertEqual(self.p.admin_post({"action": "delete", "name": "dave1"})[0], "ok")
         self.assertNotIn("dave1", self.s.users_)
 
+    def test_web_session(self):
+        base = {"name": "ultra-mtg", "host": "play.example", "port": "443"}
+        self.assertEqual(self.p.web_session("eve"), base)                                   # no account: server only
+        self.s.create_user("eve1", "SALTSALTSALTSALThash", ""); self.s.link("eve", "eve1")
+        self.assertEqual(self.p.web_session("eve"), {**base, "userName": "eve1", "hashedPassword": "SALTSALTSALTSALThash"})
+
     def test_settings(self):
         self.assertEqual(self.p.settings_post("eve", {"moxfield_user": "eve<script>"})[0], "err")
         self.assertEqual(self.s.settings, {})
@@ -142,6 +152,16 @@ class Http(unittest.TestCase):
              "Content-Type": "application/x-www-form-urlencoded"}
         self.assertEqual(self.req("POST", "/account/password", h, "password=x"), 403)           # cross-site
         self.assertEqual(self.req("GET", "/healthz", {}), 200)
+
+    def test_web(self):
+        me = {"X-Authentik-Username": "eve"}
+        self.assertEqual(self.req("GET", "/web/", {}), 403)                                    # needs sign-in
+        self.assertEqual(self.req("GET", "/web/session.json", {}), 403)
+        self.assertEqual(self.req("GET", "/web/", me), 200)
+        self.assertEqual(self.req("GET", "/web/assets/app-1.js", me), 200)
+        self.assertEqual(self.req("GET", "/web/session.json", me), 200)
+        self.assertEqual(self.req("GET", "/web/../" + os.path.basename(FEED) + "/x", me), 404)  # stays in webDir
+        self.assertEqual(self.req("GET", "/web/nope.js", me), 404)
 
     def test_feed_needs_no_sign_in(self):
         self.assertEqual(self.req("GET", "/feed/tokens.xml", {}), 503)                         # not downloaded yet
