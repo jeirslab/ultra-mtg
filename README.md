@@ -26,6 +26,7 @@ same player.
 | `portal/portal.py` | The portal: stdlib HTTP server plus pymysql, behind Authentik forward-auth |
 | `portal/custom_cards.py` | Players' own cards and sets: upload at `/custom`, published in `/feed/tokens.xml` and `/feed/custom/` |
 | `portal/proxies.py` | `/proxies`: a deck as a print-ready PDF (3x3, 63x88 mm) or an MPC Autofill order (LAB-13) |
+| `portal/card_maker.py` | AI card maker at `/card-maker` (`services.ultra-mtg.cardMaker`): LLM text, ComfyUI art, our own frame; saved as set `AICM` |
 | `portal/test_portal.py` | Its tests (`nix flake check`, or `python3 -m unittest test_portal` in `portal/`) |
 | `portal/art.py` | Card art per player (LAB-5): the /art picker, the desktop Cockatrice URL template `/feed/art/<token>?card=!name!`, a Webatrice service worker |
 
