@@ -12,6 +12,10 @@ runCommand "ultra-mtg-portal" { nativeBuildInputs = [ makeWrapper ]; meta.mainPr
   cp ${../portal/feed.py} $out/share/ultra-mtg/feed.py
   cp ${../portal/art.py} $out/share/ultra-mtg/art.py
   cp ${../portal/proxies.py} $out/share/ultra-mtg/proxies.py
+  cp ${../portal/moxfield.py} $out/share/ultra-mtg/moxfield.py
   makeWrapper ${py}/bin/python3 $out/bin/ultra-mtg-portal --add-flags "-I $out/share/ultra-mtg/portal.py" --set ULTRA_MTG_FONTS ${dejavu_fonts}/share/fonts/truetype
   makeWrapper ${python3}/bin/python3 $out/bin/ultra-mtg-feed --add-flags "-I $out/share/ultra-mtg/feed.py"
+  # -c, not the script path: -I would leave moxfield.py's directory (and portal.py) off sys.path.
+  makeWrapper ${py}/bin/python3 $out/bin/ultra-mtg-moxfield \
+    --add-flags "-I -c 'import sys; sys.path.insert(0, \"$out/share/ultra-mtg\"); import moxfield; moxfield.main()'"
 ''

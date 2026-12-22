@@ -70,7 +70,7 @@ let
   });
 in
 {
-  imports = [ ./custom-cards.nix ./proxies.nix ./card-maker.nix ];
+  imports = [ ./custom-cards.nix ./proxies.nix ./card-maker.nix (import ./moxfield.nix self) ];
 
   options.services.ultra-mtg = {
     enable = lib.mkEnableOption "the ultra-mtg Cockatrice server and portal";

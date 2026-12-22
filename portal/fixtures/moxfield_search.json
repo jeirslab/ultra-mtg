@@ -1,0 +1,40 @@
+{
+ "pageNumber": 1,
+ "pageSize": 100,
+ "totalResults": 2,
+ "totalPages": 1,
+ "data": [
+  {
+   "publicId": "enGiAbCCJnCV9g6hfC0RGQ",
+   "name": "(Massimo, the Magician) Sleight of Hand, Slight of Death",
+   "format": "commander",
+   "lastUpdatedAtUtc": "2026-12-22T11:09:11.363Z",
+   "createdByUser": {
+    "userName": "someplayer",
+    "displayName": "someplayer"
+   },
+   "authors": [
+    {
+     "userName": "someplayer",
+     "displayName": "someplayer"
+    }
+   ]
+  },
+  {
+   "publicId": "8hyiARC_Q3iKctlvMYnZ3A",
+   "name": "(Eight-and-a-Half-Tails) Go Swing Somewhere Else",
+   "format": "commander",
+   "lastUpdatedAtUtc": "2026-12-22T11:05:51.157Z",
+   "createdByUser": {
+    "userName": "someplayer",
+    "displayName": "someplayer"
+   },
+   "authors": [
+    {
+     "userName": "someplayer",
+     "displayName": "someplayer"
+    }
+   ]
+  }
+ ]
+}

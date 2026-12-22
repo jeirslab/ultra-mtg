@@ -6,6 +6,7 @@ X-Authentik-* headers; the host firewall lets only Caddy reach this port, so the
   /         hub: a table of every app (live ones linked, planned ones with their ticket), then the player's
             Cockatrice account (create, link, change password) and the card feed.
   /settings POST: the player's per-app settings (SETTINGS below), e.g. the Moxfield username the sync reads.
+  /moxfield/sync POST: bring the player's Moxfield decks into their Cockatrice deck storage (moxfield.py).
   /admin    for members of the admin groups: every Cockatrice account, set password, admin, ban, delete.
   /web/     Webatrice (Cockatrice in the browser); /web/session.json hands it the server and the player's login.
   /web/deck-import?url=  a Moxfield or Archidekt deck link as {name, text} for Webatrice's importer.
@@ -203,6 +204,8 @@ class Store:
                 " authentik_user VARCHAR(150) NOT NULL, k VARCHAR(64) NOT NULL, v VARCHAR(255) NOT NULL,"
                 " updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,"
                 " PRIMARY KEY (authentik_user, k))")
+        import moxfield
+        moxfield.migrate(self)
 
         art.migrate(self._q)
         custom_cards.migrate(self)
@@ -302,6 +305,8 @@ def pw_fields(confirm: bool = True) -> str:
 
 
 class Portal:
+    moxfield = None  # moxfield.Hub, set in main()
+
     def __init__(self, store, cfg: dict):
         self.store, self.cfg = store, cfg
         self.admin_groups = set(cfg.get("adminGroups", []))
@@ -375,7 +380,8 @@ class Portal:
                        f"<input type=text name={k} value='{e(v)}'><p class=muted>{e(help_)}{now}</p>")
         return ("<div class=card><h2>Settings</h2><p class=muted>What the apps need from you. "
                 "<a href='https://moxfield.com'>Moxfield</a> is where your decks live; leave a field empty to clear it.</p>"
-                f"<form method=post action=/settings>{fields}<button>Save settings</button></form></div>")
+                f"<form method=post action=/settings>{fields}<button>Save settings</button></form>"
+                + (self.moxfield.card(who) if self.moxfield else "") + "</div>")
 
     def settings_post(self, who: str, form: dict) -> tuple:
         for k, label, _app, pattern, *_ in SETTINGS:
@@ -591,6 +597,9 @@ def make_handler(portal: Portal):
                     return self._send(200, page("AI card maker", msg + portal.maker.page(who)))
                 if post and path == "/settings":
                     return self._send(200, portal.hub(who, display, is_admin, note(*portal.settings_post(who, form))))
+                if post and path == "/moxfield/sync" and portal.moxfield:
+                    msg = note(*portal.moxfield.post(who))
+                    return self._send(200, portal.hub(who, display, is_admin, msg))
                 if post and path.startswith("/account/"):
                     return self._send(200, portal.hub(who, display, is_admin, note(*portal.account_post(path, who, email, form))))
                 if path == "/web/session.json" and not post:
@@ -628,11 +637,16 @@ def main() -> None:
     cfg = json.load(open(sys.argv[1], encoding="utf-8"))
     store = Store(cfg["dbSocket"], cfg["dbUser"])
     store.migrate()
+    import moxfield
+    app = Portal(store, cfg)
+    app.moxfield = moxfield.Hub(store)
     socketserver.ThreadingTCPServer.allow_reuse_address = True
     socketserver.ThreadingTCPServer.daemon_threads = True
-    with socketserver.ThreadingTCPServer((cfg.get("listen", "0.0.0.0"), int(cfg["port"])), make_handler(Portal(store, cfg))) as srv:
+    with socketserver.ThreadingTCPServer((cfg.get("listen", "0.0.0.0"), int(cfg["port"])), make_handler(app)) as srv:
         srv.serve_forever()
 
 
 if __name__ == "__main__":
+    # python -I leaves the script's directory off sys.path; the sibling modules are there.
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     main()
