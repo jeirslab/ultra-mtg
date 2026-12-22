@@ -1,5 +1,6 @@
 """Portal logic against an in-memory store, plus the HTTP guards on a real local server."""
 import http.client
+import io
 import json
 import os
 import tempfile
@@ -127,6 +128,48 @@ class Logic(unittest.TestCase):
         self.assertIn("<a href='https://t.example/LAB-13'>LAB-13</a>", hub)
 
 
+class DeckImport(unittest.TestCase):
+    def test_only_the_deck_sites(self):
+        self.assertEqual(portal.deck_api_url(" https://www.moxfield.com/decks/aB_c-1 "),
+                         ("moxfield.com", "https://api.moxfield.com/v2/decks/all/aB_c-1"))
+        self.assertEqual(portal.deck_api_url("https://archidekt.com/decks/42/my_deck?x=1")[1],
+                         "https://archidekt.com/api/decks/42/")
+        for bad in ("", "moxfield.com/decks/a", "http://moxfield.com/decks/a", "file:///etc/passwd",
+                    "https://evil.example/decks/1", "https://moxfield.com.evil.example/decks/a",
+                    "https://moxfield.com@evil.example/decks/a", "https://evil.example@moxfield.com/decks/a",
+                    "https://moxfield.com:8080/decks/a", "https://moxfield.com/decks/../users",
+                    "https://archidekt.com/decks/abc"):
+            with self.assertRaises(ValueError, msg=bad):
+                portal.deck_api_url(bad)
+
+    def test_moxfield_text(self):
+        def card(name, layout="normal", s="tmp", cn="1"):
+            return {"quantity": 1, "card": {"name": name, "layout": layout, "set": s, "cn": cn}}
+        deck = {"commanders": {"a": card("Atraxa")},
+                "mainboard": {"b": card("Ral // Ral, Leyline Prodigy", "transform"),
+                              "c": card("Fire // Ice", "split", cn="12†")},
+                "sideboard": {"d": card("Duress")}, "maybeboard": {"e": card("Nope")}}
+        self.assertEqual(portal.deck_text("moxfield.com", deck),
+                         "Commander\n1 Atraxa (TMP) 1\n\nDeck\n1 Ral (TMP) 1\n1 Fire // Ice\n\nSideboard\n1 Duress (TMP) 1\n")
+
+    def test_archidekt_text(self):
+        def card(name, cats):
+            return {"quantity": 2, "categories": cats, "card": {"oracleCard": {"name": name}, "edition": {}}}
+        deck = {"categories": [{"name": "Maybeboard", "includedInDeck": False},
+                               {"name": "Sideboard", "includedInDeck": False}],
+                "cards": [card("Boss", ["Commander"]), card("Elf", ["Ramp"]), card("Side", ["Sideboard"]),
+                          card("Nope", ["Maybeboard"]), card("Loose", None)]}
+        self.assertEqual(portal.deck_text("archidekt.com", deck),
+                         "Commander\n2 Boss\n\nDeck\n2 Elf\n2 Loose\n\nSideboard\n2 Side\n")
+
+    def test_fetch_caps_and_errors(self):
+        link = "https://moxfield.com/decks/a"
+        for body in (b"x" * (portal.DECK_MAX_BYTES + 1), b"<html>", b"[]", b"{}"):
+            with self.assertRaises(ValueError):
+                portal.fetch_deck(link, lambda req, timeout: io.BytesIO(body))
+        self.assertIsNone(portal._NoRedirect().redirect_request(None, None, 302, "", {}, "https://evil.example"))
+
+
 class Http(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -162,6 +205,11 @@ class Http(unittest.TestCase):
         self.assertEqual(self.req("GET", "/web/session.json", me), 200)
         self.assertEqual(self.req("GET", "/web/../" + os.path.basename(FEED) + "/x", me), 404)  # stays in webDir
         self.assertEqual(self.req("GET", "/web/nope.js", me), 404)
+
+    def test_deck_import_guards(self):
+        me = {"X-Authentik-Username": "eve"}
+        self.assertEqual(self.req("GET", "/web/deck-import?url=https://moxfield.com/decks/a", {}), 403)
+        self.assertEqual(self.req("GET", "/web/deck-import?url=http://127.0.0.1/", me), 400)
 
     def test_feed_needs_no_sign_in(self):
         self.assertEqual(self.req("GET", "/feed/tokens.xml", {}), 503)                         # not downloaded yet

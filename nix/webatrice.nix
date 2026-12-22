@@ -1,17 +1,16 @@
 # Webatrice (Cockatrice in the browser), built for the portal to serve at /web/.
 # The protocol files come from the servatrice package's source, so client and server speak the same version.
-# webatrice-bootstrap.patch: the build reads session.json from the portal and logs the player in.
-{ buildNpmPackage, fetchFromGitHub, nodejs_22, servatrice }:
+# The source is our fork (GPL-2.0, upstream Cockatrice/Webatrice): on top of upstream it signs the player in
+# from the portal's session.json and imports decks from a link through the portal's /web/deck-import.
+{ buildNpmPackage, fetchgit, nodejs_22, servatrice }:
 buildNpmPackage {
   pname = "webatrice";
-  version = "0-unstable-2026-08-25";
-  src = fetchFromGitHub {
-    owner = "Cockatrice";
-    repo = "Webatrice";
-    rev = "e4777017436e42b616067db1195b9caad8bb6dc4";
-    hash = "sha256-BbpjdvPh8zmO4b7HUvM4mm875QlDvaBndNcH7UKvd/s=";
+  version = "0-unstable-2026-12-22";
+  src = fetchgit {
+    url = "https://git.jeirslab.xyz/jeirslab/webatrice.git";
+    rev = "57ec0a39a13a95303130f869fdb7786b3733790b";
+    hash = "sha256-OwPWC80jukD6SpL50sIGAlMlhiIcGlvfAer+GwZbufg=";
   };
-  patches = [ ./webatrice-bootstrap.patch ];
   nodejs = nodejs_22;
   npmDepsHash = "sha256-aW5OTdsxNF7bym8kQZ+PBPCbij4X9xot9GjVpvoK3Ts=";
   # `prepare` fetches a git submodule; the protocol files are copied in below instead.

@@ -8,6 +8,7 @@ X-Authentik-* headers; the host firewall lets only Caddy reach this port, so the
   /settings POST: the player's per-app settings (SETTINGS below), e.g. the Moxfield username the sync reads.
   /admin    for members of the admin groups: every Cockatrice account, set password, admin, ban, delete.
   /web/     Webatrice (Cockatrice in the browser); /web/session.json hands it the server and the player's login.
+  /web/deck-import?url=  a Moxfield or Archidekt deck link as {name, text} for Webatrice's importer.
   /feed/*   the card feed (feed.py writes it), served without sign-in because Oracle cannot sign in.
 
 The Authentik username is the key every app links a player's data to (table `accounts` here;
@@ -30,7 +31,9 @@ import socketserver
 import string
 import sys
 import time
+import urllib.error
 import urllib.parse
+import urllib.request
 
 ALNUM = string.digits + string.ascii_uppercase + string.ascii_lowercase
 MIN_NAME, MAX_NAME, MIN_PW = 3, 35, 8
@@ -69,6 +72,97 @@ def valid_name(u: str) -> bool:
 def groups_of(header: str) -> set:
     # Authentik's proxy outpost joins group names with "|".
     return {g for g in header.split("|") if g}
+
+
+# ── deck links ──────────────────────────────────────────────────────────────
+# The browser cannot call the deck sites (CORS), so the portal does. The sites and endpoints are the ones
+# Cockatrice's "load deck from website" uses. Only the deck id is taken from the player's link; the URL fetched
+# is built here, so no link can point the portal anywhere else.
+
+DECK_SITES = {
+    "moxfield.com": (r"/decks/([A-Za-z0-9_-]+)/?", "https://api.moxfield.com/v2/decks/all/{}"),
+    "archidekt.com": (r"/decks/(\d+)(?:/[^/]*)?/?", "https://archidekt.com/api/decks/{}/"),
+}
+DECK_MAX_BYTES = 8 << 20  # a 250-card Moxfield answer is 1.3 MB
+# Cockatrice names these cards by their front face; split and adventure cards keep "A // B".
+FRONT_FACE_ONLY = {"transform", "modal_dfc", "flip", "double_faced_token", "reversible_card"}
+
+
+def deck_api_url(link: str) -> tuple:
+    """(site, API URL) for a supported deck link; ValueError for anything else."""
+    u = urllib.parse.urlsplit(link.strip())
+    host = u.netloc.lower().removeprefix("www.")
+    if u.scheme == "https" and host in DECK_SITES:
+        pattern, api = DECK_SITES[host]
+        m = re.fullmatch(pattern, u.path)
+        if m:
+            return host, api.format(m.group(1))
+    raise ValueError("Paste a deck link like https://moxfield.com/decks/... or https://archidekt.com/decks/...")
+
+
+def card_line(qty, name, layout, set_code, number) -> str:
+    name = " ".join(str(name).split())
+    if layout in FRONT_FACE_ONLY:
+        name = name.split(" // ")[0]
+    line = f"{int(qty)} {name}"
+    # The printing only when Webatrice's line format can hold it, else the whole line would be dropped.
+    set_code, number = str(set_code or "").upper(), str(number or "")
+    if re.fullmatch(r"[A-Z0-9]{2,5}", set_code) and re.fullmatch(r"[0-9A-Za-z\u2605-]+", number):
+        line += f" ({set_code}) {number}"
+    return line
+
+
+def deck_text(site: str, deck: dict) -> str:
+    zones = {"Commander": [], "Deck": [], "Sideboard": []}
+    if site == "moxfield.com":
+        for key, zone in (("commanders", "Commander"), ("mainboard", "Deck"), ("signatureSpells", "Deck"),
+                          ("companions", "Sideboard"), ("sideboard", "Sideboard")):
+            for e in (deck.get(key) or {}).values():
+                c = e["card"]
+                zones[zone].append(card_line(e["quantity"], c["name"], c.get("layout"), c.get("set"), c.get("cn")))
+    else:
+        # A category left out of the deck (Maybeboard, or the player's own) is not imported.
+        out = {c["name"] for c in deck.get("categories") or [] if not c.get("includedInDeck", True)}
+        for e in deck.get("cards") or []:
+            first = (e.get("categories") or [""])[0]
+            if e.get("deletedAt") or (first in out and first != "Sideboard"):
+                continue
+            c = e["card"]
+            oracle = c["oracleCard"]
+            zone = first if first in ("Commander", "Sideboard") else "Deck"
+            zones[zone].append(card_line(e["quantity"], oracle["name"], oracle.get("layout"),
+                                         (c.get("edition") or {}).get("editioncode"), c.get("collectorNumber")))
+    text = "\n\n".join("\n".join([zone, *lines]) for zone, lines in zones.items() if lines)
+    if not text:
+        raise ValueError("That deck has no cards.")
+    return text + "\n"
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *_a):
+        return None  # a redirect would leave the URL built above; it becomes an HTTPError
+
+
+_DECK_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
+def fetch_deck(link: str, open_=_DECK_OPENER.open) -> dict:
+    site, url = deck_api_url(link)
+    req = urllib.request.Request(url, headers={"User-Agent": "ultra-mtg/1.0", "Accept": "application/json"})
+    try:
+        with open_(req, timeout=15) as r:
+            body = r.read(DECK_MAX_BYTES + 1)
+        if len(body) > DECK_MAX_BYTES:
+            raise ValueError("That deck is too large to import.")
+        deck = json.loads(body)
+        return {"name": str(deck.get("name") or "")[:80], "text": deck_text(site, deck)}
+    except urllib.error.HTTPError as ex:
+        print(f"portal: deck import: {url}: HTTP {ex.code}", file=sys.stderr, flush=True)
+        why = "no public deck at that link" if ex.code in (403, 404) else f"it answered {ex.code}"
+        raise ValueError(f"{site}: {why}.") from ex
+    except (OSError, KeyError, TypeError, AttributeError, json.JSONDecodeError) as ex:
+        print(f"portal: deck import: {url}: {ex!r}", file=sys.stderr, flush=True)
+        raise ValueError(f"Could not read that deck from {site}.") from ex
 
 
 # ── storage ─────────────────────────────────────────────────────────────────
@@ -404,9 +498,9 @@ def make_handler(portal: Portal):
             cache = "public, max-age=31536000, immutable" if rest.startswith("assets/") else "no-cache"
             self._file(path, ctype, cache)
 
-        def _json(self, obj) -> None:
+        def _json(self, obj, code: int = 200) -> None:
             b = json.dumps(obj).encode()
-            self.send_response(200)
+            self.send_response(code)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(b)))
             self.send_header("Cache-Control", "no-store")
@@ -467,6 +561,12 @@ def make_handler(portal: Portal):
                     return self._send(200, portal.hub(who, display, is_admin, note(*portal.account_post(path, who, email, form))))
                 if path == "/web/session.json" and not post:
                     return self._json(portal.web_session(who))
+                if path == "/web/deck-import" and not post:
+                    q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                    try:
+                        return self._json(fetch_deck(q.get("url", [""])[0]))
+                    except ValueError as ex:
+                        return self._json({"error": str(ex)}, 400)
                 if path in ("/web", "/web/") and not post:
                     return self._web("")
                 if path.startswith("/web/") and not post:
