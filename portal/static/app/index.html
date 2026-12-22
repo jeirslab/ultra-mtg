@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="same-origin">
+<title>ultra-mtg</title>
+<link rel="icon" href="/app/mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/font.css">
+<link rel="stylesheet" href="/static/portal.css">
+<link rel="stylesheet" href="/app/app.css">
+<script src="/app/theme.js"></script>
+<script src="/app/symbols.js" defer></script>
+<script src="/app/sample.js" defer></script>
+<script src="/app/app.js" defer></script>
+<script src="/app/custom.js" defer></script>
+<script src="/app/proxies.js" defer></script>
+<script src="/app/views.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main" id="skip">Skip to content</a>
+<header class="top"><div>
+  <a class="brand" href="#/home"><span class="mark" aria-hidden="true"></span>ultra-mtg</a>
+  <nav aria-label="Main">
+    <a href="#/home">Home</a><a href="#/play">Play</a><a href="#/decks">Decks</a><a href="#/custom">Custom cards</a><a href="#/proxies">Proxies</a><a href="#/help">Help</a>
+  </nav>
+  <span class="tools">
+    <button type="button" class="icon" id="theme"></button>
+    <a class="icon find-link" href="#/community" aria-label="Card lookup" title="Card lookup"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="currentColor"><path d="M6.5 1a5.5 5.5 0 0 1 4.400 8.800l4 4-1.100 1.100-4-4A5.500 5.500 0 1 1 6.500 1Zm0 1.500a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/></svg></a>
+    <a class="avatar" href="#/settings" aria-label="Account settings" title="Account settings"></a>
+  </span>
+</div></header>
+<main id="main" tabindex="-1"></main>
+<footer class="foot"><p>ultra-mtg is a private playgroup project. Card images come from Scryfall. Unofficial fan content, not approved or endorsed by Wizards of the Coast.</p></footer>
+<p class="toast" id="toast" role="status" aria-live="polite" hidden></p>
+<dialog id="dlg"></dialog>
+</body>
+</html>

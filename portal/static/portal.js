@@ -50,97 +50,6 @@ for (const box of $$('[data-filter]')) {
   box.append(input, none);
 }
 
-// Moxfield sync: start it, then watch the status line until it changes
-const sync = $('form[action="/moxfield/sync"]');
-if (sync) sync.onsubmit = async e => {
-  e.preventDefault();
-  const button = $('button', sync), line = $('[data-sync]'), before = line.textContent;
-  button.disabled = true;
-  try {
-    const started = $('.msg', parse(await (await post(sync)).text()));
-    if (!started?.classList.contains('ok')) throw new Error(started?.textContent || 'The sync did not start.');
-    line.textContent = 'Syncing your decks…';
-    for (let i = 0; i < 40; i++) {
-      await new Promise(r => setTimeout(r, 3000));
-      const now = $('[data-sync]', parse(await (await fetch('/')).text()))?.textContent;
-      if (now && now !== before) { line.textContent = now; button.disabled = false; return; }
-    }
-    line.textContent = 'Still syncing. Reload this page in a minute.';
-  } catch (ex) { line.textContent = ex.message; }
-  button.disabled = false;
-};
-
-// card name suggestions, from Scryfall
-const name = $('input[data-autocomplete]');
-if (name) {
-  const list = el('datalist', { id: 'names' });
-  name.after(list);
-  name.setAttribute('list', 'names');
-  name.autocomplete = 'off';
-  let timer;
-  name.addEventListener('input', e => {
-    clearTimeout(timer);
-    // picking a suggestion searches at once
-    if ((!e.inputType || e.inputType === 'insertReplacementText') && $$('option', list).some(o => o.value === name.value))
-      return name.form.requestSubmit();
-    if (name.value.trim().length < 2) return;
-    timer = setTimeout(async () => {
-      try {
-        const r = await fetch('https://api.scryfall.com/cards/autocomplete?q=' + encodeURIComponent(name.value));
-        list.replaceChildren(...(await r.json()).data.map(value => el('option', { value })));
-      } catch { /* typing the whole name still works */ }
-    }, 200);
-  });
-}
-
-// art picker: large preview, and saving without leaving the page
-const prints = $('[data-prints]');
-if (prints) {
-  const narrow = matchMedia('(max-width: 52rem)');
-  const big = img => img.src.replace('/small/', '/large/');
-  const side = $('.preview.side'), sideImg = el('img', { className: 'pic' }), sideText = el('p', { className: 'muted small' });
-  side?.append(sideImg, sideText);
-  const show = img => { sideImg.src = big(img); sideImg.alt = sideText.textContent = img.alt; };
-  const dialogImg = el('img', { className: 'pic' }), dialogText = el('p');
-  const use = el('button', { type: 'button', textContent: 'Use this art' });
-  const close = el('button', { type: 'button', textContent: 'Close', className: 'plain' });
-  const dialog = el('dialog', {}, dialogImg, dialogText, el('div', { className: 'actions' }, use, close));
-  dialog.setAttribute('aria-label', 'Printing preview');
-  document.body.append(dialog);
-  close.onclick = () => dialog.close();
-  let picked;
-  use.onclick = () => { dialog.close(); picked.requestSubmit(); };
-  for (const img of $$('img', prints)) {
-    const zoom = el('button', { type: 'button', className: 'zoom' });
-    zoom.setAttribute('aria-label', 'Look closer: ' + img.alt);
-    img.replaceWith(zoom);
-    zoom.append(img);
-    zoom.onmouseenter = zoom.onfocus = () => show(img);
-    zoom.onclick = () => {
-      if (!narrow.matches) return show(img);
-      picked = img.closest('form');
-      dialogImg.src = big(img);
-      dialogImg.alt = dialogText.textContent = img.alt;
-      use.hidden = img.closest('li').classList.contains('current');
-      dialog.showModal();
-    };
-  }
-  const first = $('li.current img', prints) || $('img', prints);
-  if (first) show(first);
-  prints.addEventListener('submit', async e => {
-    e.preventDefault();
-    const form = e.target;
-    try {
-      const page = parse(await (await post(form)).text()), msg = $('.msg', page);
-      if (!msg) throw new Error();
-      say(msg.classList.contains('ok') ? 'ok' : 'err', msg.textContent);
-      if (!msg.classList.contains('ok')) return;
-      for (const li of $$('li', prints)) li.classList.toggle('current', li.contains(form));
-      $('#picks').replaceWith($('#picks', page));
-    } catch { say('err', 'That did not save. Reload the page and try again.'); }
-  });
-}
-
 // proxy printing: what is in the deck, before you make it
 const deck = $('textarea[name=list]');
 if (deck) {
@@ -150,8 +59,7 @@ if (deck) {
   out.append(el('h2', { textContent: 'In this order' }), sum, note, grid);
   const own = JSON.parse($('#own-cards')?.textContent || '{}');
   const found = new Map();
-  let mine = {}, timer, turn = 0;
-  const choices = fetch('/web/art-choices.json').then(r => r.json()).then(c => { mine = c.names; }).catch(() => {});
+  let timer, turn = 0;
   const LINE = /^(?:SB:\s*)?(?:(\d{1,3})\s*[xX]?\s+)?(.+?)(?:\s+\(([A-Za-z0-9]{2,6})\)(?:\s+(\S{1,10}))?)?(?:\s+\*\w\*)?$/;
   const HEADERS = ['deck', 'commander', 'sideboard', 'mainboard', 'companion', 'maybeboard', 'main', 'side', 'tokens'];
   function cards() {
@@ -166,7 +74,7 @@ if (deck) {
     }
     return list;
   }
-  const picture = c => mine[c.key]?.front.replace('/large/', '/small/') || own[c.key] || found.get(c.ref);
+  const picture = c => own[c.key] || found.get(c.ref);
   function draw(list) {
     const total = list.reduce((n, c) => n + c.qty, 0);
     sum.textContent = total ? `${total} card${total > 1 ? 's' : ''}, ${Math.ceil(total / 9)} PDF page${total > 9 ? 's' : ''} of nine` : 'No cards yet.';
@@ -181,7 +89,6 @@ if (deck) {
   }
   async function look() {
     const mineTurn = ++turn;
-    await choices;
     const list = cards().slice(0, 300);
     draw(list);
     const ask = list.filter(c => !picture(c) && !found.has(c.ref));

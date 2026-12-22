@@ -62,7 +62,7 @@ let
     // { "roomlist\\1\\game_types\\size" = lib.length gameTypes; };
   feedDir = "/var/lib/ultra-mtg-feed";
   portalConfig = pkgs.writeText "ultra-mtg-portal.json" (builtins.toJSON (cfg.portal.extraConfig // {
-    inherit (cfg.portal) title port adminGroups apps logoutUrl host ticketUrl artSources;
+    inherit (cfg.portal) title port adminGroups apps logoutUrl host ticketUrl;
     inherit feedDir;
     inherit (cfg) roomName;
     customDir = "/var/lib/ultra-mtg-custom";
@@ -118,11 +118,6 @@ in
         description = "Addresses allowed to reach the portal port: the reverse proxy doing Authentik forward-auth. The portal trusts its X-Authentik-* headers.";
       };
       adminGroups = lib.mkOption { type = lib.types.listOf lib.types.str; default = [ "platform-admins" ]; };
-      artSources = lib.mkOption {
-        type = lib.types.listOf lib.types.str;
-        default = [ "scryfall" ];
-        description = "Where players may pick card art from, in the picker's order (portal/art.py SOURCES).";
-      };
       logoutUrl = lib.mkOption { type = lib.types.str; default = "/outpost.goauthentik.io/sign_out"; };
       apps = lib.mkOption {
         type = lib.types.listOf (lib.types.submodule {
@@ -135,7 +130,7 @@ in
           };
         });
         default = [ ];
-        description = "The hub's table of apps, one row each, in this order.";
+        description = "Unused since the portal is an app without the hub's table; kept so existing configs evaluate.";
       };
       ticketUrl = lib.mkOption {
         type = lib.types.str;

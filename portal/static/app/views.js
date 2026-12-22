@@ -1,0 +1,268 @@
+// Home, play, decks, help, settings (real data), and the router.
+const copyLine = v => `<div class="copy"><code>${esc(v)}</code><button type="button" class="plain" data-copy="${esc(v)}">Copy</button></div>`;
+const wire = () => main.onclick = e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.copy) navigator.clipboard?.writeText(b.dataset.copy).then(() => toast("Copied"), () => toast("Select the text to copy it"));
+  else if (b.dataset.say) nope(b.dataset.say);
+};
+const svg = d => `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="currentColor"><path d="${d}"/></svg>`;
+const SEARCH = svg("M6.5 1a5.5 5.5 0 0 1 4.4 8.8l4 4-1.1 1.1-4-4A5.5 5.5 0 1 1 6.5 1Zm0 1.5a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z");
+const HERO = "https://cards.scryfall.io/art_crop/front/7/0/702c4781-670b-49ae-b511-90ed119841b0.jpg";  // Shivan Dragon
+const when = iso => { const d = Math.floor((Date.now() - Date.parse(iso.replace(" ", "T"))) / 864e5); return d < 1 ? "today" : d < 2 ? "yesterday" : d < 30 ? `${d} days ago` : iso.slice(0, 10); };
+const allDecks = async () => { const d = await api("decks"); return { ...d, all: [...d.cockatrice, ...d.moxfield] }; };
+let turn = 0;                                                   // a view that answers late must not overwrite the next one
+
+function results(title, items, empty) {
+  dlg.className = "wide-dlg";
+  dlg.innerHTML = `<h2>${esc(title)}</h2>${items.length ? items.join("") : `<p>${esc(empty)}</p>`}<div class="actions"><button type="button" class="plain" data-close>Close</button></div>`;
+  dlg.onclick = e => { if (e.target.closest("[data-close]")) dlg.close(); };
+  dlg.showModal();
+}
+
+const SEARCHES = {
+  async Decks(v) {
+    if (!v) return location.hash = "#/decks";
+    const d = (await allDecks()).all.find(d => d.name.toLowerCase().includes(v.toLowerCase()));
+    d ? location.hash = "#/decks/" + d.id : toast("No deck of yours by that name");
+  },
+  async Cards(v) {
+    if (!v) return toast("Type a card name first");
+    let found = [];
+    const r = await fetch("https://api.scryfall.com/cards/search?q=" + encodeURIComponent(v), { referrerPolicy: "no-referrer" });
+    if (r.ok) found = (await r.json()).data.slice(0, 12); else if (r.status !== 404) throw new Error("Scryfall did not answer.");
+    results(`Cards: ${v}`, found.length ? [`<ul class="cards">${found.map(c => `<li><a href="${esc(c.scryfall_uri)}" target="_blank" rel="noreferrer"><img class="pic" src="${esc((c.image_uris || c.card_faces?.[0].image_uris)?.normal)}" alt="${esc(c.name)}" loading="lazy"></a></li>`).join("")}</ul>`] : [], "No card matches.");
+  },
+  async Brewers(v) {
+    const { brewers } = await api("brewers?q=" + encodeURIComponent(v));
+    results("Brewers", brewers.length ? [`<ul class="list">${brewers.map(b => `<li><span class="row" style="align-items:center">${face(b.name, b.avatar)}<b>${esc(b.name)}</b></span></li>`).join("")}</ul>`] : [], "No brewer by that name.");
+  },
+};
+
+const feed = { kind: "", group: 0 };                            // SAMPLE friends feed (phase 2b)
+function viewHome() {
+  const D = SAMPLE;
+  main.innerHTML = `<section class="hero" style="--art:url('${HERO}')" aria-label="Search"><div>
+      <h1><span class="mark" aria-hidden="true"></span>ultra-mtg</h1><p class="tagline">Decks, custom cards and games for your playgroup</p>
+      <form id="find" role="search"><fieldset><legend>Search:</legend>${Object.keys(SEARCHES).map((t, i) => `<label><input type="radio" name="what" value="${t}" ${i ? "" : "checked"}><span>${t}</span></label>`).join("")}</fieldset>
+      <span class="find">${SEARCH}<input type="search" id="findq" aria-label="Search decks, cards or brewers" placeholder="Search"></span></form>
+      <p class="news"><span class="new">NEW</span> <a href="#/proxies">Proxy sheets for every deck</a></p></div></section>
+    <div class="wrap"><h2>Hi ${esc(ME.name)}, pull up a chair.</h2>
+    ${ME.cockatrice ? "" : `<p class="msg err">Make your Cockatrice account before you sit down at a table: <a href="#/settings">account settings</a>.</p>`}
+    <div class="actions" style="margin-bottom:1.5rem"><a class="button" href="#/play">Play a game</a><a class="button plain" href="#/custom">Make a card</a><a class="button plain" href="#/decks">Your decks</a></div>
+    <p class="preview-note">Preview: the friends feed and groups below are sample data.</p>
+    <div class="work"><section><div class="head"><h2 style="margin:0">What your friends have been up to</h2><span class="seg">${[["", "All"], ["games", "Games"], ["cards", "Cards"], ["decks", "Decks"]].map(([k, t]) => `<button type="button" data-kind="${k}" aria-pressed="${feed.kind === k}">${t}</button>`).join("")}</span></div><ul class="feed" id="feed"></ul></section>
+    <aside class="card"><label for="fg" style="margin-top:0">Friend group</label><select id="fg">${D.groups.map((g, i) => `<option value="${i}" ${i === feed.group ? "selected" : ""}>${esc(g.name)}</option>`).join("")}</select>
+    <ul class="list" id="who"></ul><p class="small"><a href="#/settings">Manage groups and what you share</a></p></aside></div></div>`;
+  main.onsubmit = e => {
+    e.preventDefault(); const what = new FormData(e.target).get("what");
+    SEARCHES[what]($("#findq").value.trim()).catch(ex => toast(ex.message));
+  };
+  const draw = () => {
+    const members = D.groups[feed.group].members, items = D.feed.filter(f => members.includes(f.who) && (!feed.kind || f.kind === feed.kind));
+    $("#who").innerHTML = members.map(n => `<li><span class="row" style="align-items:center">${face(n)}<b>${esc(n)}</b></span></li>`).join("");
+    $("#feed").innerHTML = items.map(f => { const c = f.card && D.custom.find(c => oneLine(c.name) === f.card); return `<li class="card">${face(f.who)}<div class="what"><p><b>${esc(f.who)}</b> ${esc(f.text)} <span class="muted small">${f.when}</span></p>
+      ${f.result ? `<p class="small"><span class="tag ${f.result === "You won" ? "" : "off"}">${f.result}</span> ${esc(f.detail)}</p><button type="button" class="small ghost" data-say="the replay would open in Webatrice">Watch replay</button>` : ""}
+      ${f.kind === "decks" ? `<p class="small">${esc(f.detail)}</p><button type="button" class="small ghost" data-say="the deck would open">View deck</button>` : ""}
+      ${c ? `<p class="small">${esc(f.card)}</p>` : ""}</div>${c ? `<button type="button" class="open thumbcard" data-show="${c.id}" aria-label="Open ${esc(f.card)}">${cardHTML(c)}</button>` : ""}</li>`; }).join("") || `<li class="card">Nothing from this group yet. Invite friends from <a href="#/settings">settings</a>.</li>`;
+  };
+  main.oninput = e => { if (e.target.id === "fg") { feed.group = +e.target.value; draw(); } };
+  main.onclick = e => {
+    const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
+    if (d.show) detail(D.custom.find(c => c.id == d.show));
+    if (d.kind !== undefined) { feed.kind = d.kind; $$("[data-kind]").forEach(x => x.setAttribute("aria-pressed", x === b)); draw(); }
+    if (d.say) nope(d.say);
+  };
+  draw();
+}
+
+function viewPlay() {
+  main.innerHTML = `<h1>Play</h1><p class="lead">Two ways to play in the browser, or bring the desktop app.</p>
+    ${ME.cockatrice ? "" : `<p class="msg err">You need a Cockatrice account first: <a href="#/settings">make one in settings</a>.</p>`}<div class="three">
+    <section class="card"><h2>Webatrice</h2><p>Play your friends in the browser. Nothing to install, and you are signed in already.</p><a class="button" href="/web/">Play people</a></section>
+    <section class="card"><h2>Grimorio</h2><p>Play against the computer. It knows the rules, and your saved server decks are copied over first.</p>${ME.ai ? `<a class="button" href="/ai/">Play the AI</a>` : `<p class="muted small">Not switched on here.</p>`}</section>
+    <section class="card"><h2>Desktop Cockatrice</h2><p>Prefer the classic app? Set it up once and connect to this server.</p><a class="button plain" href="#/help">Setup steps</a></section></div>`;
+}
+
+// Our own type icons, in the order that decides which group a card with two types lands in.
+const KINDS = [
+  ["Planeswalker", "Planeswalkers", "M8 1l2 5 4-3-2 8-4 4-4-4-2-8 4 3Z"],
+  ["Creature", "Creatures", "M3 2c3 3 4 7 3 12-2-4-3-8-3-12Zm5 0c3 3 4 7 3 12-2-4-3-8-3-12Zm5 1c2 2 2 5 1 8-1-3-1-5-1-8Z"],
+  ["Sorcery", "Sorceries", "M8 1c1 4 5 5 5 9a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3-1-3 0-6 1-8Z"],
+  ["Instant", "Instants", "M9 1 3 9h4l-1 6 7-9H9Z"],
+  ["Artifact", "Artifacts", "M3 2h10c0 4-2 6-4 6.5V12h3v2H4v-2h3V8.500C5 8 3 6 3 2Z"],
+  ["Enchantment", "Enchantments", "M8 1l1.800 5.200L15 8l-5.200 1.800L8 15l-1.800-5.200L1 8l5.200-1.800Z"],
+  ["Land", "Lands", "M1 14 6 4l3 5 2-3 4 8Z"],
+  ["", "Other", "M3 3h10v10H3Z"],
+];
+const kindOf = c => KINDS.find(([t]) => c.type.includes(t));
+const COLOR = { W: "White", U: "Blue", B: "Black", R: "Red", G: "Green" };
+const deckView = { view: "text", group: "type", sort: "name" };
+
+async function viewDecks(key) {
+  const mine = turn;
+  main.innerHTML = `<div class="wrap"><p role="status">Loading your decks&hellip;</p></div>`;
+  const decks = await allDecks();
+  const id = decks.all.some(d => d.id === +key) ? +key : [...decks.all].sort((a, b) => b.updated.localeCompare(a.updated))[0]?.id;
+  const deck = id === undefined ? null : await api("decks/" + id);
+  if (mine !== turn) return;
+  const sync = decks.moxfieldUser
+    ? `<p class="small muted">From the profile <b>${esc(decks.moxfieldUser)}</b>. <a href="#/settings">Change it</a></p>`
+    : `<p class="small muted">Set your Moxfield username in <a href="#/settings">settings</a> to bring your decks in.</p>`;
+  const list = (items, extra) => items.length ? `<ul class="list">${items.map(d => `<li><span><a class="dk-name" href="#/decks/${d.id}" ${d.id === id ? 'aria-current="page"' : ""}>${esc(d.name)}</a><span class="small muted">${d.cards} cards, ${when(d.updated)}</span></span><a class="button small ghost" href="/web/#/deck/${d.id}">${extra}</a></li>`).join("")}</ul>` : `<p class="muted">None yet.</p>`;
+  const lists = `<div class="work even"><section class="card"><h2>Cockatrice decks</h2><p class="small muted">Saved on this server.</p>${list(decks.cockatrice, "Edit")}<p><a class="button plain" href="/web/#/decks">New deck in Webatrice</a></p></section>
+    <section class="card"><h2>Moxfield decks</h2>${sync}${list(decks.moxfield, "Edit")}${decks.moxfieldUser ? `<button type="button" class="plain" data-sync>Sync now</button>` : ""}</section></div>`;
+  if (!deck) {
+    main.innerHTML = `<div class="wrap"><h1>Decks</h1><p class="lead">No decks yet. Build one in Webatrice, or sync from Moxfield.</p>${lists}</div>`;
+    return wireDecks();
+  }
+  const cards = deck.cards, main_ = cards.filter(c => !c.side), lead = cards.find(c => c.commander) || main_.find(c => c.img && !c.type.includes("Land"));
+  const colors = [..."WUBRG"].filter(x => cards.some(c => c.colors.includes(x)));
+  const count = l => l.reduce((n, c) => n + c.qty, 0);
+  const opt = (name, label, pairs) => `<label>${label}<select id="dk-${name}">${pairs.map(([v, t]) => `<option value="${v}" ${deckView[name] === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>`;
+  main.innerHTML = `<header class="dk-hero" style="--art:url('${esc(lead?.art || "")}')"><div class="wrap">
+      <p class="who">${face(ME.name, ME.avatar)}<b>${esc(ME.name)}</b></p><h1>${esc(deck.name)}</h1>
+      <p class="pills">${["Private", deck.format, deck.source === "moxfield" ? "Synced" : "This server", ...colors.map(x => COLOR[x])].filter(Boolean).map(t => `<span class="pill">${esc(t)}</span>`).join("")}</p>
+      <p>${deck.count} cards.</p>
+      <p class="stats"><span>Updated ${esc(when(deck.updated))}</span></p></div></header>
+    <div class="dk-bar"><div class="wrap" role="group" aria-label="Deck actions"><a class="button" href="/web/">Playtest</a><a class="button" href="/web/#/deck/${deck.id}">Open deck editor</a><a class="button" href="#/proxies/${deck.id}">Print proxies</a></div></div>
+    <div class="wrap">${deck.note ? `<p class="msg err">${esc(deck.note)}</p>` : ""}<div class="head dk-head"><h2>Deck list</h2><div class="dk-opts">${opt("view", "View", [["text", "Text"], ["images", "Images"]])}${opt("group", "Group", [["type", "Type"], ["mv", "Mana value"]])}${opt("sort", "Sort", [["name", "Name"], ["mv", "Mana value"]])}</div></div>
+    <div class="dk-body">${lead?.img ? `<figure><img class="pic" src="${esc(lead.img)}" alt="${esc(lead.name)}"><figcaption class="small muted">${lead.commander ? "Commander" : "Cover card"}</figcaption></figure>` : "<figure></figure>"}<div id="dk-list"></div></div>
+    <p class="small muted">Editing happens in Webatrice. To build with your own assistant, see <a href="#/help/chat">Help</a>.</p>
+    ${lists}</div>
+    <div class="dk-foot"><div class="wrap"><span>${deck.count} cards</span>${deck.format ? `<span>${esc(deck.format)}</span>` : ""}
+      <ul aria-label="Cards by type">${KINDS.slice(0, -1).map(([t, many, d]) => `<li title="${many}">${svg(d)}<span class="vh">${many} </span>${count(main_.filter(c => kindOf(c)[0] === t))}</li>`).join("")}</ul></div></div>`;
+  const draw = () => {
+    const order = (x, y) => (deckView.sort === "mv" && x.mv - y.mv) || x.name.localeCompare(y.name);
+    const groups = deckView.group === "type"
+      ? KINDS.map(([t, many, d]) => [many, svg(d), main_.filter(c => kindOf(c)[0] === t)])
+      : [...new Set(main_.map(c => c.mv))].sort((x, y) => x - y).map(v => [`Mana value ${v}`, "", main_.filter(c => c.mv === v)]);
+    groups.push(["Sideboard", "", cards.filter(c => c.side)]);
+    $("#dk-list").className = deckView.view === "text" ? "dk-cols" : "dk-imgs";
+    $("#dk-list").innerHTML = groups.filter(g => g[2].length).map(([title, icon, l]) => `<section><h3>${icon} ${title} (${count(l)})</h3><ul>${l.sort(order).map(c => `<li>${deckView.view === "text"
+      ? `<button type="button" class="dk-row" data-peek="${cards.indexOf(c)}" aria-label="${esc(c.name)}, details"><span>${c.qty}</span><span>${esc(c.name)}</span><span class="cost">${costSyms(c.cost).map(sym).join("")}</span><span class="caret" aria-hidden="true"></span></button>`
+      : `<button type="button" class="zoom" data-peek="${cards.indexOf(c)}">${c.img ? `<img class="pic" src="${esc(c.img)}" alt="${esc(c.name)}" loading="lazy">` : esc(c.name)}</button>`}</li>`).join("")}</ul></section>`).join("");
+  };
+  wireDecks(); const act = main.onclick;
+  main.onclick = e => {
+    const n = e.target.closest("button")?.dataset.peek; if (n === undefined) return act(e);
+    const c = cards[n];
+    if (!c.img) return toast("No picture for that card");
+    dlg.className = "";
+    dlg.innerHTML = `<img class="pic" src="${esc(c.img)}" alt="${esc(c.name)}"><div class="actions"><button type="button" class="plain">Close</button></div>`;
+    dlg.onclick = ev => { if (ev.target.closest("button")) dlg.close(); };
+    dlg.showModal();
+  };
+  main.oninput = e => { const k = e.target.id.slice(3); if (k in deckView) { deckView[k] = e.target.value; draw(); } };
+  draw();
+}
+function wireDecks() {
+  wire(); const act = main.onclick;
+  main.onclick = e => { const b = e.target.closest("[data-sync]"); b ? syncMoxfield(b) : act(e); };
+}
+// Start a sync, then watch its status line until it changes and show the view again.
+async function syncMoxfield(button) {
+  const mine = turn, before = ME.moxfield;
+  button.disabled = true;
+  try {
+    toast((await api("moxfield/sync", "POST", {})).message);
+    for (let i = 0; i < 40 && mine === turn; i++) {
+      await new Promise(r => setTimeout(r, 3000));
+      await loadMe();
+      if (ME.moxfield !== before && mine === turn) return route();
+    }
+  } catch (ex) { toast(ex.message); }
+  button.disabled = false;
+}
+
+const helpTabs = here => `<nav class="sub" aria-label="Help">${[["#/help", "Desktop setup"], ["#/help/chat", "Connect your chat tools"]].map(([h, t]) => `<a href="${h}" ${h === here ? 'aria-current="page"' : ""}>${t}</a>`).join("")}</nav>`;
+let mcpTab = "Claude";
+const mcpSteps = url => ({
+  "Claude": ["In Claude, open Settings, then Connectors, then Add custom connector. Paste this address, then sign in.", url],
+  "Claude Code": ["Run this once in a terminal, then sign in from /mcp.", `claude mcp add --transport http ultra-mtg ${url}`],
+  "Codex": ["Run this once in a terminal, then follow the sign-in link.", `codex mcp add ultra-mtg --url ${url}`],
+  "Grok": ["In Grok, add a custom connector and paste this address.", url],
+});
+function viewChatHelp() {
+  const steps = mcpSteps(ME.mcpUrl);
+  main.innerHTML = helpTabs("#/help/chat") + `<h1>Connect your chat tools</h1><p class="lead">Advanced, and optional: give your own assistant the ultra-mtg deck-building tools (MCP): card search, rules, combos and Moxfield decks, and it knows your Cockatrice and Moxfield names.</p>
+    <section class="card" style="max-width:44rem"><div class="seg" role="group" aria-label="Assistant">${Object.keys(steps).map(k => `<button type="button" data-mcp="${k}" aria-pressed="${mcpTab === k}">${k}</button>`).join("")}</div>
+    <p style="margin-top:.75rem">${steps[mcpTab][0]}</p>${copyLine(steps[mcpTab][1])}</section>`;
+  wire(); const copy = main.onclick;
+  main.onclick = e => { const k = e.target.closest("button")?.dataset.mcp; if (k) { mcpTab = k; viewChatHelp(); return $(`[data-mcp="${k}"]`).focus(); } copy(e); };
+}
+function viewHelp(tab) {
+  if (tab === "chat") return viewChatHelp();
+  const shot = t => `<div class="shot">Screenshot placeholder<br>${t}</div>`;
+  main.innerHTML = helpTabs("#/help") + `<h1>Desktop Cockatrice</h1><p class="lead">Set it up once. Playing in the browser needs none of this.</p><ol class="steps">
+    <li class="card"><h2>Install Cockatrice</h2><p>Get the current release for Windows, macOS or Linux from the <a href="https://cockatrice.github.io/">Cockatrice site</a>.</p>${shot("the download page")}</li>
+    <li class="card"><h2>Connect to this server</h2><p>Choose <i>Connect</i>, add a new host, and use port 443 (websocket).</p>${copyLine(ME.playHost)}<p class="small muted">Sign in with your Cockatrice name${ME.cockatrice ? ` <b>${esc(ME.cockatrice)}</b>` : ""} and password. You can change the password in <a href="#/settings">settings</a>.${ME.lanHost ? ` At home, <code>${esc(ME.lanHost)}:4747</code> works too.` : ""}${ME.room ? ` Games are in the <b>${esc(ME.room)}</b> room.` : ""}</p>${shot("the Connect window filled in")}</li>
+    <li class="card"><h2>Card database</h2><p><i>Help &rarr; Check for Card Updates</i>, then paste this as the download URL.</p>${copyLine(ME.feedUrl)}<p class="small muted">${esc(ME.feedStatus)} New sets appear within a day of MTGJSON. Under <i>Settings &rarr; General</i>, set <i>Check for card database updates on startup</i> to update by itself.</p>${shot("the card update window")}</li>
+    <li class="card"><h2>Custom sets</h2><p>In the same card update, set the <i>token</i> download URL to this, so the group's custom cards and their pictures show in your games.</p>${copyLine(ME.tokensUrl)}${shot("the token download URL")}</li></ol>`;
+  wire();
+}
+
+const pwFields = (id, current) => `<label for="${id}">${current ? "Current password" : "New password (at least 8 characters)"}</label><input type="password" id="${id}" name="password" autocomplete="${current ? "current-password" : "new-password"}" ${current ? "" : 'minlength="8"'} required>${current ? "" : `<label for="${id}2">Confirm password</label><input type="password" id="${id}2" name="confirm" autocomplete="new-password" minlength="8" required>`}`;
+const nameField = (id, v = "") => `<label for="${id}">Cockatrice name</label><input type="text" id="${id}" name="name" value="${esc(v)}" autocomplete="username" maxlength="35" required>`;
+function accountCard() {
+  if (ME.cockatrice) return `<section class="card"><h2>Cockatrice password</h2><p class="small muted">Your Cockatrice name is <b>${esc(ME.cockatrice)}</b>.</p><form data-f="account/password">${pwFields("p1")}<button>Change password</button></form></section>`;
+  return `<section class="card"><h2>Make your Cockatrice account</h2><p class="small muted">You need one before you can sit down at a table.</p>
+    <form data-f="account/create">${nameField("an", ME.suggestedName)}${pwFields("p1")}<button>Create account</button></form>
+    <details><summary>I already have a Cockatrice account on this server</summary><form data-f="account/link">${nameField("ln")}${pwFields("p3", true)}<button>Link it</button></form></details></section>`;
+}
+function viewSettings() {
+  const D = SAMPLE;
+  main.innerHTML = `<h1>Account settings</h1><p class="lead">Signed in as ${esc(ME.user)}. <a href="${esc(ME.logoutUrl)}">Sign out</a></p><div class="work even"><div class="stack">
+    <section class="card"><h2>Profile picture</h2><div class="row" style="align-items:center"><span class="avatar big" ${ME.avatar ? `style="background-image:url('${esc(ME.avatar)}')"` : ""}>${ME.avatar ? "" : esc(ME.name.slice(0, 2))}</span><button type="button" class="plain" data-avatar>Upload picture</button></div><p class="small muted">PNG or JPEG, up to 2 MiB.</p></section>
+    <section class="card"><h2>Moxfield</h2><form data-f="mox"><label for="mox">Moxfield username</label><input type="text" id="mox" name="moxfield_user" value="${esc(ME.settings.moxfield_user || "")}" maxlength="40"><button>Save username</button><p class="small muted">The decks on your public profile are the ones brought in. Leave it empty to stop syncing.</p></form>
+      ${ME.settings.moxfield_user ? `<p class="small" role="status">${esc(ME.moxfield)}</p><button type="button" class="plain" data-sync>Sync now</button>` : ""}</section>
+    ${accountCard()}
+    <section class="card"><h2>Theme</h2><span class="seg" role="group" aria-label="Theme">${["system", "light", "dark"].map(t => `<button type="button" data-theme-pick="${t}" aria-pressed="${getTheme() === t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join("")}</span></section></div>
+    <div class="stack"><section class="card"><h2>Your AI accounts</h2><p class="preview-note">Preview: nothing is connected yet.</p><ul class="list">${Object.entries(D.conn).map(([n, on]) => `<li><span><b>${n}</b><span class="small ${on ? "tag" : "muted"}">${on ? "Connected" : "Not connected"}</span></span><button type="button" class="small ghost" data-say="connecting ${n} comes later">Connect</button></li>`).join("")}</ul></section>
+    <section class="card"><h2>Friend groups</h2><p class="preview-note">Preview with sample groups.</p>
+    <ul class="list">${D.groups.map(g => `<li><span><b>${esc(g.name)}</b><span class="small muted">${esc(g.members.join(", "))}</span></span><button type="button" class="small ghost" data-say="invite links come later">Copy invite link</button></li>`).join("")}</ul>
+    <h3 style="margin-top:1rem">What you share with your groups</h3>${[["results", "Game results"], ["replays", "Replays of your games"], ["cards", "Cards you make"], ["decks", "Decks you make"]].map(([k, t]) => `<p style="margin:0"><label class="check"><input type="checkbox" ${D.share[k] ? "checked" : ""} disabled> ${t}</label></p>`).join("")}</section>
+    <section class="card"><h2>Chat tools</h2><p class="small">Connect Claude, Codex or Grok to the deck-building tools: <a href="#/help/chat">setup in Help</a>.</p></section>
+    ${ME.isAdmin ? `<section class="card"><h2>Admin</h2><p><a href="/admin">Manage accounts</a></p></section>` : ""}</div></div>`;
+  const again = async message => { await loadMe(); route(); toast(message); };
+  wire(); const act = main.onclick;
+  main.onclick = e => {
+    const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
+    if ("avatar" in d) {
+      const i = document.createElement("input"); i.type = "file"; i.accept = "image/jpeg,image/png";
+      i.onchange = () => {
+        const f = i.files[0]; if (!f) return;
+        if (!/^image\/(jpeg|png)$/.test(f.type) || f.size > 2 << 20) return toast("Choose a PNG or JPEG up to 2 MiB");
+        const body = new FormData(); body.append("image", f);
+        api("avatar", "POST", body).then(r => again(r.message), ex => toast(ex.message));
+      };
+      return i.click();
+    }
+    if ("sync" in d) return syncMoxfield(b);
+    if (d.themePick) { setTheme(d.themePick); $$("[data-theme-pick]").forEach(x => x.setAttribute("aria-pressed", x === b)); return; }
+    act(e);
+  };
+  main.onsubmit = e => {
+    e.preventDefault(); const f = e.target.dataset.f, body = Object.fromEntries(new FormData(e.target));
+    api(f === "mox" ? "settings" : f, f === "mox" ? "PUT" : "POST", body).then(r => again(r.message), ex => toast(ex.message));
+  };
+}
+
+/* ── router ── */
+const VIEWS = { home: viewHome, play: viewPlay, decks: viewDecks, custom: viewEditor, collection: viewCollection, community: viewCommunity, proxies: viewProxies, help: viewHelp, settings: viewSettings };
+const TITLES = { home: "Home", play: "Play", decks: "Decks", custom: "Card editor", collection: "My collection", community: "Community cards", proxies: "Proxies", help: "Help", settings: "Settings" };
+async function route() {
+  const [first, arg] = location.hash.slice(2).split("/");
+  const v = Object.hasOwn(VIEWS, first) ? first : "home";
+  turn++;
+  main.onclick = main.oninput = main.onsubmit = null;
+  if (dlg.open) dlg.close();
+  main.dataset.view = v;
+  const section = ["collection", "community"].includes(v) ? "custom" : v;
+  $$(".top nav a, .top .avatar").forEach(a => a.getAttribute("href") === "#/" + section ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+  document.title = `${TITLES[v]} - ultra-mtg`;
+  try { await VIEWS[v](arg); }
+  catch (ex) { main.innerHTML = `<p class="msg err" role="alert">${esc(ex.message)}</p>`; }
+}
+addEventListener("hashchange", () => { route(); main.focus({ preventScroll: true }); scrollTo(0, 0); });
+$("#skip").onclick = e => { e.preventDefault(); main.focus(); };
+loadMe().then(route, ex => main.innerHTML = `<p class="msg err" role="alert">${esc(ex.message)}</p>`);

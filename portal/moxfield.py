@@ -4,11 +4,10 @@ The folder is a mirror, but only of the files the sync itself wrote (table ultra
 own decks are never touched, and a synced deck they have edited is kept: a newer Moxfield version is added next
 to it, and it stays if the deck leaves Moxfield.
 
-Runs from the hub's "Sync now" button (a thread in the portal) and daily as `python moxfield.py <config.json>`.
+Runs from the app's "Sync now" button (a thread in the portal) and daily as `python moxfield.py <config.json>`.
 The API is unofficial: one request a second, and the run stops after a few failures in a row.
 """
 import hashlib
-import html
 import json
 import re
 import sys
@@ -273,28 +272,23 @@ def run(store, who):
         db.close()
 
 
-# ── hub ─────────────────────────────────────────────────────────────────────
+# ── the app's button ────────────────────────────────────────────────────────
 
 class Hub:
-    """The "Sync now" button and what the last run did, for the hub's Settings card."""
+    """The "Sync now" button and what the last run did."""
 
     def __init__(self, store, run_=run):
         self.store, self.run = store, run_
         self.started = {}  # who -> monotonic time of the last press
         self.guard = threading.Lock()
 
-    def card(self, who: str) -> str:
+    def last(self, who: str) -> str:
         db = DB(self.store)
         try:
-            username, last = db.player(who)[0], db.status(who)
+            last = db.status(who)
         finally:
             db.close()
-        if not username:
-            return ""
-        line = f"Last sync {last[1]:%Y-%m-%d %H:%M} UTC: {last[0]}" if last else "Not synced yet; it also runs daily."
-        return (f"<p data-sync role=status>{html.escape(line)}</p>"
-                "<form method=post action=/moxfield/sync><button>Sync now</button></form>"
-                f"<p class='muted small'>Your decks land in the <i>{FOLDER}</i> folder of your server decks.</p>")
+        return f"Last sync {last[1]:%Y-%m-%d %H:%M} UTC: {last[0]}" if last else "Not synced yet; it also runs daily."
 
     def post(self, who: str) -> tuple:
         with self.guard:
@@ -302,7 +296,7 @@ class Hub:
                 return "err", "A sync was just started; give it a minute."
             self.started[who] = time.monotonic()
         threading.Thread(target=self.run, args=(self.store, who), daemon=True).start()
-        return "ok", "Sync started. Reload in a moment to see the result."
+        return "ok", "Sync started."
 
 
 def main() -> None:

@@ -5,15 +5,14 @@ import unittest
 import xml.etree.ElementTree as ET
 import zipfile
 
-import art
 import proxies
 
 SCRY = "https://cards.scryfall.io/png/front/"
 
 
 class Store:
-    def __init__(self, choices=(), decks=()):
-        self.choices, self.decks, self.asked = list(choices), list(decks), []
+    def __init__(self, decks=()):
+        self.decks, self.asked = list(decks), []
 
     def link_of(self, who):
         return "Bob" if who == "bob" else None
@@ -22,10 +21,6 @@ class Store:
         self.asked.append(args)
         if "cockatrice_decklist_files" in sql:
             return 0, self.decks
-        if sql.startswith("SELECT name, url"):
-            return 0, [(n, u, b, "") for _, n, u, b in self.choices]
-        if sql.startswith("SELECT source, url"):
-            return 0, [(s, u) for s, n, u, _ in self.choices if n == args[1]]
         raise AssertionError(sql)
 
 
@@ -75,16 +70,14 @@ class ProxiesTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             proxies.cod_text('<!DOCTYPE x><a/>')
 
-    def test_resolve_picks_choice_then_custom_then_printing(self):
-        store = Store(choices=[("scryfall", "opt", art.IMAGE_HOST + "large/front/opt.jpg?1", "")])
-        deck = proxies.resolve(store, Custom("/x"), "bob",
-                               proxies.parse_list("1 Opt\n1 My Dragon\n1 Front (ABC) 5\n2 Sol Ring (ZZZ) 9"), lookup)
-        self.assertEqual(deck[0][2], ("scryfall", art.IMAGE_HOST + "png/front/opt.png?1"))
-        self.assertEqual(deck[1][2], ("file", "/x/d.png"))
-        self.assertEqual(deck[2][3], ("scryfall", SCRY + "b.png"))
-        self.assertEqual(deck[3][2], ("scryfall", SCRY + "sol.png"))  # unknown printing: by name
+    def test_resolve_picks_custom_then_printing(self):
+        deck = proxies.resolve(Custom("/x"),
+                               proxies.parse_list("1 My Dragon\n1 Front (ABC) 5\n2 Sol Ring (ZZZ) 9"), lookup)
+        self.assertEqual(deck[0][2], ("file", "/x/d.png"))
+        self.assertEqual(deck[1][3], ("scryfall", SCRY + "b.png"))
+        self.assertEqual(deck[2][2], ("scryfall", SCRY + "sol.png"))  # unknown printing: by name
         with self.assertRaisesRegex(ValueError, "Nope"):
-            proxies.resolve(store, None, "bob", proxies.parse_list("1 Nope"), lookup)
+            proxies.resolve(None, proxies.parse_list("1 Nope"), lookup)
 
     def test_only_scryfall_images_are_fetched(self):
         with self.assertRaises(ValueError):

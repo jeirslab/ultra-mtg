@@ -8,6 +8,8 @@ import threading
 import unittest
 from socketserver import TCPServer
 
+import api
+import custom_cards
 import portal
 
 
@@ -16,6 +18,9 @@ class FakeStore:
         self.users_ = {}   # name -> [hash, admin, active]
         self.links = {}    # authentik user -> cockatrice name
         self.settings = {}  # (authentik user, key) -> value
+        self.decks_ = {}   # cockatrice name -> [(id, name, uploaded, .cod, from Moxfield)]
+
+    def decks(self, who): return self.decks_.get(self.links.get(who), [])
 
     def settings_of(self, who): return {k: v for (w, k), v in self.settings.items() if w == who}
 
@@ -115,17 +120,20 @@ class Logic(unittest.TestCase):
         self.assertEqual(self.p.settings_post("eve", {"moxfield_user": "eve<script>"})[0], "err")
         self.assertEqual(self.s.settings, {})
         self.assertEqual(self.p.settings_post("eve", {"moxfield_user": " Eve_Decks "})[0], "ok")
-        self.assertIn("href='https://moxfield.com/users/Eve_Decks'", self.p.hub("eve", "", False))
+        self.assertEqual(self.s.settings_of("eve"), {"moxfield_user": "Eve_Decks"})
         self.p.settings_post("eve", {"moxfield_user": ""})
         self.assertEqual(self.s.settings, {})                                               # empty clears it
 
     def test_pages_escape(self):
         self.s.create_user("<b>x", "h", "")
         self.assertNotIn("<b>x", self.p.admin("root"))
-        hub = self.p.hub("eve", "Eve", False)
-        self.assertIn("<a href='https://forge.example'>Forge</a>", hub)                   # live app linked
-        self.assertIn("<td>Proxies</td>", hub)                                             # planned app: no link yet
-        self.assertIn("<a href='https://t.example/LAB-13'>LAB-13</a>", hub)
+
+    def test_feed_status(self):
+        self.assertIn("Not downloaded", portal.Portal(FakeStore(), {**CFG, "feedDir": "/nonexistent"}).feed_status())
+        d = tempfile.mkdtemp()
+        with open(os.path.join(d, "meta.json"), "w") as f:
+            json.dump({"version": "5.3.0+20261221", "updated": 0}, f)
+        self.assertEqual(portal.Portal(FakeStore(), {**CFG, "feedDir": d}).feed_status(), "MTGJSON 5.3.0+20261221, updated 1970-01-01.")
 
 
 class DeckImport(unittest.TestCase):
@@ -230,12 +238,177 @@ class Http(unittest.TestCase):
         self.assertEqual(self.req("GET", "/feed/../portal.py", {}), 404)                       # only the feed files
         self.assertEqual(self.req("POST", "/feed/tokens.xml", {}), 403)                        # POST still needs sign-in
 
-    def test_hub_shows_feed(self):
-        p = portal.Portal(FakeStore(), CFG)
-        self.assertIn("https://portal.example/feed/AllPrintings.json.xz", p.hub("eve", "", False))
-        with open(os.path.join(FEED, "meta.json"), "w") as f:
-            json.dump({"version": "5.3.0+20261221", "updated": 0}, f)
-        self.assertIn("MTGJSON 5.3.0+20261221, updated 1970-01-01", p.hub("eve", "", False))
+COD = ('<?xml version="1.0"?><cockatrice_deck version="1"><deckname>Goblins</deckname><format>commander</format>'
+       '<zone name="main"><card number="1" name="Krenko, Mob Boss" commander="1" setShortName="FDN" collectorNumber="1"/>'
+       '<card number="30" name="Mountain"/><card number="1" name="My Goose"/></zone>'
+       '<zone name="side"><card number="2" name="Duress"/></zone></cockatrice_deck>')
+
+
+class Moxfield:
+    def last(self, who): return "Last sync: fine"
+    def post(self, who): return ("ok", "Sync started.") if who == "eve" else ("err", "A sync was just started; give it a minute.")
+
+
+def lookup(identifiers):
+    out = []
+    for i in identifiers:
+        if i.get("name") == "Krenko, Mob Boss" or i.get("set") == "fdn":
+            out.append({"name": "Krenko, Mob Boss", "set": "fdn", "collector_number": "1", "cmc": 4.0, "mana_cost": "{2}{R}{R}",
+                        "type_line": "Legendary Creature", "color_identity": ["R"], "image_uris": {"normal": "n", "art_crop": "a"}})
+        if i.get("name") == "Mountain":
+            out.append({"name": "Mountain", "type_line": "Basic Land", "color_identity": ["R"], "image_uris": {"normal": "m"}})
+    return out
+
+
+class Api(unittest.TestCase):
+    def setUp(self):
+        self.s = FakeStore()
+        self.p = portal.Portal(self.s, {**CFG, "avatarDir": tempfile.mkdtemp()})
+        self.p.moxfield, self.p.lookup = Moxfield(), lookup
+        self.p.custom.dir = ""  # FakeStore has no custom cards table
+        self.srv = TCPServer(("127.0.0.1", 0), portal.make_handler(self.p))
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.addCleanup(self.srv.server_close)
+        self.addCleanup(self.srv.shutdown)
+
+    def call(self, method, path, body=None, who="eve", headers=None):
+        h = {"X-Authentik-Username": who} if who else {}
+        if isinstance(body, dict):
+            body, h["Content-Type"] = json.dumps(body), "application/json"
+        h.update(headers or {})
+        c = http.client.HTTPConnection(*self.srv.server_address)
+        c.request(method, path, body, h)
+        r = c.getresponse()
+        data = r.read()
+        c.close()
+        if r.getheader("Content-Type") == "application/json":
+            data = json.loads(data)
+        return r.status, data
+
+    def account(self):
+        self.s.create_user("eve1", portal.compute_hash("pw123456", portal.gen_salt()), "")
+        self.s.link("eve", "eve1")
+
+    def test_me(self):
+        code, me = self.call("GET", "/api/me", headers={"X-Authentik-Name": "Eve", "X-Authentik-Groups": "platform-admins"})
+        self.assertEqual(code, 200)
+        self.assertEqual((me["user"], me["name"], me["isAdmin"], me["cockatrice"], me["avatar"], me["moxfield"]),
+                         ("eve", "Eve", True, None, None, "Last sync: fine"))
+        self.assertEqual(me["feedUrl"], "https://portal.example/feed/AllPrintings.json.xz")
+
+    def test_auth_and_origin(self):
+        for method, path, _limit in [("GET", "/api/me", 0), ("GET", "/api/decks", 0), ("PUT", "/api/settings", 0), ("POST", "/api/avatar", 0)]:
+            self.assertEqual(self.call(method, path, {} if method != "GET" else None, who="")[0], 403, path)
+        for headers in ({"Origin": "https://evil.example", "Host": "portal.example"}, {"Sec-Fetch-Site": "cross-site"},
+                        {"Sec-Fetch-Site": "same-site"}, {"Origin": "null", "Host": "portal.example"}):
+            for method, path in (("PUT", "/api/settings"), ("POST", "/api/account/create"), ("DELETE", "/api/settings"),
+                                 ("POST", "/api/avatar"), ("POST", "/api/moxfield/sync")):
+                self.assertEqual(self.call(method, path, {"moxfield_user": "x"}, headers=headers)[0], 403, (method, path, headers))
+        self.assertEqual(self.s.settings, {})
+        ok = {"Origin": "https://portal.example", "Host": "portal.example", "Sec-Fetch-Site": "same-origin"}
+        self.assertEqual(self.call("PUT", "/api/settings", {"moxfield_user": "x"}, headers=ok)[0], 200)
+        # a cross-site form cannot send these types, and other bodies are refused
+        self.assertEqual(self.call("PUT", "/api/settings", "moxfield_user=y", headers={"Content-Type": "application/x-www-form-urlencoded"})[0], 415)
+        self.assertEqual(self.call("GET", "/api/nope")[0], 404)
+        self.assertEqual(self.call("DELETE", "/api/settings")[0], 404)
+        self.assertEqual(self.call("DELETE", "/custom")[0], 405)
+
+    def test_settings(self):
+        self.assertEqual(self.call("PUT", "/api/settings", {"moxfield_user": "Eve_Decks"}), (200, {"message": "Settings saved."}))
+        self.assertEqual(self.call("PUT", "/api/settings", {"moxfield_user": "<x>"})[0], 400)
+        self.assertEqual(self.call("PUT", "/api/settings", "[1]", headers={"Content-Type": "application/json"})[0], 400)
+        self.assertEqual(self.call("PUT", "/api/settings", "{", headers={"Content-Type": "application/json"})[0], 400)
+        self.assertEqual(self.s.settings_of("eve"), {"moxfield_user": "Eve_Decks"})
+
+    def test_sync(self):
+        self.assertEqual(self.call("POST", "/api/moxfield/sync", {}), (200, {"message": "Sync started."}))
+        self.assertEqual(self.call("POST", "/api/moxfield/sync", {}, who="bob")[0], 400)
+
+    def test_account_create(self):
+        body = {"name": "eve1", "password": "password1", "confirm": "password1"}
+        self.assertEqual(self.call("POST", "/api/account/create", body)[0], 200)
+        self.assertEqual(self.s.link_of("eve"), "eve1")
+        self.assertEqual(self.call("POST", "/api/account/create", body)[0], 400)
+        self.assertEqual(self.call("POST", "/api/account/create", {"name": 5, "password": []}, who="bob")[0], 400)
+
+    def test_account_link(self):
+        self.s.create_user("carol", portal.compute_hash("pw123456", portal.gen_salt()), "")
+        self.assertEqual(self.call("POST", "/api/account/link", {"name": "carol", "password": "nope"})[0], 400)
+        self.assertEqual(self.call("POST", "/api/account/link", {"name": "carol", "password": "pw123456"})[0], 200)
+
+    def test_account_password(self):
+        self.account()
+        self.assertEqual(self.call("POST", "/api/account/password", {"password": "newpass99", "confirm": "newpass99"})[0], 200)
+        self.assertTrue(portal.check_password("newpass99", self.s.user_hash("eve1")))
+
+    def test_decks(self):
+        self.assertEqual(self.call("GET", "/api/decks")[1], {"cockatrice": [], "moxfield": [], "moxfieldUser": ""})
+        self.account()
+        self.s.decks_["eve1"] = [(7, "Goblins", "2026-12-20 10:00:00", COD, 0), (8, "Synced", "2026-12-21 10:00:00", COD, 1)]
+        got = self.call("GET", "/api/decks")[1]
+        self.assertEqual([(d["id"], d["cards"], d["format"]) for d in got["cockatrice"]], [(7, 32, "Commander")])
+        self.assertEqual([d["id"] for d in got["moxfield"]], [8])
+
+    def test_deck(self):
+        self.account()
+        self.s.decks_["eve1"] = [(7, "Goblins", "2026-12-20 10:00:00", COD, 0)]
+        code, deck = self.call("GET", "/api/decks/7")
+        self.assertEqual(code, 200)
+        cards = {c["name"]: c for c in deck["cards"]}
+        self.assertEqual((cards["Krenko, Mob Boss"]["commander"], cards["Krenko, Mob Boss"]["mv"], cards["Krenko, Mob Boss"]["art"]), (True, 4, "a"))
+        self.assertEqual((cards["Mountain"]["qty"], cards["Mountain"]["type"]), (30, "Basic Land"))
+        self.assertEqual((cards["Duress"]["side"], cards["Duress"]["img"], deck["count"], deck["note"]), (True, "", 32, ""))
+        self.assertEqual(self.call("GET", "/api/decks/7", who="bob")[0], 404)  # not theirs
+        self.assertEqual(self.call("GET", "/api/decks/99")[0], 404)
+
+        def down(_ids):
+            raise ValueError("Could not reach Scryfall.")
+        api._cards.clear()
+        self.p.lookup = down
+        self.assertIn("Scryfall", self.call("GET", "/api/decks/7")[1]["note"])
+        self.assertEqual(api.cod_cards("<!DOCTYPE x><a/>"), [])
+
+    def test_brewers(self):
+        self.account()
+        self.s.create_user("unlinked", "h", "")
+        self.assertEqual(self.call("GET", "/api/brewers?q=EV")[1], {"brewers": [{"name": "eve1", "avatar": None}]})
+        self.assertEqual(self.call("GET", "/api/brewers?q=unl")[1], {"brewers": []})
+
+    def upload(self, data, who="eve"):
+        body = (b'--B\r\nContent-Disposition: form-data; name="image"; filename="../x.png"\r\nContent-Type: image/png\r\n\r\n'
+                + data + b"\r\n--B--\r\n")
+        return self.call("POST", "/api/avatar", body, who, {"Content-Type": "multipart/form-data; boundary=B"})
+
+    def test_avatar(self):
+        png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR" + (64).to_bytes(4, "big") * 2 + b"\x08\x06\0\0\0"
+        self.assertEqual(self.upload(b"<svg onload=alert(1)>")[0], 400)
+        self.assertEqual(self.upload(png + b"\0" * (custom_cards.MAX_IMAGE + 1))[0], 400)
+        too_long = str(custom_cards.MAX_IMAGE + api.MAX_BODY + 1)  # refused on the header, before the body
+        self.assertEqual(self.call("POST", "/api/avatar", None, headers={"Content-Length": too_long})[0], 413)
+        code, out = self.upload(png)
+        self.assertEqual(code, 200)
+        self.assertEqual(self.call("GET", out["avatar"], who="bob"), (200, png))   # any signed-in player
+        self.assertEqual(self.call("GET", out["avatar"], who="")[0], 403)
+        self.assertEqual(self.call("GET", "/api/avatar/" + "0" * 20)[0], 404)
+        self.assertEqual(self.call("POST", "/api/avatar", {"image": "x"})[0], 400)
+
+    def test_old_routes_and_app(self):
+        for path, to in (("/settings", "/#/settings"), ("/account/password", "/#/settings"), ("/moxfield/sync", "/#/settings"), ("/art", "/")):
+            c = http.client.HTTPConnection(*self.srv.server_address)
+            c.request("GET", path, headers={"X-Authentik-Username": "eve"})
+            r = c.getresponse()
+            self.assertEqual((r.status, r.getheader("Location")), (302, to), path)
+            c.close()
+        form = {"Content-Type": "application/x-www-form-urlencoded"}
+        self.assertEqual(self.call("POST", "/settings", "moxfield_user=old", headers=form)[0], 303)
+        self.assertEqual(self.s.settings_of("eve"), {"moxfield_user": "old"})
+        self.assertIn(b"/app/views.js", self.call("GET", "/")[1])
+        for name in os.listdir(os.path.join(portal.STATIC_DIR, "app")):
+            if name != "fonts":
+                self.assertEqual(self.call("GET", "/app/" + name)[0], 200, name)
+        self.assertEqual(self.call("GET", "/app/../portal.css")[0], 404)
+        self.assertEqual(self.call("GET", "/app/app.js", who="")[0], 403)
+        self.assertIn(b"unregister", self.call("GET", "/web/art-sw.js")[1])
 
 
 if __name__ == "__main__":

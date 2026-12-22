@@ -1,0 +1,299 @@
+"""The JSON API under /api/, what the portal's app (static/app) reads and writes.
+
+One function per endpoint and one row in ROUTES. A function takes a Req (and the URL's captured parts) and
+returns a dict (sent as JSON) or a Raw; it refuses with ApiError. Errors are {"error": text}; an action that
+worked answers {"message": text}. portal.py has already checked sign-in and, for anything but GET, the origin.
+
+  GET  /api/me                                who is signed in, settings, and the addresses the app shows
+  GET  /api/decks                             {cockatrice: [deck], moxfield: [deck], moxfieldUser}
+  GET  /api/decks/<id>                        one deck with its cards
+  GET  /api/brewers?q=                        {brewers: [{name, avatar}]}
+  GET  /api/avatar/<key>                      a player's picture
+  PUT  /api/settings         {moxfield_user}
+  POST /api/moxfield/sync
+  POST /api/account/create   {name, password, confirm}
+  POST /api/account/link     {name, password}
+  POST /api/account/password {password, confirm}
+  POST /api/avatar           multipart, field "image"
+"""
+import hashlib
+import json
+import os
+import re
+import sys
+import tempfile
+import urllib.parse
+import xml.etree.ElementTree as ET
+from typing import NamedTuple
+
+import ai
+import custom_cards
+
+MAX_BODY = 1 << 16
+CACHE_MAX = 20000
+_cards = {}  # (name, set, number) -> what the deck page shows of a card; Scryfall is asked once per printing
+
+
+class ApiError(Exception):
+    def __init__(self, code: int, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+class Raw(NamedTuple):
+    body: bytes
+    ctype: str
+
+
+class Req(NamedTuple):
+    portal: object
+    who: str
+    display: str
+    email: str
+    is_admin: bool
+    query: dict
+    body: dict
+
+
+def _done(kind: str, message: str) -> dict:
+    """The (ok|err, text) pairs the portal's actions return, as an answer."""
+    if kind != "ok":
+        raise ApiError(400, message)
+    return {"message": message}
+
+
+def _strings(body: dict) -> dict:
+    return {k: v for k, v in body.items() if isinstance(v, str)}
+
+
+# ── pictures of players ─────────────────────────────────────────────────────
+
+def _avatar_dir(portal) -> str:
+    c = portal.cfg
+    return c.get("avatarDir") or (os.path.join(c["customDir"], "avatars") if c.get("customDir") else "")
+
+
+def _avatar_key(who: str) -> str:
+    return hashlib.sha256(who.encode()).hexdigest()[:20]
+
+
+def avatar_url(portal, who: str):
+    folder, key = _avatar_dir(portal), _avatar_key(who)
+    try:
+        return f"/api/avatar/{key}?v={int(os.stat(os.path.join(folder, key)).st_mtime)}" if folder else None
+    except OSError:
+        return None
+
+
+def get_avatar(r: Req, key: str) -> Raw:
+    try:
+        with open(os.path.join(_avatar_dir(r.portal) or "/nonexistent", key), "rb") as f:
+            data = f.read()
+    except OSError:
+        raise ApiError(404, "No picture.") from None
+    return Raw(data, custom_cards.CTYPES[custom_cards.image_type(data)])
+
+
+def post_avatar(r: Req) -> dict:
+    folder, data = _avatar_dir(r.portal), r.body.get("image")
+    if not folder:
+        raise ApiError(503, "Profile pictures are not set up.")
+    if not isinstance(data, bytes):
+        raise ApiError(400, "Choose an image.")
+    try:
+        custom_cards.image_type(data)
+    except custom_cards.CardError as ex:
+        raise ApiError(400, str(ex)) from ex
+    os.makedirs(folder, mode=0o750, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=folder, delete=False) as f:
+        f.write(data)
+    os.replace(f.name, os.path.join(folder, _avatar_key(r.who)))
+    return {"message": "Picture saved.", "avatar": avatar_url(r.portal, r.who)}
+
+
+# ── who and what ────────────────────────────────────────────────────────────
+
+def get_me(r: Req) -> dict:
+    p, c = r.portal, r.portal.cfg
+    base = f"https://{c.get('host', '')}"
+    return {"user": r.who, "name": r.display or r.who, "isAdmin": r.is_admin, "avatar": avatar_url(p, r.who),
+            "cockatrice": p.store.link_of(r.who), "suggestedName": p.suggested_name(r.who),
+            "settings": p.store.settings_of(r.who), "moxfield": p.moxfield.last(r.who) if p.moxfield else "",
+            "ai": bool(c.get("aiUrl")), "room": c.get("roomName", ""), "playHost": c.get("playHost", ""),
+            "lanHost": c.get("lanHost", ""), "logoutUrl": c.get("logoutUrl", ""),
+            "feedUrl": base + "/feed/AllPrintings.json.xz", "tokensUrl": base + "/feed/tokens.xml",
+            "feedStatus": p.feed_status(), "mcpUrl": c.get("mcpUrl", "https://mtg-mcp.jeirslab.xyz/mcp")}
+
+
+def get_brewers(r: Req) -> dict:
+    q = r.query.get("q", "").strip().lower()
+    found = [{"name": name, "avatar": avatar_url(r.portal, owner)}
+             for name, _adm, active, _reg, owner in r.portal.store.users() if owner and active and q in name.lower()]
+    return {"brewers": found[:30]}
+
+
+def put_settings(r: Req) -> dict:
+    return _done(*r.portal.settings_post(r.who, _strings(r.body)))
+
+
+def post_sync(r: Req) -> dict:
+    if not r.portal.moxfield:
+        raise ApiError(503, "Moxfield sync is not switched on.")
+    return _done(*r.portal.moxfield.post(r.who))
+
+
+def post_account(r: Req, action: str) -> dict:
+    return _done(*r.portal.account_post("/account/" + action, r.who, r.email, _strings(r.body)))
+
+
+# ── decks ───────────────────────────────────────────────────────────────────
+
+def _summary(row: tuple) -> dict:
+    deck_id, name, uploaded, content, synced = row
+    deck = ai.cod_to_deck(content, name, {})
+    return {"id": deck_id, "name": name, "updated": str(uploaded)[:19], "source": "moxfield" if synced else "cockatrice",
+            "cards": deck["count"] if deck else 0, "format": (deck["format"].capitalize() if deck else "")}
+
+
+def cod_cards(content: str) -> list:
+    """[{name, qty, set, number, commander, side}] of a .cod file, the commander marked."""
+    deck = ai.cod_to_deck(content, "", {})  # also refuses DTDs and anything that is not deck XML
+    if not deck:
+        return []
+    out = {}
+    for zone in ET.fromstring(content.encode("utf-8")).iter("zone"):
+        if zone.get("name") not in ("main", "side", "commander", "commanders"):
+            continue
+        for c in zone.iter("card"):
+            name, qty = c.get("name") or "", c.get("number") or "1"
+            if not name or not qty.isdigit() or not 0 < int(qty) <= 250:
+                continue
+            commander = name in deck["commanders"]
+            side = zone.get("name") == "side" and not commander
+            card = out.setdefault((name, side), {
+                "name": name, "qty": 0, "set": (c.get("setShortName") or "").lower(),
+                "number": c.get("collectorNumber") or "", "commander": commander, "side": side})
+            card["qty"] = min(250, card["qty"] + int(qty))
+    return list(out.values())
+
+
+def _slim(card: dict) -> dict:
+    face = (card.get("card_faces") or [card])[0]
+    images = card.get("image_uris") or face.get("image_uris") or {}
+    return {"cost": face.get("mana_cost") or "", "mv": int(card.get("cmc") or 0), "type": card.get("type_line") or "",
+            "colors": card.get("color_identity") or [], "img": images.get("normal", ""), "art": images.get("art_crop", "")}
+
+
+NO_CARD = {"cost": "", "mv": 0, "type": "", "colors": [], "img": "", "art": ""}
+
+
+def card_data(cards: list, lookup, custom) -> tuple:
+    """(the cards with cost, type and pictures, note) from the cache, the group's custom cards, else Scryfall."""
+    key = lambda c: (c["name"].lower(), c["set"], c["number"])  # noqa: E731
+    own, note = {}, ""
+    if custom and custom.dir:
+        try:
+            for c in custom.list_cards():
+                url = f"/feed/custom/pics/{c['id']}.{c['ext']}"
+                own[c["name"].lower()] = {**NO_CARD, "cost": "".join(f"{{{s}}}" for s in re.findall(r"\d+|[WUBRGCXYZS]", c["mana_cost"])),
+                                          "type": c["type_line"], "img": url, "art": url}
+        except Exception as ex:  # noqa: BLE001 - only custom cards lose their pictures
+            print(f"portal: api: custom cards: {ex!r}", file=sys.stderr, flush=True)
+    if len(_cards) > CACHE_MAX:
+        _cards.clear()
+    try:
+        for by_printing in (True, False):  # an unknown printing falls back to the name
+            ask = [c for c in cards if key(c) not in _cards and c["name"].lower() not in own]
+            if by_printing:
+                ask = [c for c in ask if c["set"] and c["number"]]
+            if not ask:
+                continue
+            found = {}
+            for p in lookup([{"set": c["set"], "collector_number": c["number"]} if by_printing
+                             else {"name": c["name"].split(" // ")[0]} for c in ask]):
+                names = [p.get("name", "")] + [f.get("name", "") for f in p.get("card_faces") or []]
+                for k in [(p.get("set"), p.get("collector_number")), *(n.lower() for n in names)]:
+                    found.setdefault(k, p)
+            for c in ask:
+                p = found.get((c["set"], c["number"]) if by_printing else c["name"].lower())
+                if p:
+                    _cards[key(c)] = _slim(p)
+    except ValueError as ex:
+        note = f"{ex} Some cards show without details."
+    return [{**c, **(own.get(c["name"].lower()) or _cards.get(key(c)) or NO_CARD)} for c in cards], note
+
+
+def get_decks(r: Req) -> dict:
+    out = {"cockatrice": [], "moxfield": [], "moxfieldUser": r.portal.store.settings_of(r.who).get("moxfield_user", "")}
+    for row in r.portal.store.decks(r.who):
+        d = _summary(row)
+        out[d["source"]].append(d)
+    return out
+
+
+def get_deck(r: Req, deck_id: str) -> dict:
+    row = next((x for x in r.portal.store.decks(r.who) if x[0] == int(deck_id)), None)  # the player's own only
+    if not row:
+        raise ApiError(404, "No such deck of yours.")
+    s = _summary(row)
+    cards, note = card_data(cod_cards(row[3]), r.portal.lookup, r.portal.custom)
+    return {**s, "count": s["cards"], "cards": cards, "note": note}
+
+
+# ── routing ─────────────────────────────────────────────────────────────────
+
+# (method, path after /api/, function, largest body)
+ROUTES = [
+    ("GET", r"me", get_me, 0),
+    ("GET", r"decks", get_decks, 0),
+    ("GET", r"decks/(\d{1,10})", get_deck, 0),
+    ("GET", r"brewers", get_brewers, 0),
+    ("GET", r"avatar/([0-9a-f]{20})", get_avatar, 0),
+    ("PUT", r"settings", put_settings, MAX_BODY),
+    ("POST", r"moxfield/sync", post_sync, MAX_BODY),
+    ("POST", r"account/(create|link|password)", post_account, MAX_BODY),
+    ("POST", r"avatar", post_avatar, custom_cards.MAX_IMAGE + MAX_BODY),
+]
+
+
+def _body(h, limit: int) -> dict:
+    n = int(h.headers.get("Content-Length", 0) or 0)
+    if not 0 <= n <= limit:
+        raise ApiError(413, "That is too large.")
+    if not n:
+        return {}
+    ctype = h.headers.get("Content-Type", "")
+    data = h.rfile.read(n)
+    if ctype.startswith("multipart/form-data"):
+        return custom_cards.parse_form(ctype, data)
+    if ctype.startswith("application/json"):
+        body = json.loads(data)
+        if isinstance(body, dict):
+            return body
+        raise ApiError(400, "Send a JSON object.")
+    raise ApiError(415, "Send JSON or multipart.")
+
+
+def handle(h, portal, method: str, who: str, display: str, email: str, is_admin: bool) -> tuple:
+    """(status, body bytes, content type) for a request under /api/."""
+    url = urllib.parse.urlsplit(h.path)
+    path = url.path.removeprefix("/api/")
+    try:
+        for verb, pattern, fn, limit in ROUTES:
+            m = re.fullmatch(pattern, path)
+            if m and verb == method:
+                query = {k: v[0] for k, v in urllib.parse.parse_qs(url.query).items()}
+                body = _body(h, limit) if method != "GET" else {}
+                out = fn(Req(portal, who, display, email, is_admin, query, body), *m.groups())
+                if isinstance(out, Raw):
+                    return 200, out.body, out.ctype
+                return 200, json.dumps(out).encode(), "application/json"
+        raise ApiError(404, "No such endpoint.")
+    except ApiError as ex:
+        code, message = ex.code, str(ex)
+    except ValueError:
+        code, message = 400, "That request could not be read."
+    except Exception as ex:  # noqa: BLE001 - one bad request must not kill the server
+        print(f"portal: api: {path}: {ex!r}", file=sys.stderr, flush=True)
+        code, message = 500, "Server error. Try again, or tell an admin."
+    return code, json.dumps({"error": message}).encode(), "application/json"

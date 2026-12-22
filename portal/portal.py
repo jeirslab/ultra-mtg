@@ -3,16 +3,16 @@
 Caddy puts the whole portal behind Authentik forward-auth and passes who the player is in
 X-Authentik-* headers; the host firewall lets only Caddy reach this port, so the headers are trusted.
 
-  /         hub: a table of every app (live ones linked, planned ones with their ticket), then the player's
-            Cockatrice account (create, link, change password) and the card feed.
-  /settings POST: the player's per-app settings (SETTINGS below), e.g. the Moxfield username the sync reads.
-  /moxfield/sync POST: bring the player's Moxfield decks into their Cockatrice deck storage (moxfield.py).
+  /         the app (static/app), a hash-routed page over the JSON API below; /app/* is its files.
+  /api/*    that API (api.py): the player, their decks, settings, Cockatrice account and picture.
+  /settings, /account/*, /moxfield/sync  the old hub's form posts; a GET goes to the app's settings.
   /admin    for members of the admin groups: every Cockatrice account, set password, admin, ban, delete.
   /web/     Webatrice (Cockatrice in the browser); /web/session.json hands it the server and the player's login.
   /web/deck-import?url=  a Moxfield or Archidekt deck link as {name, text} for Webatrice's importer.
   /custom   players' own cards and sets (custom_cards.py).
   /proxies  proxy printing (proxies.py): a PDF or MPC Autofill order from a deck.
   /card-maker  describe a card, an AI writes and draws it (card_maker.py).
+  /mockup/  the design mockup the app was built from, frozen, sample data only.
   /ai/      copy the player's Cockatrice decks into the AI table (ai.py) and go there.
   /feed/*   the card feed (feed.py writes it), served without sign-in because Oracle cannot sign in.
 
@@ -42,7 +42,7 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # python -I leaves the script's folder out
 import ai  # noqa: E402
-import art  # noqa: E402
+import api  # noqa: E402
 import card_maker  # noqa: E402
 import custom_cards  # noqa: E402
 import proxies  # noqa: E402
@@ -209,7 +209,6 @@ class Store:
         import moxfield
         moxfield.migrate(self)
 
-        art.migrate(self._q)
         custom_cards.migrate(self)
 
     def settings_of(self, who):
@@ -259,6 +258,17 @@ class Store:
         self.unlink_name(name)
         return self._q("servatrice", "DELETE FROM cockatrice_users WHERE name=%s", (name,))[0]
 
+    def decks(self, who):
+        """(file id, name, uploaded, .cod text, from Moxfield) of the player's decks on the server."""
+        name = self.link_of(who)
+        if not name:
+            return []
+        return self._q("servatrice",
+                       "SELECT f.id, f.name, f.upload_time, f.content, m.public_id IS NOT NULL"
+                       " FROM cockatrice_decklist_files f JOIN cockatrice_users u ON u.id=f.id_user"
+                       " LEFT JOIN ultra_mtg.moxfield_decks m ON m.file_id=f.id AND m.authentik_user=%s"
+                       " WHERE u.name=%s ORDER BY f.name LIMIT 500", (who, name))[1]
+
     def users(self):
         _, rows = self._q("servatrice",
                           "SELECT name, admin, active, registrationDate FROM cockatrice_users ORDER BY admin DESC, name")
@@ -273,10 +283,12 @@ class Store:
 STATIC_DIR = os.path.join(os.path.dirname(os.path.realpath(__file__)), "static")
 STATIC = {"portal.css": "text/css; charset=utf-8", "portal.js": "text/javascript; charset=utf-8",
           "font.css": "text/css; charset=utf-8", "OFL.txt": "text/plain; charset=utf-8"}
-MOCKUP_TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+FOLDER_TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
                 ".svg": "image/svg+xml", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8"}
-NAV = [("/", "Home", ""), ("/art", "Card art", "Card art"), ("/custom", "Custom cards", "Custom cards"),
-       ("/proxies", "Proxies", "Proxy printing"), ("/card-maker", "Card maker", "AI card maker"), ("/web/", "Play", "")]
+NAV = [("/", "Home", ""), ("/#/play", "Play", ""), ("/#/decks", "Decks", ""), ("/custom", "Custom cards", "Custom cards"),
+       ("/proxies", "Proxies", "Proxy printing"), ("/card-maker", "Card maker", "AI card maker"), ("/#/help", "Help", "")]
+# Browsers that opened Webatrice while card art picks existed have a service worker registered; this retires it.
+RETIRED_SW = b"addEventListener('install', () => skipWaiting()); addEventListener('activate', () => registration.unregister());\n"
 
 
 def _asset(name: str) -> str:
@@ -286,12 +298,12 @@ def _asset(name: str) -> str:
 
 
 def page(title: str, body: str) -> str:
-    current = next((href for href, _, t in NAV if t == title), "/" if title == "ultra-mtg" else "")
+    current = next((href for href, _, t in NAV if t and t == title), "")
     nav = "".join(f"<a href={href}{' aria-current=page' if href == current else ''}>{label}</a>" for href, label, _ in NAV)
     # same-origin: other sites learn nothing from the Referer, and our own POSTs keep a real Origin.
     return ("<!doctype html><html lang=en><head><meta charset=utf-8>"
             "<meta name=viewport content='width=device-width,initial-scale=1'><meta name=referrer content=same-origin>"
-            f"<title>{html.escape(title)}</title><link rel=icon href='data:,'>"
+            f"<title>{html.escape(title)}</title><link rel=icon href=/app/mark.svg>"
             f"<link rel=stylesheet href='{_asset('font.css')}'><link rel=stylesheet href='{_asset('portal.css')}'>"
             f"<script src='{_asset('portal.js')}' defer></script></head><body><a class=skip href=#main>Skip to content</a>"
             f"<header class=top><div><a class=brand href=/>ultra-mtg</a><nav aria-label=Main>{nav}</nav></div></header>"
@@ -300,13 +312,6 @@ def page(title: str, body: str) -> str:
 
 def note(kind: str, text: str) -> str:
     return f"<div class='msg {kind}' id=say role=status>{html.escape(text)}</div>" if text else ""
-
-
-def pw_fields(confirm: bool = True) -> str:
-    out = f"<label>Password (at least {MIN_PW} characters)</label><input type=password name=password autocomplete=new-password required>"
-    if confirm:
-        out += "<label>Confirm password</label><input type=password name=confirm autocomplete=new-password required>"
-    return out
 
 
 class Portal:
@@ -318,60 +323,10 @@ class Portal:
         self.custom = custom_cards.CustomCards(store, cfg)
         self.maker = card_maker.CardMaker(self.custom, cfg)
 
-    # ---- hub
-    def hub(self, who: str, display: str, is_admin: bool, msg: str = "") -> str:
-        c = self.cfg
-        name = self.store.link_of(who)
-        e = html.escape
-        room = c.get("roomName")
-        if name:
-            acct = ("<h2>Play</h2>" + (f"<p>Games are in the <b>{e(room)}</b> room.</p>" if room else "") +
-                    "<div class=actions><a class=button href=/web/>Play in your browser</a>"
-                    + ("<a class='button plain' href=/ai/>Play against the AI</a>" if c.get("aiUrl") else "") + "</div>"
-                    f"<p class='muted small'>Signs you in as <b>{e(name)}</b>. If you close the tab mid-game, open it again "
-                    "to get back to your game. Against the AI, your saved server decks are copied over first.</p>"
-                    "<details><summary>Play from the desktop app instead</summary>"
-                    "<p>In Cockatrice choose <i>Connect</i>, use port <code>443</code> (websocket) and log in as "
-                    f"<code>{e(name)}</code>. The host:</p><div class=copy data-copy><code>{e(c['playHost'])}</code></div>"
-                    f"<p class='muted small'>At home, <code>{e(c['lanHost'])}:4747</code> works too.</p></details>"
-                    "<details><summary>Change your Cockatrice password</summary>"
-                    "<form method=post action=/account/password>" + pw_fields() + "<button>Change password</button></form></details>")
-        else:
-            suggested = who if valid_name(who) else ""
-            acct = ("<h2>Make your Cockatrice account</h2><p>You need one before you can sit down at a table.</p>"
-                    "<form method=post action=/account/create>"
-                    f"<label>Cockatrice name ({MIN_NAME}&ndash;{MAX_NAME} letters, digits, _ . -)"
-                    f"<input type=text name=name value='{e(suggested)}' autocomplete=username required></label>" + pw_fields() +
-                    "<button>Create account</button></form>"
-                    "<details><summary>I already have a Cockatrice account on this server</summary>"
-                    "<form method=post action=/account/link>"
-                    "<label>Cockatrice name<input type=text name=name required></label>"
-                    "<label>Its current password<input type=password name=password autocomplete=current-password required></label>"
-                    "<button>Link it</button></form></details>")
-        admin = "<p><a href=/admin>Manage accounts</a></p>" if is_admin else ""
-        return page(c["title"],
-                    f"<h1>Hi {e(display or who)}, pull up a chair.</h1>"
-                    f"<p class=lead>Signed in as {e(who)}. <a href='{e(c['logoutUrl'])}'>Sign out</a></p>{msg}"
-                    f"<div class=work><div class=stack><section class='card play'>{acct}</section>{self.apps_table()}"
-                    f"{art.hub_card(self.store, c, who)}{self.feed_card()}</div>"
-                    f"<div class=stack>{self.settings_card(who)}{admin}</div></div>")
+    lookup = staticmethod(proxies.collection)  # Scryfall's cards for the deck page
 
-    def apps_table(self) -> str:
-        e, c = html.escape, self.cfg
-        rows = ""
-        for a in c.get("apps", []):
-            name = f"<a href='{e(a['url'])}'>{e(a['name'])}</a>" if a.get("url") else e(a["name"])
-            live = a.get("status") == "live"
-            status = "<span class=tag>live</span>" if live else "<span class='tag off'>planned</span>"
-            if live and self.maker.cfg and (a.get("url") or "").endswith("/card-maker"):
-                status = self.maker.status_tag()  # it depends on a ComfyUI that is started by hand
-            t = a.get("ticket") or ""
-            ticket = f"<a href='{e(c.get('ticketUrl', '') + t)}'>{e(t)}</a>" if t and c.get("ticketUrl") else e(t)
-            rows += f"<tr><td>{name}</td><td class=muted>{e(a.get('description', ''))}</td><td>{status}</td><td>{ticket}</td></tr>"
-        if not rows:
-            return ""
-        return ("<section class=card><h2>What you can do</h2><table class=apps><tr><th>App</th><th>What it's for</th><th>Status</th><th>Ticket</th></tr>"
-                f"{rows}</table></section>")
+    def suggested_name(self, who: str) -> str:
+        return who if valid_name(who) else ""
 
     def web_session(self, who: str) -> dict:
         """What the Webatrice build reads at start: this server, and the player's login if they have an account.
@@ -384,18 +339,6 @@ class Portal:
             s.update(userName=name, hashedPassword=h)
         return s
 
-    def settings_card(self, who: str) -> str:
-        e, saved, fields = html.escape, self.store.settings_of(who), ""
-        for k, label, _app, _pattern, help_, link in SETTINGS:
-            v = saved.get(k, "")
-            now = f" Now: <a href='{e(link.format(v=urllib.parse.quote(v)))}'>{e(v)}</a>." if v else ""
-            fields += (f"<label>{e(label)}<input type=text name={k} value='{e(v)}' autocomplete=off></label>"
-                       f"<p class='muted small'>{e(help_)}{now}</p>")
-        return ("<section class=card><h2>Your decks</h2>"
-                + (self.moxfield.card(who) if self.moxfield else "") +
-                f"<form method=post action=/settings>{fields}<button class=plain>Save username</button></form>"
-                "<p class='muted small'>Leave it empty to stop syncing.</p></section>")
-
     def settings_post(self, who: str, form: dict) -> tuple:
         for k, label, _app, pattern, *_ in SETTINGS:
             v = form.get(k, "").strip()
@@ -405,20 +348,13 @@ class Portal:
             self.store.set_setting(who, k, form.get(k, "").strip())
         return "ok", "Settings saved."
 
-    def feed_card(self) -> str:
-        e, c = html.escape, self.cfg
-        url = f"https://{c.get('host', '')}/feed/AllPrintings.json.xz"
+    def feed_status(self) -> str:
         try:
-            with open(os.path.join(c.get("feedDir", ""), "meta.json"), encoding="utf-8") as f:
+            with open(os.path.join(self.cfg.get("feedDir", ""), "meta.json"), encoding="utf-8") as f:
                 m = json.load(f)
-            status = f"MTGJSON {e(str(m['version']))}, updated {e(time.strftime('%Y-%m-%d', time.gmtime(m['updated'])))}."
+            return f"MTGJSON {m['version']}, updated {time.strftime('%Y-%m-%d', time.gmtime(m['updated']))}."
         except (OSError, ValueError, KeyError):
-            status = "Not downloaded yet; it refreshes daily."
-        return ("<section class=card><h2>New sets in desktop Cockatrice</h2>"
-                "<p>Once, in Cockatrice: <i>Help &rarr; Check for Card Updates...</i>, then put this in <i>Download URL</i>:</p>"
-                f"<div class=copy data-copy><code>{e(url)}</code></div>"
-                f"<p class='muted small'>{status} New sets appear within a day of MTGJSON. Under <i>Settings &rarr; General</i>, "
-                "set <i>Check for card database updates on startup</i> to update by itself, every 1 day.</p></section>")
+            return "Not downloaded yet; it refreshes daily."
 
     def account_post(self, path: str, who: str, email: str, form: dict) -> tuple:
         name = form.get("name", "").strip()
@@ -523,14 +459,23 @@ def make_handler(portal: Portal):
             if not self._file(path, FEED_FILES[name], "no-cache"):
                 return self._send(503, page("Not ready", "<p>The card feed has not been downloaded yet.</p>"))
 
-        def _mockup(self, rest: str) -> None:
-            """The design mockup (static/mockup): pages only, sample data, nothing behind it."""
-            root = os.path.realpath(os.path.join(STATIC_DIR, "mockup"))
+        def _folder(self, folder: str, rest: str) -> None:
+            """A file under static/<folder>: the app, or the frozen design mockup."""
+            root = os.path.realpath(os.path.join(STATIC_DIR, folder))
             rest = {"": "index.html", "logo": "logo.html"}.get(rest, rest)
             path = os.path.realpath(os.path.join(root, rest))
-            ctype = MOCKUP_TYPES.get(os.path.splitext(path)[1])
+            ctype = FOLDER_TYPES.get(os.path.splitext(path)[1])
             if not ctype or not path.startswith(root + os.sep) or not self._file(path, ctype, "no-cache"):
-                self._send(404, page("Not found", "<p><a href=/mockup/>Mockup</a></p>"))
+                self._send(404, page("Not found", "<p><a href=/>Portal</a></p>"))
+
+        def _bytes(self, code: int, body: bytes, ctype: str) -> None:
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            self.wfile.write(body)
 
         def _web(self, rest: str) -> None:
             root = os.path.realpath(portal.cfg.get("webDir", "") or "/nonexistent")
@@ -580,22 +525,26 @@ def make_handler(portal: Portal):
             return (self.headers.get("X-Authentik-Username", ""), self.headers.get("X-Authentik-Name", ""),
                     self.headers.get("X-Authentik-Email", ""), groups_of(self.headers.get("X-Authentik-Groups", "")))
 
-        def _route(self, post: bool) -> None:
+        def _route(self, method: str) -> None:
             path = urllib.parse.urlsplit(self.path).path
+            post = method != "GET"
             if path == "/healthz":
                 return self._send(200, "ok")
-            if not post and art.public(self, portal.store, portal.cfg):
-                return None
             if path.startswith("/feed/") and not post:
                 return self._feed(path.removeprefix("/feed/"))
             who, display, email, groups = self._who()
             if not who:
                 return self._send(403, page("Forbidden", "<p>Sign in through the portal.</p>"))
-            # Same-origin POSTs only (forms here); a cross-site form would carry the Authentik cookie otherwise.
+            # Same-origin writes only; a cross-site form would carry the Authentik cookie otherwise.
             origin = self.headers.get("Origin")
-            if post and origin and urllib.parse.urlsplit(origin).netloc != self.headers.get("Host", ""):
+            if post and ((origin and urllib.parse.urlsplit(origin).netloc != self.headers.get("Host", ""))
+                         or self.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none")):
                 return self._send(403, page("Forbidden", "<p>Cross-site request refused.</p>"))
             is_admin = bool(groups & portal.admin_groups)
+            if path.startswith("/api/"):
+                return self._bytes(*api.handle(self, portal, method, who, display, email, is_admin))
+            if method not in ("GET", "POST"):
+                return self._send(405, page("Not allowed", "<p><a href=/>Portal</a></p>"))
             form = {}
             if post and path == "/custom":
                 n = int(self.headers.get("Content-Length", 0) or 0)
@@ -606,8 +555,6 @@ def make_handler(portal: Portal):
                 n = int(self.headers.get("Content-Length", 0) or 0)
                 form = {k: v[0] for k, v in urllib.parse.parse_qs(self.rfile.read(min(n, 65536)).decode("utf-8")).items()}
             try:
-                if art.signed_in(self, portal.store, portal.cfg, who, path, post, form, page):
-                    return None
                 if path in ("/admin", "/admin/"):
                     if not is_admin:
                         return self._send(403, page("Forbidden", "<p>Admins only.</p>"))
@@ -618,7 +565,15 @@ def make_handler(portal: Portal):
                 if path == "/mockup" and not post:
                     return self._send(302, location="/mockup/")
                 if path.startswith("/mockup/") and not post:
-                    return self._mockup(path.removeprefix("/mockup/"))
+                    return self._folder("mockup", path.removeprefix("/mockup/"))
+                if path.startswith("/app/") and not post:
+                    return self._folder("app", path.removeprefix("/app/"))
+                if path == "/" and not post:
+                    return self._folder("app", "")
+                if path == "/art" and not post:
+                    return self._send(302, location="/")
+                if path == "/web/art-sw.js" and not post:
+                    return self._bytes(200, RETIRED_SW, "text/javascript")
                 if path == "/proxies":
                     return proxies.route(self, portal.store, portal.custom, who, post, form, page, fetch_deck)
                 if path == "/custom":
@@ -628,18 +583,19 @@ def make_handler(portal: Portal):
                 if path == "/card-maker":
                     msg = note(*portal.maker.post(who, form)) if post else ""
                     return self._send(200, page("AI card maker", msg + portal.maker.page(who)))
-                if post and path == "/settings":
-                    return self._send(200, portal.hub(who, display, is_admin, note(*portal.settings_post(who, form))))
-                if post and path == "/moxfield/sync" and portal.moxfield:
-                    msg = note(*portal.moxfield.post(who))
-                    return self._send(200, portal.hub(who, display, is_admin, msg))
-                if post and path.startswith("/account/"):
-                    return self._send(200, portal.hub(who, display, is_admin, note(*portal.account_post(path, who, email, form))))
+                if path == "/settings" or path == "/moxfield/sync" or path.startswith("/account/"):
+                    if post and path == "/settings":
+                        portal.settings_post(who, form)
+                    elif post and path == "/moxfield/sync" and portal.moxfield:
+                        portal.moxfield.post(who)
+                    elif post:
+                        portal.account_post(path, who, email, form)
+                    return self._send(303 if post else 302, location="/#/settings")
                 if path in ("/ai", "/ai/") and not post:
                     url, err = ai.open_table(portal, who)
                     if url:
                         return self._send(302, location=url)
-                    return self._send(503, portal.hub(who, display, is_admin, note("err", err)))
+                    return self._send(503, page("AI table", note("err", err) + "<p><a href=/#/play>Back</a></p>"))
                 if path == "/web/session.json" and not post:
                     return self._json(portal.web_session(who))
                 if path == "/web/deck-import" and not post:
@@ -652,18 +608,22 @@ def make_handler(portal: Portal):
                     return self._web("")
                 if path.startswith("/web/") and not post:
                     return self._web(path.removeprefix("/web/"))
-                if path == "/" and not post:
-                    return self._send(200, portal.hub(who, display, is_admin))
                 return self._send(404, page("Not found", "<p><a href=/>Portal</a></p>"))
             except Exception as ex:  # noqa: BLE001 - one bad request must not kill the server
                 print(f"portal: {path}: {ex!r}", file=sys.stderr, flush=True)
                 return self._send(500, page("Error", "<p>Server error. Try again, or tell an admin.</p>"))
 
         def do_GET(self):  # noqa: N802
-            self._route(False)
+            self._route("GET")
 
         def do_POST(self):  # noqa: N802
-            self._route(True)
+            self._route("POST")
+
+        def do_PUT(self):  # noqa: N802
+            self._route("PUT")
+
+        def do_DELETE(self):  # noqa: N802
+            self._route("DELETE")
 
         def log_message(self, *_a):
             pass

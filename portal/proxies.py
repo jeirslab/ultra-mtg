@@ -4,8 +4,8 @@
   POST /proxies       format=pdf: 3x3 pages of 63x88 mm cards, optional bleed, crop marks
                       format=mpc: a zip with order.xml and cards/ for MPC Autofill's desktop tool ("Local File")
 
-A card's picture is the player's chosen art (art.py), else a custom card of that name (custom_cards.py), else the
-printing the list names, else Scryfall's default. Pictures come only from cards.scryfall.io (Art.fetch) and from the
+A card's picture is a custom card of that name (custom_cards.py), else the
+printing the list names, else Scryfall's default. Pictures come only from cards.scryfall.io (fetch_image) and from the
 custom cards' files on disk; nothing a player types becomes a URL.
 
 mpc-proxy-forge (MIT, Node) is not used: it only takes Moxfield links with Scryfall's own prints.
@@ -26,11 +26,13 @@ import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
 
-import art
-
+SCRYFALL = "https://api.scryfall.com/"
+IMAGE_HOST = "https://cards.scryfall.io/"
+MAX_IMAGE, MAX_JSON = 8 << 20, 8 << 20
+GAP = 0.55  # seconds between API calls: Scryfall allows 2 a second
 MAX_CARDS = 612  # MPC's largest project
 MAX_PIXELS = 10_000_000  # custom cards are at most 3000x3000
-COLLECTION = art.SCRYFALL + "cards/collection"
+COLLECTION = SCRYFALL + "cards/collection"
 PAPER = {"letter": (215.9, 279.4), "a4": (210.0, 297.0)}  # mm
 CARD_W, CARD_H = 63, 88  # mm
 PDF_PX = (744, 1039)  # 63x88 mm at 300 dpi
@@ -39,6 +41,26 @@ BRACKETS = (18, 36, 55, 72, 90, 108, 126, 144, 162, 180, 198, 216, 234, 396, 504
 LINE = re.compile(r"(?:SB:\s*)?(?:(\d{1,3})\s*[xX]?\s+)?(.+?)(?:\s+\(([A-Za-z0-9]{2,6})\)(?:\s+([^\s]{1,10}))?)?(?:\s+\*\w\*)?")
 HEADERS = {"deck", "commander", "sideboard", "mainboard", "companion", "maybeboard", "main", "side", "tokens"}
 _busy = threading.Lock()  # one order at a time: bounds memory, disk and Scryfall traffic
+_api, _last = threading.Lock(), [0.0]
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *_a):
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
+def fetch_image(url: str, open_=None) -> bytes:
+    if not url.startswith(IMAGE_HOST):
+        raise ValueError("Not a Scryfall image.")
+    req = urllib.request.Request(url, headers={"User-Agent": "ultra-mtg/1.0", "Accept": "*/*"})
+    with (open_ or _OPENER.open)(req, timeout=15) as r:
+        body = r.read(MAX_IMAGE + 1)
+        if len(body) > MAX_IMAGE or not r.headers.get("Content-Type", "").startswith("image/"):
+            raise ValueError("Not an image of a sane size.")
+    return body
 
 
 def parse_list(text: str) -> list:
@@ -100,39 +122,36 @@ def server_decks(store, who: str, deck_id=None) -> list:
 
 def collection(identifiers: list, open_=None) -> list:
     """Scryfall's card objects for up to any number of identifiers; the ones it does not know are left out."""
-    s, found = art.SOURCES["scryfall"], []
+    found = []
     for i in range(0, len(identifiers), 75):
         req = urllib.request.Request(
             COLLECTION, data=json.dumps({"identifiers": identifiers[i:i + 75]}).encode(),
             headers={"User-Agent": "ultra-mtg/1.0", "Accept": "application/json", "Content-Type": "application/json"})
-        with s.lock:  # the same limit as the art picker's calls
-            time.sleep(max(0.0, s.last + s.gap - time.monotonic()))
-            s.last = time.monotonic()
+        with _api:
+            time.sleep(max(0.0, _last[0] + GAP - time.monotonic()))
+            _last[0] = time.monotonic()
         try:
-            with (open_ or art._OPENER.open)(req, timeout=20) as r:
-                found += json.loads(r.read(art.MAX_JSON)).get("data") or []
+            with (open_ or _OPENER.open)(req, timeout=20) as r:
+                found += json.loads(r.read(MAX_JSON)).get("data") or []
         except (OSError, ValueError) as ex:
             raise ValueError("Could not reach Scryfall.") from ex
     return found
 
 
 def _faces(card: dict) -> list:
-    return [i["png"] for i in art.Scryfall._images(card)]
+    """The PNG of the printing: one, or two for a card with art on both sides."""
+    if card.get("image_uris"):
+        return [card["image_uris"]["png"]]
+    return [f["image_uris"]["png"] for f in card.get("card_faces") or [] if f.get("image_uris")]
 
 
-def resolve(store, custom, who: str, cards: list, lookup=collection) -> list:
-    """[(quantity, name, front, back or None)], a face being ("file", path) or (art source, URL)."""
-    mine = art.choices(store._q, who)["names"]
+def resolve(custom, cards: list, lookup=collection) -> list:
+    """[(quantity, name, front, back or None)], a face being ("file", path) or ("scryfall", URL)."""
     own = {c["name"].lower(): custom.image_path(c) for c in custom.list_cards()} if custom and custom.dir else {}
     faces, rest = {}, []
     for card in cards:
         key = card[1].lower()
-        if key in mine:
-            source = art.chosen(store._q, who, key)[0]
-            back = mine[key]["back"]
-            faces[card] = ((source, art.image_url(store._q, who, key, "png")),
-                           (source, back.replace("/large/", "/png/", 1).replace(".jpg", ".png")) if back else None)
-        elif key in own:
+        if key in own:
             faces[card] = (("file", own[key]), None)
         else:
             rest.append(card)
@@ -162,8 +181,8 @@ def fetch(face: tuple) -> bytes:
     source, ref = face
     if source == "file":
         with open(ref, "rb") as f:
-            return f.read(art.MAX_IMAGE)
-    return art.SOURCES[source].fetch(ref)[1]  # the source allow-lists the host and caps the size
+            return f.read(MAX_IMAGE)
+    return fetch_image(ref)  # allow-lists the host and caps the size
 
 
 def prepare(data: bytes, size: tuple, bleed: int, path: str) -> None:
@@ -282,7 +301,7 @@ def mpc_zip(deck: list, paths: dict, out) -> None:
 
 def build(store, custom, who: str, form: dict, folder: str, lookup=collection, fetch_=fetch) -> tuple:
     """(file path, content type, file name) of the order the form asks for."""
-    deck = resolve(store, custom, who, parse_list(form.get("list", "")), lookup)
+    deck = resolve(custom, parse_list(form.get("list", "")), lookup)
     if form.get("format") == "mpc":
         out = os.path.join(folder, "order.zip")
         mpc_zip(deck, pictures(deck, MPC_PX, MPC_BLEED, folder, fetch_), out)
@@ -306,7 +325,7 @@ def body(decks: list, text: str, link: str, msg: str, own: dict) -> str:
                  f"<select name=deck>{options}</select></label><button class=plain>Load deck</button></form>")
     # Custom cards' pictures for the preview; "<" escaped so a card name cannot close the script.
     data = json.dumps(own).replace("<", "\\u003c")
-    return ("<h1>Proxy printing</h1><p class=lead>A deck list in, a print-ready file out, with your art picks and "
+    return ("<h1>Proxy printing</h1><p class=lead>A deck list in, a print-ready file out, with the group's "
             "custom cards.</p>" + msg + "<div class='work even'><div class=stack>"
             f"<section class=card><h2>Load a deck</h2>{load}</section>"
             "<section class=card><h2>Cards and paper</h2><form method=post action=/proxies>"

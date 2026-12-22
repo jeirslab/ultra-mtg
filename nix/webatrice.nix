@@ -20,6 +20,24 @@ buildNpmPackage {
     cp -r ${servatrice.src}/libcockatrice_protocol vendor/cockatrice/
     chmod -R u+w vendor
     echo ultra-mtg > packages/webatrice/public/version.txt
+    # The portal links to a deck as /web/#/deck/<id> (or #/decks). Webatrice routes in memory and only a
+    # connected player may open a deck, so boot at the login and go there once signed in. The target is read
+    # once, at load: a later reload is back to normal, and a re-render cannot lose it.
+    cat >> packages/webatrice/src/ultraMtg.ts <<'TS'
+
+    export const ultraMtgNext = /^#\/deck(s|\/\d+)$/.test(window.location.hash) ? window.location.hash.slice(1) : null;
+    if (ultraMtgNext) {
+      window.history.replaceState(null, document.title, window.location.pathname);
+    }
+    TS
+    substituteInPlace packages/webatrice/src/AppShell.tsx \
+      --replace-fail "import Routes from './AppShellRoutes';" "import Routes from './AppShellRoutes';
+    import { ultraMtgNext } from './ultraMtg';" \
+      --replace-fail "return saved ? [saved] : ['/'];" "return ultraMtgNext ? ['/login'] : saved ? [saved] : ['/'];"
+    substituteInPlace packages/webatrice/src/features/login/Login.tsx \
+      --replace-fail "const Login = () => {" "import { ultraMtgNext } from '../../ultraMtg';
+    const Login = () => {" \
+      --replace-fail "<Navigate to={RouteEnum.SERVER} />" "<Navigate to={ultraMtgNext ?? RouteEnum.SERVER} />"
   '';
   buildPhase = ''
     runHook preBuild

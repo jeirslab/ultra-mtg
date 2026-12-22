@@ -11,7 +11,7 @@ tried before the stable jeirslab Cockatrice server gets it.
 
 ## Moxfield sync
 
-Set your Moxfield username on the hub, then press *Sync now*; it also runs daily (`ultra-mtg-moxfield`). Your public
+Set your Moxfield username in the portal's settings, then press *Sync now*; it also runs daily (`ultra-mtg-moxfield`). Your public
 Moxfield decks appear in the *Moxfield* folder of your server decks (Webatrice, or Cockatrice's *Online decks*).
 The sync only changes files it wrote: a synced deck you edited is kept, and a newer Moxfield version is added next
 to it. Moxfield's API is unofficial, so expect breakage.
@@ -26,7 +26,7 @@ Scryfall, EDHREC, Moxfield, combos, rules) behind `portal/mtg_mcp.py`, which add
 ## One identity, linked data
 
 The Authentik username is the key every app links a player's data to. Today that is the `accounts` table
-(Authentik user → Cockatrice name). Moxfield sync, Forge decks, artwork choices and custom cards add their own
+(Authentik user → Cockatrice name). Moxfield sync, Forge decks, custom cards add their own
 columns or tables keyed the same way, so a deck synced from Moxfield shows up in Cockatrice and in Forge for the
 same player.
 
@@ -38,13 +38,14 @@ same player.
 | `nix/servatrice.nix` | nixpkgs' Cockatrice rebuilt with the server on and the client off |
 | `nix/module.nix` | `services.ultra-mtg`: MariaDB (socket only), servatrice (`sql` auth), the portal |
 | `portal/portal.py` | The portal: stdlib HTTP server plus pymysql, behind Authentik forward-auth |
+| `portal/api.py` | The JSON API under `/api/` (endpoints listed in its docstring): one function and one `ROUTES` row each |
+| `portal/static/app/` | The app at `/`: hash-routed plain JS. `sample.js` holds what is not wired up yet |
 | `portal/custom_cards.py` | Players' own cards and sets: upload at `/custom`, published in `/feed/tokens.xml` and `/feed/custom/` |
 | `portal/proxies.py` | `/proxies`: a deck as a print-ready PDF (3x3, 63x88 mm) or an MPC Autofill order (LAB-13) |
 | `portal/card_maker.py` | AI card maker at `/card-maker` (`services.ultra-mtg.cardMaker`): LLM text, ComfyUI art, our own frame; saved as set `AICM` |
-| `portal/moxfield.py`, `nix/moxfield.nix` | Moxfield deck sync: hub button and daily unit |
+| `portal/moxfield.py`, `nix/moxfield.nix` | Moxfield deck sync: the app's button and daily unit |
 | `portal/ai.py`, `nix/ai.nix`, `nix/grimorio.nix` | Play against the AI (LAB-11): Grimório + Forge (`services.ultra-mtg.ai`); Grimório is PolyForm Noncommercial |
 | `portal/test_portal.py` | Its tests (`nix flake check`, or `python3 -m unittest test_portal` in `portal/`) |
-| `portal/art.py` | Card art per player (LAB-5): the /art picker, the desktop Cockatrice URL template `/feed/art/<token>?card=!name!`, a Webatrice service worker |
 
 ## How it is deployed
 
@@ -56,6 +57,6 @@ here reaches the host by moving that input's pin in fleet and deploying the gues
 ## What comes next
 
 Tracked in Linear (team LAB, initiative *Cockatrice for friends*): open self-registration, a card feed that
-stays current (missing cards such as Gwen Stacy), alternative and custom artwork, players' custom cards and sets,
+stays current (missing cards such as Gwen Stacy), custom artwork, players' custom cards and sets,
 a Commander zone, Webatrice in the browser, Forge or Grimorio against AI, a public MTG MCP, MPC
 proxies, and an AI card maker.
