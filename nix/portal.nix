@@ -1,13 +1,14 @@
 # The portal (stdlib Python plus pymysql) and the card feed sync (stdlib only). `checks.portal` runs their tests.
-{ python3, runCommand, makeWrapper }:
+{ python3, runCommand, makeWrapper, dejavu_fonts }:
 let
-  py = python3.withPackages (ps: [ ps.pymysql ]);
+  py = python3.withPackages (ps: [ ps.pymysql ps.pillow ]);
 in
 runCommand "ultra-mtg-portal" { nativeBuildInputs = [ makeWrapper ]; meta.mainProgram = "ultra-mtg-portal"; } ''
   mkdir -p $out/share/ultra-mtg $out/bin
   cp ${../portal/portal.py} $out/share/ultra-mtg/portal.py
   cp ${../portal/custom_cards.py} $out/share/ultra-mtg/custom_cards.py
+  cp ${../portal/card_maker.py} $out/share/ultra-mtg/card_maker.py
   cp ${../portal/feed.py} $out/share/ultra-mtg/feed.py
-  makeWrapper ${py}/bin/python3 $out/bin/ultra-mtg-portal --add-flags "-I $out/share/ultra-mtg/portal.py"
+  makeWrapper ${py}/bin/python3 $out/bin/ultra-mtg-portal --add-flags "-I $out/share/ultra-mtg/portal.py" --set ULTRA_MTG_FONTS ${dejavu_fonts}/share/fonts/truetype
   makeWrapper ${python3}/bin/python3 $out/bin/ultra-mtg-feed --add-flags "-I $out/share/ultra-mtg/feed.py"
 ''

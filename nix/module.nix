@@ -61,6 +61,7 @@ let
     inherit feedDir;
     customDir = "/var/lib/ultra-mtg-custom";
     customMaxPerUser = cfg.customCards.maxPerUser;
+    cardMaker = if cfg.cardMaker.enable then { inherit (cfg.cardMaker) llmUrl llmModel comfyUrl; } else null;
     webDir = cfg.webatrice;
     playHost = cfg.playHost;
     lanHost = cfg.lanHost;
@@ -69,7 +70,7 @@ let
   });
 in
 {
-  imports = [ ./custom-cards.nix ];
+  imports = [ ./custom-cards.nix ./card-maker.nix ];
 
   options.services.ultra-mtg = {
     enable = lib.mkEnableOption "the ultra-mtg Cockatrice server and portal";

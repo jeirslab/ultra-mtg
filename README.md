@@ -25,6 +25,7 @@ same player.
 | `nix/module.nix` | `services.ultra-mtg`: MariaDB (socket only), servatrice (`sql` auth), the portal |
 | `portal/portal.py` | The portal: stdlib HTTP server plus pymysql, behind Authentik forward-auth |
 | `portal/custom_cards.py` | Players' own cards and sets: upload at `/custom`, published in `/feed/tokens.xml` and `/feed/custom/` |
+| `portal/card_maker.py` | AI card maker at `/card-maker` (`services.ultra-mtg.cardMaker`): LLM text, ComfyUI art, our own frame; saved as set `AICM` |
 | `portal/test_portal.py` | Its tests (`nix flake check`, or `python3 -m unittest test_portal` in `portal/`) |
 
 ## How it is deployed

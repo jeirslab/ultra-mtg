@@ -18,7 +18,8 @@
 
       checks = forAll (pkgs: {
         portal = pkgs.runCommand "ultra-mtg-portal-tests" { } ''
-          cp ${./portal}/*.py . && ${pkgs.python3}/bin/python3 -m unittest -v test_portal test_feed test_custom_cards && touch $out
+          export ULTRA_MTG_FONTS=${pkgs.dejavu_fonts}/share/fonts/truetype
+          cp ${./portal}/*.py . && ${pkgs.python3.withPackages (ps: [ ps.pillow ])}/bin/python3 -m unittest -v test_portal test_feed test_custom_cards test_card_maker && touch $out
         '';
       });
 

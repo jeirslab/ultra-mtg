@@ -10,6 +10,7 @@ X-Authentik-* headers; the host firewall lets only Caddy reach this port, so the
   /web/     Webatrice (Cockatrice in the browser); /web/session.json hands it the server and the player's login.
   /web/deck-import?url=  a Moxfield or Archidekt deck link as {name, text} for Webatrice's importer.
   /custom   players' own cards and sets (custom_cards.py).
+  /card-maker  describe a card, an AI writes and draws it (card_maker.py).
   /feed/*   the card feed (feed.py writes it), served without sign-in because Oracle cannot sign in.
 
 The Authentik username is the key every app links a player's data to (table `accounts` here;
@@ -37,6 +38,7 @@ import urllib.parse
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # python -I leaves the script's folder out
+import card_maker  # noqa: E402
 import custom_cards  # noqa: E402
 
 ALNUM = string.digits + string.ascii_uppercase + string.ascii_lowercase
@@ -300,6 +302,7 @@ class Portal:
         self.store, self.cfg = store, cfg
         self.admin_groups = set(cfg.get("adminGroups", []))
         self.custom = custom_cards.CustomCards(store, cfg)
+        self.maker = card_maker.CardMaker(self.custom, cfg)
 
     # ---- hub
     def hub(self, who: str, display: str, is_admin: bool, msg: str = "") -> str:
@@ -331,7 +334,7 @@ class Portal:
         admin = "<p><a href=/admin>User admin</a></p>" if is_admin else ""
         return page(c["title"],
                     f"<p class=muted>Signed in as <b>{e(display or who)}</b> &middot; <a href='{e(c['logoutUrl'])}'>Sign out</a></p>"
-                    f"<h1>{e(c['title'])}</h1>{msg}{apps}<div class=card><h2>Cockatrice</h2>{acct}</div>{settings}{feed}{self.custom.hub_card()}" + admin)
+                    f"<h1>{e(c['title'])}</h1>{msg}{apps}<div class=card><h2>Cockatrice</h2>{acct}</div>{settings}{feed}{self.custom.hub_card()}{self.maker.hub_card()}" + admin)
 
     def apps_table(self) -> str:
         e, c = html.escape, self.cfg
@@ -573,6 +576,9 @@ def make_handler(portal: Portal):
                     msg = note(*portal.custom.post(who, is_admin, form)) if post else ""
                     body = msg + portal.custom.page(who, is_admin)
                     return self._send(200, page("Custom cards", body))
+                if path == "/card-maker":
+                    msg = note(*portal.maker.post(who, form)) if post else ""
+                    return self._send(200, page("AI card maker", msg + portal.maker.page(who)))
                 if post and path == "/settings":
                     return self._send(200, portal.hub(who, display, is_admin, note(*portal.settings_post(who, form))))
                 if post and path.startswith("/account/"):
