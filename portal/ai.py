@@ -33,7 +33,8 @@ def cod_to_deck(content: str, fallback_name: str, full_names: dict):
             name, qty = card.get("name") or "", card.get("number") or "1"
             if name and qty.isdigit() and 0 < int(qty) <= 250:
                 name = full_names.get(name, name)  # Cockatrice names two-faced cards by their front face
-                zones[key][name] = min(250, zones[key].get(name, 0) + int(qty))
+                z = zones["commander" if card.get("commander") == "1" else key]  # Webatrice's mark
+                z[name] = min(250, z.get(name, 0) + int(qty))
     fmt = (root.findtext("format") or "").strip().lower()
     main, side, commanders = zones["main"], zones["side"], list(zones["commander"])
     # Cockatrice players keep the commander in the sideboard.

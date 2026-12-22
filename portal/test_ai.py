@@ -38,6 +38,11 @@ class TestAi(unittest.TestCase):
         self.assertEqual(d["main"], {"Forest": 98, FULL: 1})
         self.assertEqual((d["side"], d["count"], d["format"]), ({}, 100, "commander"))
 
+    def test_webatrice_commander_mark(self):
+        d = ai.cod_to_deck('<cockatrice_deck><format>commander</format><zone name="main">'
+                           '<card number="1" name="Sefris" commander="1"/><card number="2" name="Island"/></zone></cockatrice_deck>', "x", {})
+        self.assertEqual((d["commanders"], d["main"], d["name"]), (["Sefris"], {"Island": 2}, "x"))
+
     def test_rejects(self):
         for bad in ("", "<x", '<!DOCTYPE a [<!ENTITY b "c">]><a/>', "<cockatrice_deck/>"):
             self.assertIsNone(ai.cod_to_deck(bad, "x", {}))
