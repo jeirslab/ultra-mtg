@@ -2,6 +2,8 @@
 { cockatrice }:
 cockatrice.overrideAttrs (o: {
   pname = "servatrice";
+  # The Commander command zone (a server-side zone "command"; see the patch).
+  patches = (o.patches or [ ]) ++ [ ./command-zone.patch ];
   cmakeFlags = (o.cmakeFlags or [ ]) ++ [
     "-DWITH_SERVER=1"
     "-DWITH_CLIENT=0"

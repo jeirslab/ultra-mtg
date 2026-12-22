@@ -20,6 +20,7 @@
         portal = pkgs.runCommand "ultra-mtg-portal-tests" { } ''
           cp ${./portal}/*.py . && ${pkgs.python3}/bin/python3 -m unittest -v test_portal test_feed && touch $out
         '';
+        command-zone = pkgs.callPackage ./nix/command-zone.nix { inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) servatrice; };
       });
 
       # services.ultra-mtg: MariaDB, servatrice and the portal on one host.
