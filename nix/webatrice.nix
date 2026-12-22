@@ -8,8 +8,8 @@ buildNpmPackage {
   version = "0-unstable-2026-12-22";
   src = fetchgit {
     url = "https://git.jeirslab.xyz/jeirslab/webatrice.git";
-    rev = "58aea892bdae77aaa7d9969deff40064589c796c";
-    hash = "sha256-0LmZiKFvFuOg9QQsyPYnuwde71c7WsKQ/DVtjdnT80Y=";
+    rev = "f6010926305ef84ef1da430c603c0dcd44774b81";
+    hash = "sha256-4GF7/qXlhN4tQfzAUSQP0nvaP0SDiSOWnFWzNoWMbzk=";
   };
   nodejs = nodejs_22;
   npmDepsHash = "sha256-aW5OTdsxNF7bym8kQZ+PBPCbij4X9xot9GjVpvoK3Ts=";

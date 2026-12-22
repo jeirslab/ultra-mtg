@@ -146,7 +146,7 @@ def main():
                 z, counters = zones(state, pid)
                 assert [x.name for x in z["command"].card_list] == [name], z["command"]
                 assert z["deck"].card_count == library and z["sb"].card_count == 0
-                assert "tax" in counters
+                assert "tax" in counters and counters["life"].count == 40, counters["life"]
                 assert announced[pid].card_name == name and announced[pid].zone_name == "command"
                 assert announced[pid].card_id == z["command"].card_list[0].id
                 ids[pid] = announced[pid].card_id
