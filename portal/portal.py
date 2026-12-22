@@ -354,7 +354,7 @@ class Portal:
             name = f"<a href='{e(a['url'])}'>{e(a['name'])}</a>" if a.get("url") else e(a["name"])
             live = a.get("status") == "live"
             status = "<span class=tag>live</span>" if live else "<span class='tag off'>planned</span>"
-            if live and self.maker.cfg and a.get("url", "").endswith("/card-maker"):
+            if live and self.maker.cfg and (a.get("url") or "").endswith("/card-maker"):
                 status = self.maker.status_tag()  # it depends on a ComfyUI that is started by hand
             t = a.get("ticket") or ""
             ticket = f"<a href='{e(c.get('ticketUrl', '') + t)}'>{e(t)}</a>" if t and c.get("ticketUrl") else e(t)

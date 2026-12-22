@@ -100,7 +100,7 @@ class Maker(Base):
         self.assertEqual(cm.CardMaker(self.c, {}).hub_card(), "")
 
     def test_available(self):
-        app = portal.Portal(SqliteStore(), {**self.cfg, "apps": [{"name": "Maker", "status": "live", "url": "https://x/card-maker"}]})
+        app = portal.Portal(SqliteStore(), {**self.cfg, "apps": [{"name": "Maker", "status": "live", "url": "https://x/card-maker"}, {"name": "no link", "status": "live", "url": None}]})
         self.assertIn(">available<", app.apps_table())
         app.maker.cfg = {**app.maker.cfg, "comfyUrl": "http://127.0.0.1:1"}
         self.assertIn(">available<", app.apps_table())  # cached
