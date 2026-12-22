@@ -13,12 +13,13 @@
         servatrice = pkgs.callPackage ./nix/servatrice.nix { };
         portal = pkgs.callPackage ./nix/portal.nix { };
         webatrice = pkgs.callPackage ./nix/webatrice.nix { inherit servatrice; };
+        grimorio = pkgs.callPackage ./nix/grimorio.nix { };
         default = portal;
       });
 
       checks = forAll (pkgs: {
         portal = pkgs.runCommand "ultra-mtg-portal-tests" { } ''
-          cp ${./portal}/*.py . && ${pkgs.python3}/bin/python3 -m unittest -v test_portal test_feed && touch $out
+          cp ${./portal}/*.py . && ${pkgs.python3}/bin/python3 -m unittest -v test_portal test_feed test_ai && touch $out
         '';
       });
 

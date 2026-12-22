@@ -9,6 +9,7 @@ X-Authentik-* headers; the host firewall lets only Caddy reach this port, so the
   /admin    for members of the admin groups: every Cockatrice account, set password, admin, ban, delete.
   /web/     Webatrice (Cockatrice in the browser); /web/session.json hands it the server and the player's login.
   /web/deck-import?url=  a Moxfield or Archidekt deck link as {name, text} for Webatrice's importer.
+  /ai/      copy the player's Cockatrice decks into the AI table (ai.py) and go there.
   /feed/*   the card feed (feed.py writes it), served without sign-in because Oracle cannot sign in.
 
 The Authentik username is the key every app links a player's data to (table `accounts` here;
@@ -34,6 +35,9 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # the wrapper's -I leaves it out
+import ai  # noqa: E402
 
 ALNUM = string.digits + string.ascii_uppercase + string.ascii_lowercase
 MIN_NAME, MAX_NAME, MIN_PW = 3, 35, 8
@@ -324,7 +328,7 @@ class Portal:
         admin = "<p><a href=/admin>User admin</a></p>" if is_admin else ""
         return page(c["title"],
                     f"<p class=muted>Signed in as <b>{e(display or who)}</b> &middot; <a href='{e(c['logoutUrl'])}'>Sign out</a></p>"
-                    f"<h1>{e(c['title'])}</h1>{msg}{apps}<div class=card><h2>Cockatrice</h2>{acct}</div>{settings}{feed}" + admin)
+                    f"<h1>{e(c['title'])}</h1>{msg}{apps}<div class=card><h2>Cockatrice</h2>{acct}</div>{ai.card(c)}{settings}{feed}" + admin)
 
     def apps_table(self) -> str:
         e, c = html.escape, self.cfg
@@ -559,6 +563,11 @@ def make_handler(portal: Portal):
                     return self._send(200, portal.hub(who, display, is_admin, note(*portal.settings_post(who, form))))
                 if post and path.startswith("/account/"):
                     return self._send(200, portal.hub(who, display, is_admin, note(*portal.account_post(path, who, email, form))))
+                if path in ("/ai", "/ai/") and not post:
+                    url, err = ai.open_table(portal, who)
+                    if url:
+                        return self._send(302, location=url)
+                    return self._send(503, portal.hub(who, display, is_admin, note("err", err)))
                 if path == "/web/session.json" and not post:
                     return self._json(portal.web_session(who))
                 if path == "/web/deck-import" and not post:

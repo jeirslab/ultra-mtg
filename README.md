@@ -24,6 +24,7 @@ same player.
 | `nix/servatrice.nix` | nixpkgs' Cockatrice rebuilt with the server on and the client off |
 | `nix/module.nix` | `services.ultra-mtg`: MariaDB (socket only), servatrice (`sql` auth), the portal |
 | `portal/portal.py` | The portal: stdlib HTTP server plus pymysql, behind Authentik forward-auth |
+| `portal/ai.py`, `nix/ai.nix`, `nix/grimorio.nix` | Play against the AI (LAB-11): Grimório + Forge (`services.ultra-mtg.ai`); Grimório is PolyForm Noncommercial |
 | `portal/test_portal.py` | Its tests (`nix flake check`, or `python3 -m unittest test_portal` in `portal/`) |
 
 ## How it is deployed

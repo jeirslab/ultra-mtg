@@ -56,7 +56,7 @@ let
     };
   } cfg.servatriceSettings);
   feedDir = "/var/lib/ultra-mtg-feed";
-  portalConfig = pkgs.writeText "ultra-mtg-portal.json" (builtins.toJSON {
+  portalConfig = pkgs.writeText "ultra-mtg-portal.json" (builtins.toJSON (cfg.portal.extraConfig // {
     inherit (cfg.portal) title port adminGroups apps logoutUrl host ticketUrl;
     inherit feedDir;
     webDir = cfg.webatrice;
@@ -64,9 +64,11 @@ let
     lanHost = cfg.lanHost;
     dbSocket = "/run/mysqld/mysqld.sock";
     dbUser = "ultra-mtg-portal";
-  });
+  }));
 in
 {
+  imports = [ (import ./ai.nix self) ];
+
   options.services.ultra-mtg = {
     enable = lib.mkEnableOption "the ultra-mtg Cockatrice server and portal";
     servatrice = lib.mkOption {
@@ -94,6 +96,7 @@ in
       description = "servatrice.ini sections merged over the defaults above.";
     };
     portal = {
+      extraConfig = lib.mkOption { type = lib.types.attrsOf lib.types.anything; default = { }; internal = true; description = "Keys other parts of the module add to the portal's JSON config."; };
       port = lib.mkOption { type = lib.types.port; default = 8080; };
       host = lib.mkOption {
         type = lib.types.str;
