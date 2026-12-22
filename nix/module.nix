@@ -44,7 +44,7 @@ let
       user = "servatrice";
       password = ""; # unix_socket auth
     };
-    rooms = {
+    rooms = gameTypeIni // {
       method = "config";
       "roomlist\\size" = 1;
       "roomlist\\1\\name" = cfg.roomName;
@@ -55,6 +55,11 @@ let
       "roomlist\\1\\joinmessage" = "Welcome to ${cfg.roomName}. Grab a seat and make a game.";
     };
   } cfg.servatriceSettings);
+  # The room's game types. Webatrice presets 40 life for the one named "Commander".
+  gameTypes = [ "Commander" "Standard" "Modern" "Casual" ];
+  gameTypeIni = lib.listToAttrs (lib.imap1 (i: name:
+    lib.nameValuePair "roomlist\\1\\game_types\\${toString i}\\name" name) gameTypes)
+    // { "roomlist\\1\\game_types\\size" = lib.length gameTypes; };
   feedDir = "/var/lib/ultra-mtg-feed";
   portalConfig = pkgs.writeText "ultra-mtg-portal.json" (builtins.toJSON {
     inherit (cfg.portal) title port adminGroups apps logoutUrl host ticketUrl;
