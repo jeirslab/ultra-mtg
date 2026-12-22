@@ -6,6 +6,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 import proxies
+import test_friends
 
 SCRY = "https://cards.scryfall.io/png/front/"
 
@@ -111,6 +112,56 @@ class ProxiesTest(unittest.TestCase):
         self.assertEqual(proxies.server_decks(store, "eve"), [])
         proxies.server_decks(store, "bob", 1)
         self.assertEqual(store.asked[-1], ("Bob", 1))
+
+
+class Sheets(test_friends.Server):
+    """The app's per-deck sheets, over HTTP."""
+    def setUp(self):
+        super().setUp()
+        self.s.add_player("eve", "Eve1", decks=[(7, "Goblins")])
+        self.s.add_player("bob", "Bob1")
+        self.card("a" * 16, "bob", "My Dragon")
+        with open(os.path.join(self.p.custom.dir, "a" * 16 + ".png"), "wb") as f:
+            f.write(png())
+        self.p.lookup = lambda ids: [{"name": i["name"], "image_uris": {"png": SCRY + "x.png", "normal": "n"}}
+                                     for i in ids if "name" in i]
+        self.p.fetch_picture = lambda face: png()
+
+    def sheet(self, key="7", who="eve"):
+        code, s = self.call("GET", f"/api/proxies/{key}", who=who)
+        self.assertEqual(code, 200, s)
+        return {c["name"]: c["qty"] for c in s["cards"]}, s
+
+    def test_setup_is_kept_per_player_and_never_duplicates(self):
+        self.assertEqual(self.sheet()[0], {"Sol Ring": 2, "Mountain": 30})
+        self.assertEqual(self.call("PUT", "/api/proxies/7", {"paper": "letter", "qty": {"mountain": 0}})[0], 200)
+        for _ in range(2):  # adding again keeps one row, and the changed quantity
+            self.assertEqual(self.call("POST", "/api/proxies/7/add", {"ids": ["a" * 16]})[0], 200)
+        qty, s = self.sheet()
+        self.assertEqual((qty, s["paper"]), ({"Sol Ring": 2, "Mountain": 0, "My Dragon": 1}, "letter"))
+        got = self.call("GET", "/api/proxies")[1]
+        self.assertEqual(got["sheets"], {"7": {"title": "Goblins", "total": 3}})
+        self.assertEqual([(c["name"], c["by"], c["mv"]) for c in got["custom"]], [("My Dragon", "Bob1", 3)])
+        self.assertEqual(self.call("GET", "/api/proxies", who="bob")[1]["sheets"], {})
+        self.assertEqual(self.call("GET", "/api/proxies/7", who="bob")[0], 404)  # not bob's deck
+
+    def test_refusals(self):
+        for body in ({"paper": "a0", "qty": {}}, {"paper": "a4", "qty": {"x": -1}}, {"paper": "a4", "qty": {"x": True}},
+                     {"paper": "a4"}):
+            self.assertEqual(self.call("PUT", "/api/proxies/7", body)[0], 400)
+        self.assertEqual(self.call("POST", "/api/proxies/7/add", {"ids": [0]})[0], 404)
+        self.assertEqual(self.call("GET", "/api/proxies/paste")[0], 404)
+        self.assertEqual(self.call("POST", "/api/proxies/custom/order", {"format": "pdf"})[0], 400)  # empty
+        self.assertEqual(self.call("POST", "/api/proxies/7/order", {}, headers={"Sec-Fetch-Site": "cross-site"})[0], 403)
+
+    def test_paste_and_order(self):
+        for _ in range(2):
+            self.assertEqual(self.call("POST", "/api/proxies/paste", {"text": "4 Lightning Bolt\nMy Dragon"})[0], 200)
+        self.assertEqual(self.sheet("paste")[0], {"Lightning Bolt": 4, "My Dragon": 1})
+        code, pdf = self.call("POST", "/api/proxies/paste/order", {"format": "pdf"})
+        self.assertEqual((code, pdf[:5]), (200, b"%PDF-"))
+        code, zipped = self.call("POST", "/api/proxies/paste/order", {"format": "mpc"})
+        self.assertEqual((code, zipped[:2]), (200, b"PK"))
 
 
 if __name__ == "__main__":

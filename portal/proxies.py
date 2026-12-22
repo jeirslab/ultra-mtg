@@ -4,6 +4,16 @@
   POST /proxies       format=pdf: 3x3 pages of 63x88 mm cards, optional bleed, crop marks
                       format=mpc: a zip with order.xml and cards/ for MPC Autofill's desktop tool ("Local File")
 
+The app's sheets (api.py routes them here); <key> is a server deck id, "custom" or "paste":
+  GET  /api/proxies                 the player's saved sheets and the custom cards
+  GET  /api/proxies/<key>           the sheet: every card with its quantity and picture
+  PUT  /api/proxies/<key>           {paper, qty: {card key: n}} replaces the saved setup
+  POST /api/proxies/<key>/add       {ids: [custom card id]}; a card already on the sheet keeps its quantity
+  POST /api/proxies/paste           {text}: a list, or a Moxfield or Archidekt link, becomes the "paste" sheet
+  POST /api/proxies/<key>/order     {format: "pdf" | "mpc", bleed} answers the file
+A card key is its lowercased name, or "custom:<id>". A sheet keeps quantities by card key, so a card added to the
+deck later shows up at its deck quantity, and loading the deck again never adds a card twice.
+
 A card's picture is a custom card of that name (custom_cards.py), else the
 printing the list names, else Scryfall's default. Pictures come only from cards.scryfall.io (fetch_image) and from the
 custom cards' files on disk; nothing a player types becomes a URL.
@@ -301,7 +311,12 @@ def mpc_zip(deck: list, paths: dict, out) -> None:
 
 def build(store, custom, who: str, form: dict, folder: str, lookup=collection, fetch_=fetch) -> tuple:
     """(file path, content type, file name) of the order the form asks for."""
-    deck = resolve(custom, parse_list(form.get("list", "")), lookup)
+    return order(custom, parse_list(form.get("list", "")), form, folder, lookup, fetch_)
+
+
+def order(custom, cards: list, form: dict, folder: str, lookup=collection, fetch_=fetch) -> tuple:
+    """build() for cards already as [(quantity, name, set, number)]."""
+    deck = resolve(custom, cards, lookup)
     if form.get("format") == "mpc":
         out = os.path.join(folder, "order.zip")
         mpc_zip(deck, pictures(deck, MPC_PX, MPC_BLEED, folder, fetch_), out)
@@ -311,6 +326,185 @@ def build(store, custom, who: str, form: dict, folder: str, lookup=collection, f
     out = os.path.join(folder, "proxies.pdf")
     pdf(deck, pictures(deck, PDF_PX, round(bleed / 25.4 * 300), folder, fetch_), bleed, paper, out)
     return out, "application/pdf", "proxies.pdf"
+
+
+# ── sheets (the app's) ──────────────────────────────────────────────────────
+
+MAX_QTY, MAX_KEYS = 250, 1000
+
+
+def migrate(store) -> None:
+    store._q("ultra_mtg",
+             "CREATE TABLE IF NOT EXISTS proxy_sheets ("
+             " authentik_user VARCHAR(150) NOT NULL, deck_key VARCHAR(16) NOT NULL, data MEDIUMTEXT NOT NULL,"
+             " PRIMARY KEY (authentik_user, deck_key))")
+
+
+def _load(store, who: str) -> dict:
+    """{deck key: saved setup} of the player."""
+    rows = store._q("ultra_mtg", "SELECT deck_key, data FROM proxy_sheets WHERE authentik_user=%s", (who,))[1]
+    return {k: json.loads(d) for k, d in rows}
+
+
+def _save(store, who: str, key: str, setup: dict) -> None:
+    store._q("ultra_mtg", "REPLACE INTO proxy_sheets (authentik_user, deck_key, data) VALUES (%s,%s,%s)",
+             (who, key, json.dumps(setup)))
+
+
+def custom_rows(store, custom) -> list:
+    """The shared custom cards, with when they were made and changed."""
+    if not custom or not custom.dir:
+        return []
+    sql = "SELECT id, owner, name, type_line, mana_cost, ext, created_at, {} FROM custom_cards WHERE hidden=0"
+    try:
+        rows = store._q("ultra_mtg", sql.format("updated_at"))[1]
+    except Exception:  # noqa: BLE001 - a table without updated_at: a card last changed when it was made
+        rows = store._q("ultra_mtg", sql.format("created_at"))[1]
+    out = []
+    for card_id, owner, name, type_line, cost, ext, created, updated in rows:
+        mv = sum(int(t) if t.isdigit() else 0 if t in "XYZ" else 1
+                 for t in re.findall(r"\{[^}]*\}|\d+|[WUBRGCSXYZ]", cost))
+        out.append({"id": card_id, "name": name, "type": type_line, "mv": mv, "by": store.link_of(owner) or owner,
+                    "created": str(created)[:19], "updated": str(updated)[:19],
+                    "img": f"/feed/custom/pics/{card_id}.{ext}"})
+    return out
+
+
+def _custom_by_id(r) -> dict:
+    return {c["id"]: c for c in custom_rows(r.portal.store, r.portal.custom)}
+
+
+def _decks(r) -> dict:
+    return {row[0]: row for row in r.portal.store.decks(r.who)}  # the player's own only
+
+
+def _base(key: str, saved: dict, decks: dict) -> tuple:
+    """(title, the cards the sheet starts from), before the player's changes."""
+    import api  # api imports this module
+    if key == "custom":
+        return "Custom cards", []
+    if key == "paste":
+        if "list" not in saved:
+            raise api.ApiError(404, "Paste a list first.")
+        return saved["title"], [{"name": n, "qty": q, "set": s, "number": c} for q, n, s, c in saved["list"]]
+    row = decks.get(int(key))
+    if not row:
+        raise api.ApiError(404, "No such deck of yours.")
+    return row[1], api.cod_cards(row[3])
+
+
+def _sheet(r, key: str) -> tuple:
+    saved = _load(r.portal.store, r.who).get(key, {})
+    return (saved, *_base(key, saved, _decks(r)))
+
+
+def _entries(base: list, saved: dict, custom: dict) -> list:
+    """[{key, name, qty, set, number}] of a sheet: the base cards, then the custom cards added to it."""
+    qty, out = saved.get("qty", {}), {}
+    for c in base:
+        k = c["name"].lower()
+        if k in out:
+            out[k]["base"] = min(MAX_QTY, out[k]["base"] + c["qty"])
+        else:
+            out[k] = {"key": k, "name": c["name"], "base": c["qty"], "set": c["set"], "number": c["number"]}
+    for k in qty:
+        card = custom.get(k.removeprefix("custom:")) if k.startswith("custom:") else None
+        if card:
+            out[k] = {"key": k, "name": card["name"], "base": 0, "set": "", "number": "", "img": card["img"],
+                      "custom": True}
+    return [{**e, "qty": qty.get(k, e["base"])} for k, e in out.items()]
+
+
+def get_sheets(r) -> dict:
+    import api
+    decks, cards = _decks(r), custom_rows(r.portal.store, r.portal.custom)
+    by_id, out = {c["id"]: c for c in cards}, {}
+    for key, saved in _load(r.portal.store, r.who).items():
+        try:
+            title, base = _base(key, saved, decks)
+        except api.ApiError:
+            continue  # the deck is gone
+        out[key] = {"title": title, "total": sum(e["qty"] for e in _entries(base, saved, by_id))}
+    return {"sheets": out, "custom": cards}
+
+
+def get_sheet(r, key: str) -> dict:
+    import api
+    saved, title, base = _sheet(r, key)
+    entries = _entries(base, saved, _custom_by_id(r))
+    looked, note = api.card_data([e for e in entries if not e.get("custom")], r.portal.lookup, r.portal.custom)
+    img = {e["key"]: e["img"] for e in looked}
+    return {"key": key, "title": title, "paper": saved.get("paper", "a4"), "note": note, "saved": saved.get("qty", {}),
+            "cards": [{"key": e["key"], "name": e["name"], "qty": e["qty"], "img": img.get(e["key"], e.get("img", ""))}
+                      for e in entries]}
+
+
+def put_sheet(r, key: str) -> dict:
+    import api
+    saved, _title, _cards = _sheet(r, key)
+    qty, paper = r.body.get("qty"), r.body.get("paper")
+    if (paper not in PAPER or not isinstance(qty, dict) or len(qty) > MAX_KEYS
+            or any(len(k) > 160 or type(n) is not int or not 0 <= n <= MAX_QTY for k, n in qty.items())):
+        raise api.ApiError(400, "That sheet could not be read.")
+    _save(r.portal.store, r.who, key, {**saved, "paper": paper, "qty": qty})
+    return {"message": "Saved."}
+
+
+def post_add(r, key: str) -> dict:
+    import api
+    saved, _title, _cards = _sheet(r, key)
+    ids, known = r.body.get("ids"), _custom_by_id(r)
+    found = [i for i in ids if isinstance(i, str) and i in known] if isinstance(ids, list) else []
+    if not found:
+        raise api.ApiError(404, "No such custom card.")
+    qty = dict(saved.get("qty", {}))
+    for i in found:
+        qty["custom:" + i] = qty.get("custom:" + i) or 1
+    if len(qty) > MAX_KEYS:
+        raise api.ApiError(400, "That sheet is full.")
+    _save(r.portal.store, r.who, key, {**saved, "qty": qty})
+    return {"message": "Added to the sheet."}
+
+
+def post_paste(r) -> dict:
+    import api
+    text = r.body.get("text")
+    if not isinstance(text, str) or not text.strip():
+        raise api.ApiError(400, "Paste a list or a link first.")
+    title = "Pasted list"
+    try:
+        if text.strip().startswith(("https://", "http://")):
+            found = r.portal.deck_link(text.strip())
+            title, text = found["name"] or title, found["text"]
+        cards = parse_list(text)
+    except ValueError as ex:
+        raise api.ApiError(400, str(ex)) from ex
+    paper = _load(r.portal.store, r.who).get("paste", {}).get("paper", "a4")
+    _save(r.portal.store, r.who, "paste", {"paper": paper, "title": title, "list": cards})
+    return {"message": "Sheet made."}
+
+
+def post_order(r, key: str):
+    import api
+    saved, _title, base = _sheet(r, key)
+    cards = [(e["qty"], e["name"], e["set"], e["number"])
+             for e in _entries(base, saved, _custom_by_id(r)) if e["qty"]]
+    if not cards:
+        raise api.ApiError(400, "The sheet is empty.")
+    if sum(c[0] for c in cards) > MAX_CARDS:
+        raise api.ApiError(400, f"At most {MAX_CARDS} cards in one order.")
+    form = {"format": r.body.get("format"), "bleed": r.body.get("bleed"), "paper": saved.get("paper", "a4")}
+    if not _busy.acquire(timeout=60):
+        raise api.ApiError(503, "Another order is being made; try again in a minute.")
+    try:
+        with tempfile.TemporaryDirectory() as folder:
+            path, ctype, _name = order(r.portal.custom, cards, form, folder, r.portal.lookup, r.portal.fetch_picture)
+            with open(path, "rb") as f:
+                return api.Raw(f.read(), ctype)
+    except ValueError as ex:
+        raise api.ApiError(400, str(ex)) from ex
+    finally:
+        _busy.release()
 
 
 # ── page and route ──────────────────────────────────────────────────────────

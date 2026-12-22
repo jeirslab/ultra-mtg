@@ -45,6 +45,7 @@ import ai  # noqa: E402
 import api  # noqa: E402
 import card_maker  # noqa: E402
 import custom_cards  # noqa: E402
+import friends  # noqa: E402
 import proxies  # noqa: E402
 
 ALNUM = string.digits + string.ascii_uppercase + string.ascii_lowercase
@@ -210,6 +211,8 @@ class Store:
         moxfield.migrate(self)
 
         custom_cards.migrate(self)
+        proxies.migrate(self)
+        friends.migrate(self)
 
     def settings_of(self, who):
         return dict(self._q("ultra_mtg", "SELECT k, v FROM settings WHERE authentik_user=%s", (who,))[1])
@@ -324,6 +327,8 @@ class Portal:
         self.maker = card_maker.CardMaker(self.custom, cfg)
 
     lookup = staticmethod(proxies.collection)  # Scryfall's cards for the deck page
+    deck_link = staticmethod(fetch_deck)  # a Moxfield or Archidekt link, for the proxy sheets
+    fetch_picture = staticmethod(proxies.fetch)  # a card picture, for proxy orders
 
     def suggested_name(self, who: str) -> str:
         return who if valid_name(who) else ""
