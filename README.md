@@ -9,6 +9,13 @@ tried before the stable jeirslab Cockatrice server gets it.
 - **Play**: in Cockatrice, connect to `ultra-mtg-play.jeirslab.xyz`, port `443` (websocket), or `10.1.1.218:4747`
   on the home LAN. Registered names need their password; any other name joins as a guest.
 
+## Deck-building with an AI assistant
+
+With `services.ultra-mtg.mcp` on, add `https://<mcp host>/mcp` to Claude, ChatGPT or another MCP client as a
+remote connector and sign in with Authentik. It is [mtg-mcp-server](https://github.com/j4th/mtg-mcp-server) (MIT:
+Scryfall, EDHREC, Moxfield, combos, rules) behind `portal/mtg_mcp.py`, which adds that sign-in, rate limits and a
+`whoami` tool (the player's Cockatrice and Moxfield names). `checks.mtg-mcp` tests it.
+
 ## One identity, linked data
 
 The Authentik username is the key every app links a player's data to. Today that is the `accounts` table

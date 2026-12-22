@@ -67,6 +67,8 @@ let
   });
 in
 {
+  imports = [ (import ./mtg-mcp.nix self) ];
+
   options.services.ultra-mtg = {
     enable = lib.mkEnableOption "the ultra-mtg Cockatrice server and portal";
     servatrice = lib.mkOption {
