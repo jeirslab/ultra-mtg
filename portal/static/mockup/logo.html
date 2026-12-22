@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ultra-mtg logo choices</title>
+<link rel="icon" id="favicon" href="/mockup/mark-b.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/font.css">
+<link rel="stylesheet" href="/static/portal.css">
+<link rel="stylesheet" href="/mockup/mock.css">
+<script src="/mockup/theme.js"></script>
+</head>
+<body>
+<header class="top"><div>
+  <a class="brand" href="/mockup/#/home"><span class="mark" aria-hidden="true"></span>ultra-mtg</a>
+  <nav aria-label="Main"><a href="/mockup/#/home">Back to the mockup</a></nav>
+  <span class="tools"><button type="button" class="icon" id="theme"></button></span>
+</div></header>
+<main id="main">
+  <h1>Pick a logo</h1>
+  <p class="lead">Three original marks, one colour each. "Try it" puts one in the header and browser tab of this mockup, on this device only.</p>
+  <div class="logos"></div>
+</main>
+<script>
+const marks = [["a", "A. Fanned hand", "Two cards spread as you hold them, split by a clean gap."],
+  ["b", "B. U-cut card", "One card with a U cut through it. Reads best at favicon size, so it is the default."],
+  ["c", "C. Tapped", "A card standing and a card turned sideways: the gesture every player makes."]];
+document.querySelector(".logos").innerHTML = marks.map(([k, n, d]) => `<section class="card"><h2>${n}</h2>
+  <p class="small muted">${d}</p>
+  <div class="lockup"><span class="mark m-${k}"></span>ultra-mtg</div>
+  <div class="sizes">${[64, 32, 16].map(s => `<figure><img src="/mockup/mark-${k}.svg" width="${s}" height="${s}" alt=""><figcaption>${s}px</figcaption></figure>`).join("")}
+  <figure><span class="chip"><span class="mark m-${k}"></span></span><figcaption>app tile</figcaption></figure></div>
+  <button type="button" data-k="${k}">Try it</button></section>`).join("");
+const mark = k => { document.documentElement.dataset.mark = k; document.getElementById("favicon").href = `/mockup/mark-${k}.svg`;
+  document.querySelectorAll("[data-k]").forEach(b => { b.setAttribute("aria-pressed", b.dataset.k === k); b.textContent = b.dataset.k === k ? "In the header now" : "Try it"; }); };
+document.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { try { localStorage.setItem("um-mark", b.dataset.k); } catch {} mark(b.dataset.k); });
+mark(document.documentElement.dataset.mark || "b");
+</script>
+</body>
+</html>

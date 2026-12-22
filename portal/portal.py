@@ -273,6 +273,8 @@ class Store:
 STATIC_DIR = os.path.join(os.path.dirname(os.path.realpath(__file__)), "static")
 STATIC = {"portal.css": "text/css; charset=utf-8", "portal.js": "text/javascript; charset=utf-8",
           "font.css": "text/css; charset=utf-8", "OFL.txt": "text/plain; charset=utf-8"}
+MOCKUP_TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+                ".svg": "image/svg+xml", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8"}
 NAV = [("/", "Home", ""), ("/art", "Card art", "Card art"), ("/custom", "Custom cards", "Custom cards"),
        ("/proxies", "Proxies", "Proxy printing"), ("/card-maker", "Card maker", "AI card maker"), ("/web/", "Play", "")]
 
@@ -521,6 +523,15 @@ def make_handler(portal: Portal):
             if not self._file(path, FEED_FILES[name], "no-cache"):
                 return self._send(503, page("Not ready", "<p>The card feed has not been downloaded yet.</p>"))
 
+        def _mockup(self, rest: str) -> None:
+            """The design mockup (static/mockup): pages only, sample data, nothing behind it."""
+            root = os.path.realpath(os.path.join(STATIC_DIR, "mockup"))
+            rest = {"": "index.html", "logo": "logo.html"}.get(rest, rest)
+            path = os.path.realpath(os.path.join(root, rest))
+            ctype = MOCKUP_TYPES.get(os.path.splitext(path)[1])
+            if not ctype or not path.startswith(root + os.sep) or not self._file(path, ctype, "no-cache"):
+                self._send(404, page("Not found", "<p><a href=/mockup/>Mockup</a></p>"))
+
         def _web(self, rest: str) -> None:
             root = os.path.realpath(portal.cfg.get("webDir", "") or "/nonexistent")
             path = os.path.realpath(os.path.join(root, rest or "index.html"))
@@ -604,6 +615,10 @@ def make_handler(portal: Portal):
                     return self._send(200, portal.admin(who, msg))
                 if path.startswith("/static/") and not post:
                     return self._static(path.removeprefix("/static/"))
+                if path == "/mockup" and not post:
+                    return self._send(302, location="/mockup/")
+                if path.startswith("/mockup/") and not post:
+                    return self._mockup(path.removeprefix("/mockup/"))
                 if path == "/proxies":
                     return proxies.route(self, portal.store, portal.custom, who, post, form, page, fetch_deck)
                 if path == "/custom":
