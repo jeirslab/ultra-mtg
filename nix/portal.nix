@@ -7,6 +7,7 @@ runCommand "ultra-mtg-portal" { nativeBuildInputs = [ makeWrapper ]; meta.mainPr
   mkdir -p $out/share/ultra-mtg $out/bin
   cp ${../portal/portal.py} $out/share/ultra-mtg/portal.py
   cp ${../portal/feed.py} $out/share/ultra-mtg/feed.py
+  cp ${../portal/art.py} $out/share/ultra-mtg/art.py
   makeWrapper ${py}/bin/python3 $out/bin/ultra-mtg-portal --add-flags "-I $out/share/ultra-mtg/portal.py"
   makeWrapper ${python3}/bin/python3 $out/bin/ultra-mtg-feed --add-flags "-I $out/share/ultra-mtg/feed.py"
 ''

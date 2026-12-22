@@ -57,7 +57,7 @@ let
   } cfg.servatriceSettings);
   feedDir = "/var/lib/ultra-mtg-feed";
   portalConfig = pkgs.writeText "ultra-mtg-portal.json" (builtins.toJSON {
-    inherit (cfg.portal) title port adminGroups apps logoutUrl host ticketUrl;
+    inherit (cfg.portal) title port adminGroups apps logoutUrl host ticketUrl artSources;
     inherit feedDir;
     webDir = cfg.webatrice;
     playHost = cfg.playHost;
@@ -106,6 +106,11 @@ in
         description = "Addresses allowed to reach the portal port: the reverse proxy doing Authentik forward-auth. The portal trusts its X-Authentik-* headers.";
       };
       adminGroups = lib.mkOption { type = lib.types.listOf lib.types.str; default = [ "platform-admins" ]; };
+      artSources = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ "scryfall" ];
+        description = "Where players may pick card art from, in the picker's order (portal/art.py SOURCES).";
+      };
       logoutUrl = lib.mkOption { type = lib.types.str; default = "/outpost.goauthentik.io/sign_out"; };
       apps = lib.mkOption {
         type = lib.types.listOf (lib.types.submodule {

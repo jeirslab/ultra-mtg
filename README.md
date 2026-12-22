@@ -25,6 +25,7 @@ same player.
 | `nix/module.nix` | `services.ultra-mtg`: MariaDB (socket only), servatrice (`sql` auth), the portal |
 | `portal/portal.py` | The portal: stdlib HTTP server plus pymysql, behind Authentik forward-auth |
 | `portal/test_portal.py` | Its tests (`nix flake check`, or `python3 -m unittest test_portal` in `portal/`) |
+| `portal/art.py` | Card art per player (LAB-5): the /art picker, the desktop Cockatrice URL template `/feed/art/<token>?card=!name!`, a Webatrice service worker |
 
 ## How it is deployed
 

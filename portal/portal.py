@@ -35,6 +35,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I leaves the script's folder out
+import art  # noqa: E402
+
 ALNUM = string.digits + string.ascii_uppercase + string.ascii_lowercase
 MIN_NAME, MAX_NAME, MIN_PW = 3, 35, 8
 # Per-player settings the apps need, one row per setting in the hub's Settings card. Stored as key/value per
@@ -195,6 +198,8 @@ class Store:
                 " updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,"
                 " PRIMARY KEY (authentik_user, k))")
 
+        art.migrate(self._q)
+
     def settings_of(self, who):
         return dict(self._q("ultra_mtg", "SELECT k, v FROM settings WHERE authentik_user=%s", (who,))[1])
 
@@ -324,7 +329,7 @@ class Portal:
         admin = "<p><a href=/admin>User admin</a></p>" if is_admin else ""
         return page(c["title"],
                     f"<p class=muted>Signed in as <b>{e(display or who)}</b> &middot; <a href='{e(c['logoutUrl'])}'>Sign out</a></p>"
-                    f"<h1>{e(c['title'])}</h1>{msg}{apps}<div class=card><h2>Cockatrice</h2>{acct}</div>{settings}{feed}" + admin)
+                    f"<h1>{e(c['title'])}</h1>{msg}{apps}<div class=card><h2>Cockatrice</h2>{acct}</div>{settings}{art.hub_card(self.store, c, who)}{feed}" + admin)
 
     def apps_table(self) -> str:
         e, c = html.escape, self.cfg
@@ -535,6 +540,8 @@ def make_handler(portal: Portal):
             path = urllib.parse.urlsplit(self.path).path
             if path == "/healthz":
                 return self._send(200, "ok")
+            if not post and art.public(self, portal.store, portal.cfg):
+                return None
             if path.startswith("/feed/") and not post:
                 return self._feed(path.removeprefix("/feed/"))
             who, display, email, groups = self._who()
@@ -550,6 +557,8 @@ def make_handler(portal: Portal):
                 n = int(self.headers.get("Content-Length", 0) or 0)
                 form = {k: v[0] for k, v in urllib.parse.parse_qs(self.rfile.read(min(n, 65536)).decode("utf-8")).items()}
             try:
+                if art.signed_in(self, portal.store, portal.cfg, who, path, post, form, page):
+                    return None
                 if path in ("/admin", "/admin/"):
                     if not is_admin:
                         return self._send(403, page("Forbidden", "<p>Admins only.</p>"))
