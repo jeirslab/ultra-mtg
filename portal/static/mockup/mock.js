@@ -499,11 +499,27 @@ const FEED = [
 const feed = { kind: "", group: 0 };
 const face = n => `<span class="avatar" aria-hidden="true">${esc(n.slice(0, 2))}</span>`;
 function viewHome() {
-  main.innerHTML = `<h1>Hi ${D.me}, pull up a chair.</h1>
+  main.innerHTML = `<section class="hero" style="--art:url('${esc(official("Shivan Dragon").art)}')" aria-label="Search"><div>
+      <h1><span class="mark" aria-hidden="true"></span>ultra-mtg</h1><p class="tagline">Decks, custom cards and games for your playgroup</p>
+      <form id="find" role="search"><fieldset><legend>Search:</legend>${["Decks", "Cards", "Brewers"].map((t, i) => `<label><input type="radio" name="what" value="${t}" ${i ? "" : "checked"}><span>${t}</span></label>`).join("")}</fieldset>
+      <span class="find">${SEARCH}<input type="search" id="findq" aria-label="Search decks, cards or brewers" placeholder="Search"></span></form>
+      <p class="news"><span class="new">NEW</span> <a href="#/proxies">Proxy sheets for every deck</a></p></div></section>
+    <div class="wrap"><h2>Hi ${D.me}, pull up a chair.</h2>
     <div class="actions" style="margin-bottom:1.5rem"><a class="button" href="#/play">Play a game</a><a class="button plain" href="#/custom">Make a card</a><a class="button plain" href="#/decks">Your decks</a></div>
     <div class="work"><section><div class="head"><h2 style="margin:0">What your friends have been up to</h2><span class="seg">${[["", "All"], ["games", "Games"], ["cards", "Cards"], ["decks", "Decks"]].map(([k, t]) => `<button type="button" data-kind="${k}" aria-pressed="${feed.kind === k}">${t}</button>`).join("")}</span></div><ul class="feed" id="feed"></ul></section>
     <aside class="card"><label for="fg" style="margin-top:0">Friend group</label><select id="fg">${me.groups.map((g, i) => `<option value="${i}" ${i === feed.group ? "selected" : ""}>${esc(g.name)}</option>`).join("")}</select>
-    <ul class="list" id="who"></ul><p class="small"><a href="#/settings">Manage groups and what you share</a></p></aside></div>`;
+    <ul class="list" id="who"></ul><p class="small"><a href="#/settings">Manage groups and what you share</a></p></aside></div></div>`;
+  main.onsubmit = e => {
+    e.preventDefault(); const what = new FormData(e.target).get("what"), v = $("#findq").value.trim(), low = v.toLowerCase();
+    if (what === "Decks") {
+      const key = Object.entries(DECKS()).flatMap(([from, l]) => l.map((d, i) => [`${from}-${i}`, d.name])).find(([, n]) => n.toLowerCase().includes(low));
+      return key ? location.hash = "#/decks/" + key[0] : toast("No deck by that name");
+    }
+    Object.assign(com, { q: "", text: "", type: "", colors: [], mv: "", set: "", creator: "" });
+    if (what === "Cards") com.q = v;
+    else if (v) { com.creator = D.custom.find(c => c.creator.toLowerCase().includes(low))?.creator || ""; if (!com.creator) return toast("No brewer by that name"); }
+    location.hash = "#/community";
+  };
   const draw = () => {
     const members = me.groups[feed.group].members, items = FEED.filter(f => members.includes(f.who) && (!feed.kind || f.kind === feed.kind));
     $("#who").innerHTML = members.map(n => `<li><span class="row" style="align-items:center">${face(n)}<b>${esc(n)}</b></span></li>`).join("");
@@ -528,12 +544,59 @@ function viewPlay() {
     <section class="card"><h2>Desktop Cockatrice</h2><p>Prefer the classic app? Set it up once and connect to this server.</p><a class="button plain" href="#/help">Setup steps</a></section></div>`;
   wire();
 }
-function viewDecks() {
-  const list = (decks, extra) => `<ul class="list">${decks.map(d => `<li><span><b>${esc(d.name)}</b><span class="small muted">${d.cards} cards, ${d.when}</span></span><button type="button" class="small ghost" data-say="this would open ${esc(d.name)} in Webatrice's deck editor">${extra}</button></li>`).join("")}</ul>`;
-  main.innerHTML = `<div class="head"><div><h1>Decks</h1><p class="muted">Editing happens in Webatrice. To build with your own assistant, see <a href="#/help/chat">Help</a>.</p></div><button type="button" data-say="this would open Webatrice's deck editor">Open deck editor</button></div>
-    <div class="work even"><section class="card"><h2>Cockatrice decks</h2><p class="small muted">Saved on this server.</p>${list(D.cockatriceDecks, "Edit")}</section>
-    <section class="card"><h2>Moxfield decks</h2><p class="small muted">From the profile <b>${esc(me.mox)}</b>. <a href="#/settings">Change it</a></p>${list(D.moxfieldDecks, "Open copy")}<button type="button" class="plain" data-say="no sync runs">Sync now</button></section></div>`;
-  wire();
+const svg = d => `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="currentColor"><path d="${d}"/></svg>`;
+const SEARCH = svg("M6.5 1a5.5 5.5 0 0 1 4.4 8.8l4 4-1.1 1.1-4-4A5.5 5.5 0 1 1 6.5 1Zm0 1.5a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z");
+// Our own type icons, in the order that decides which group a card with two types lands in.
+const KINDS = [
+  ["Planeswalker", "Planeswalkers", "M8 1l2 5 4-3-2 8-4 4-4-4-2-8 4 3Z"],
+  ["Creature", "Creatures", "M3 2c3 3 4 7 3 12-2-4-3-8-3-12Zm5 0c3 3 4 7 3 12-2-4-3-8-3-12Zm5 1c2 2 2 5 1 8-1-3-1-5-1-8Z"],
+  ["Sorcery", "Sorceries", "M8 1c1 4 5 5 5 9a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3-1-3 0-6 1-8Z"],
+  ["Instant", "Instants", "M9 1 3 9h4l-1 6 7-9H9Z"],
+  ["Artifact", "Artifacts", "M3 2h10c0 4-2 6-4 6.5V12h3v2H4v-2h3V8.500C5 8 3 6 3 2Z"],
+  ["Enchantment", "Enchantments", "M8 1l1.800 5.200L15 8l-5.200 1.800L8 15l-1.800-5.200L1 8l5.200-1.800Z"],
+  ["Land", "Lands", "M1 14 6 4l3 5 2-3 4 8Z"],
+];
+const deckView = { view: "text", group: "type", sort: "name" };
+function viewDecks(key) {
+  const k = deckOf(key || "") ? key : "moxfield-0", deck = deckOf(k);
+  const cards = deck.list.map(official).filter(Boolean), lead = cards.find(c => c.type.startsWith("Legendary")) || cards[0];
+  const kindOf = c => KINDS.find(([t]) => c.type.includes(t));
+  const colors = [..."WUBRG"].filter(x => cards.some(c => c.colors.includes(x)));
+  const list = (decks, from, extra) => `<ul class="list">${decks.map((d, i) => `<li><span><a class="dk-name" href="#/decks/${from}-${i}" ${k === `${from}-${i}` ? 'aria-current="page"' : ""}>${esc(d.name)}</a><span class="small muted">${d.cards} cards, ${d.when}</span></span><button type="button" class="small ghost" data-say="this would open ${esc(d.name)} in Webatrice's deck editor">${extra}</button></li>`).join("")}</ul>`;
+  const opt = (id, label, pairs) => `<label>${label}<select id="dk-${id}">${pairs.map(([v, t]) => `<option value="${v}" ${deckView[id] === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>`;
+  main.innerHTML = `<header class="dk-hero" style="--art:url('${esc(lead.art)}')"><div class="wrap">
+      <p class="who">${face(D.me)}<b>${D.me}</b></p><h1>${esc(deck.name)}</h1>
+      <p class="pills">${["Private", "Commander", k.startsWith("moxfield") ? "Synced" : "This server", ...colors.map(x => ({ W: "White", U: "Blue", B: "Black", R: "Red", G: "Green" })[x])].map(t => `<span class="pill">${esc(t)}</span>`).join("")}</p>
+      <p>Sample list: ${cards.length} of ${deck.cards} cards. Built for the kitchen table, not the tournament.</p>
+      <p class="stats"><span>${svg("M1 2h14v9H8l-4 4v-4H1Z")} 3 comments</span><span>${svg("M8 14 2 8a3.500 3.500 0 0 1 6-4 3.500 3.500 0 0 1 6 4Z")} 4 likes</span><span>${svg("M8 3c4 0 6 3 7 5-1 2-3 5-7 5S2 10 1 8c1-2 3-5 7-5Zm0 2.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5Z")} 27 views</span><span>Updated ${esc(deck.when.replace("synced ", ""))}</span></p></div></header>
+    <div class="dk-bar"><div class="wrap" role="group" aria-label="Deck actions"><button type="button" data-say="this would start a playtest in Webatrice">Playtest</button><button type="button" data-say="this would open Webatrice's deck editor">Open deck editor</button><a class="button" href="#/proxies/${k}">Print proxies</a><button type="button" data-copy="https://ultra-mtg.jeirslab.xyz/decks/sample-${k}">Share</button></div></div>
+    <div class="wrap"><div class="head dk-head"><h2>Deck list</h2><div class="dk-opts">${opt("view", "View", [["text", "Text"], ["images", "Images"]])}${opt("group", "Group", [["type", "Type"], ["mv", "Mana value"]])}${opt("sort", "Sort", [["name", "Name"], ["mv", "Mana value"]])}</div></div>
+    <div class="dk-body"><figure><img class="pic" src="${esc(lead.img)}" alt="${esc(lead.name)}"><figcaption class="small muted">${lead.type.startsWith("Legendary") ? "Commander" : "Cover card"}</figcaption></figure><div id="dk-list"></div></div>
+    <p class="small muted">Editing happens in Webatrice. To build with your own assistant, see <a href="#/help/chat">Help</a>.</p>
+    <div class="work even"><section class="card"><h2>Cockatrice decks</h2><p class="small muted">Saved on this server.</p>${list(D.cockatriceDecks, "cockatrice", "Edit")}</section>
+    <section class="card"><h2>Moxfield decks</h2><p class="small muted">From the profile <b>${esc(me.mox)}</b>. <a href="#/settings">Change it</a></p>${list(D.moxfieldDecks, "moxfield", "Open copy")}<button type="button" class="plain" data-say="no sync runs">Sync now</button></section></div></div>
+    <div class="dk-foot"><div class="wrap"><span>${cards.length} of ${deck.cards} cards</span><span>Commander (sample bracket 2)</span><span>$48.20 sample price</span>
+      <ul aria-label="Cards by type">${KINDS.map(([t, many, d]) => `<li title="${many}">${svg(d)}<span class="vh">${many} </span>${cards.filter(c => kindOf(c)?.[0] === t).length}</li>`).join("")}</ul></div></div>`;
+  const draw = () => {
+    const order = (x, y) => (deckView.sort === "mv" && x.mv - y.mv) || x.name.localeCompare(y.name);
+    const groups = deckView.group === "type"
+      ? KINDS.map(([t, many, d]) => [many, svg(d), cards.filter(c => kindOf(c)?.[0] === t), cards.filter(c => c.type.includes(t) && kindOf(c)[0] !== t).length])
+      : [...new Set(cards.map(c => c.mv))].sort((x, y) => x - y).map(v => [`Mana value ${v}`, "", cards.filter(c => c.mv === v), 0]);
+    $("#dk-list").className = deckView.view === "text" ? "dk-cols" : "dk-imgs";
+    $("#dk-list").innerHTML = groups.filter(g => g[2].length).map(([title, icon, l, other]) => `<section><h3>${icon} ${title} (${l.length})${other ? ` <span class="muted">+ ${other} other</span>` : ""}</h3><ul>${l.sort(order).map(c => `<li>${deckView.view === "text"
+      ? `<button type="button" class="dk-row" data-peek="${esc(c.name)}" aria-label="${esc(c.name)}, details"><span>1</span><span>${esc(c.name)}</span><span class="cost">${costSyms(c.cost).map(sym).join("")}</span><span class="caret" aria-hidden="true"></span></button>`
+      : `<button type="button" class="zoom" data-peek="${esc(c.name)}"><img class="pic" src="${esc(c.img)}" alt="${esc(c.name)}" loading="lazy"></button>`}</li>`).join("")}</ul></section>`).join("");
+  };
+  wire(); const act = main.onclick;
+  main.onclick = e => {
+    const n = e.target.closest("button")?.dataset.peek; if (!n) return act(e);
+    dlg.className = "";
+    dlg.innerHTML = `<img class="pic" src="${esc(official(n).img)}" alt="${esc(n)}"><div class="actions"><button type="button" class="plain">Close</button></div>`;
+    dlg.onclick = ev => { if (ev.target.closest("button")) dlg.close(); };
+    dlg.showModal();
+  };
+  main.oninput = e => { const id = e.target.id.slice(3); if (id in deckView) { deckView[id] = e.target.value; draw(); } };
+  draw();
 }
 const helpTabs = here => `<nav class="sub" aria-label="Help">${[["#/help", "Desktop setup"], ["#/help/chat", "Connect your chat tools"]].map(([h, t]) => `<a href="${h}" ${h === here ? 'aria-current="page"' : ""}>${t}</a>`).join("")}</nav>`;
 function viewChatHelp() {
@@ -600,6 +663,7 @@ function route() {
   const v = Object.hasOwn(VIEWS, first) ? first : "home";
   main.onclick = main.oninput = main.onsubmit = null;
   if (dlg.open) dlg.close();
+  main.dataset.view = v;
   const section = ["collection", "community"].includes(v) ? "custom" : v;
   $$(".top nav a, .top .avatar").forEach(a => a.getAttribute("href") === "#/" + section ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   document.title = `${TITLES[v]} - ultra-mtg mockup`;

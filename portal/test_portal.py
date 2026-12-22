@@ -200,7 +200,7 @@ class Http(unittest.TestCase):
             self.assertEqual(self.req("GET", "/static/" + name, me), 200)
         self.assertEqual(self.req("GET", "/static/../portal.py", me), 404)                       # only the look's files
         self.assertEqual(self.req("GET", "/static/portal.css", {}), 403)
-        for name in ("", "logo", "mock.js", "data.js", "theme.js", "mock.css", "mark-b.svg", "fonts/card-name.woff2"):
+        for name in ("", "logo", "mock.js", "data.js", "theme.js", "mock.css", "mark-b.svg", "fonts/card-name.woff2", "fonts/inter.woff2"):
             self.assertEqual(self.req("GET", "/mockup/" + name, me), 200, name)
         self.assertEqual(self.req("GET", "/mockup", me), 302)
         for name in ("nope.js", "fonts", "../portal.css", "../../portal.py"):

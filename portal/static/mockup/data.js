@@ -66,7 +66,7 @@ window.DATA = (() => {
       { name: "Kitchen table blue", cards: 60, when: "November", list: ["Counterspell","Mulldrifter","Rhystic Study","Island"] },
     ],
     moxfieldDecks: [
-      { name: "Atraxa superfriends", cards: 100, when: "synced today", list: ["Atraxa, Praetors' Voice","Sol Ring","Arcane Signet","Cultivate","Swords to Plowshares","Wrath of God","Birds of Paradise","Command Tower"] },
+      { name: "Atraxa superfriends", cards: 100, when: "synced today", list: ["Atraxa, Praetors' Voice","Sol Ring","Arcane Signet","Cultivate","Swords to Plowshares","Wrath of God","Birds of Paradise","Command Tower","Llanowar Elves","Sakura-Tribe Elder","Serra Angel","Solemn Simulacrum","Mulldrifter","Kodama's Reach","Counterspell","Rhystic Study","Forest","Island"] },
       { name: "Muldrotha value", cards: 100, when: "synced today", list: ["Muldrotha, the Gravetide","Solemn Simulacrum","Mulldrifter","Kodama's Reach","Dark Ritual","Sol Ring"] },
     ],
   };
