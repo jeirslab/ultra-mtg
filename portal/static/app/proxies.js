@@ -55,11 +55,11 @@ async function viewProxies(key) {
   source();
 }
 
-let saving = Promise.resolve();                                 // sheet saves go out one at a time, in order
+let sheetSaving = Promise.resolve();                                 // sheet saves go out one at a time, in order
 async function viewSheet(key) {
   const mine = turn, back = `<p><a href="#/proxies">All decks</a></p>`;
   main.innerHTML = back + `<p role="status">Loading the sheet&hellip;</p>`;
-  await saving;
+  await sheetSaving;
   let s;
   try { s = await api("proxies/" + encodeURIComponent(key)); }
   catch (ex) { if (mine === turn) main.innerHTML = back + `<p class="msg err" role="alert">${esc(ex.message)}</p>`; return; }
@@ -79,7 +79,7 @@ async function viewSheet(key) {
     $("#qtys").innerHTML = s.cards.map((c, i) => `<li><span>${esc(c.name)}</span><span class="row" style="flex-wrap:nowrap;align-items:center"><button type="button" class="ghost" data-q="${i}" data-n="-1" aria-label="One less ${esc(c.name)}">&minus;</button><b>${c.qty}</b><button type="button" class="ghost" data-q="${i}" data-n="1" aria-label="One more ${esc(c.name)}">+</button></span></li>`).join("") || `<li class="muted">The sheet is empty. Add custom cards, or pick a deck.</li>`;
   };
   // Only what the player touched is sent over what was saved, so the other cards keep following the deck.
-  const put = () => saving = saving.then(() => api("proxies/" + key, "PUT", { paper: s.paper, qty: s.saved })).catch(ex => toast(ex.message));
+  const put = () => sheetSaving = sheetSaving.then(() => api("proxies/" + key, "PUT", { paper: s.paper, qty: s.saved })).catch(ex => toast(ex.message));
   const set = (c, n) => { c.qty = s.saved[c.key] = n; };
   main.onclick = e => {
     const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
@@ -94,7 +94,7 @@ async function viewSheet(key) {
   const download = async (button, format) => {
     button.disabled = true; toast("Making the file, this can take a minute");
     try {
-      await saving;
+      await sheetSaving;
       const r = await fetch(`/api/proxies/${key}/order`, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ format }) });
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `The portal answered ${r.status}.`);
       const a = document.createElement("a");
