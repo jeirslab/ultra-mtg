@@ -1,0 +1,124 @@
+"""Portal logic against an in-memory store, plus the HTTP guards on a real local server."""
+import http.client
+import threading
+import unittest
+from socketserver import TCPServer
+
+import portal
+
+
+class FakeStore:
+    def __init__(self):
+        self.users_ = {}   # name -> [hash, admin, active]
+        self.links = {}    # authentik user -> cockatrice name
+
+    def link_of(self, who): return self.links.get(who)
+    def owner_of(self, name): return next((w for w, n in self.links.items() if n == name), None)
+    def link(self, who, name): self.links[who] = name
+    def user_hash(self, name): return self.users_[name][0] if name in self.users_ else None
+    def create_user(self, name, h, email): self.users_[name] = [h, 0, 1]
+
+    def set_hash(self, name, h):
+        if name not in self.users_: return 0
+        self.users_[name][0] = h; return 1
+
+    def set_flag(self, name, col, val):
+        if name not in self.users_: return 0
+        self.users_[name][1 if col == "admin" else 2] = val; return 1
+
+    def delete_user(self, name):
+        self.links = {w: n for w, n in self.links.items() if n != name}
+        return 1 if self.users_.pop(name, None) else 0
+
+    def users(self):
+        return [(n, a, act, "2026-12-21", self.owner_of(n)) for n, (h, a, act) in self.users_.items()]
+
+
+CFG = {"title": "ultra-mtg", "playHost": "play.example", "lanHost": "10.0.0.1", "logoutUrl": "/logout",
+       "adminGroups": ["platform-admins"], "apps": [{"name": "Forge", "url": "https://forge.example", "description": "vs AI"}]}
+
+
+class Logic(unittest.TestCase):
+    def setUp(self):
+        self.s = FakeStore()
+        self.p = portal.Portal(self.s, CFG)
+
+    def test_hash_roundtrip_and_salt(self):
+        h = portal.compute_hash("hunter22", "A" * 16)
+        self.assertTrue(h.startswith("A" * 16))
+        self.assertTrue(portal.check_password("hunter22", h))
+        self.assertFalse(portal.check_password("hunter23", h))
+        self.assertFalse(portal.check_password("x", ""))
+
+    def test_names(self):
+        self.assertTrue(portal.valid_name("jeir"))
+        self.assertFalse(portal.valid_name("ab"))
+        self.assertFalse(portal.valid_name("_jeir"))
+        self.assertFalse(portal.valid_name("je ir"))
+
+    def test_create_then_change_password(self):
+        kind, _ = self.p.account_post("/account/create", "alice", "a@x", {"name": "alice", "password": "password1", "confirm": "password1"})
+        self.assertEqual(kind, "ok")
+        self.assertEqual(self.s.link_of("alice"), "alice")
+        self.assertEqual(self.p.account_post("/account/create", "alice", "", {"name": "other", "password": "password1", "confirm": "password1"})[0], "err")
+        self.assertEqual(self.p.account_post("/account/password", "alice", "", {"password": "newpass99", "confirm": "newpass99"})[0], "ok")
+        self.assertTrue(portal.check_password("newpass99", self.s.user_hash("alice")))
+
+    def test_create_refuses_taken_and_mismatch(self):
+        self.s.create_user("bobby", portal.compute_hash("pw123456", portal.gen_salt()), "")
+        self.assertEqual(self.p.account_post("/account/create", "bob", "", {"name": "bobby", "password": "password1", "confirm": "password1"})[0], "err")
+        self.assertEqual(self.p.account_post("/account/create", "bob", "", {"name": "bob2x", "password": "password1", "confirm": "password2"})[0], "err")
+
+    def test_link_needs_the_password_and_one_owner(self):
+        self.s.create_user("carol", portal.compute_hash("pw123456", portal.gen_salt()), "")
+        self.assertEqual(self.p.account_post("/account/link", "carol", "", {"name": "carol", "password": "wrong"})[0], "err")
+        self.assertEqual(self.p.account_post("/account/link", "carol", "", {"name": "carol", "password": "pw123456"})[0], "ok")
+        self.assertEqual(self.p.account_post("/account/link", "mallory", "", {"name": "carol", "password": "pw123456"})[0], "err")
+
+    def test_admin_actions(self):
+        self.s.create_user("dave1", "x", "")
+        self.assertEqual(self.p.admin_post({"action": "setpw", "name": "dave1", "password": "brandnew1"})[0], "ok")
+        self.assertTrue(portal.check_password("brandnew1", self.s.user_hash("dave1")))
+        self.assertEqual(self.p.admin_post({"action": "setpw", "name": "nobody", "password": "brandnew1"})[0], "err")
+        self.assertEqual(self.p.admin_post({"action": "promote", "name": "dave1"})[0], "ok")
+        self.assertEqual(self.s.users_["dave1"][1], 1)
+        self.assertEqual(self.p.admin_post({"action": "ban", "name": "dave1"})[0], "ok")
+        self.assertEqual(self.s.users_["dave1"][2], 0)
+        self.assertEqual(self.p.admin_post({"action": "delete", "name": "dave1"})[0], "ok")
+        self.assertNotIn("dave1", self.s.users_)
+
+    def test_pages_escape(self):
+        self.s.create_user("<b>x", "h", "")
+        self.assertNotIn("<b>x", self.p.admin("root"))
+        self.assertIn("Forge", self.p.hub("eve", "Eve", False))
+
+
+class Http(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.srv = TCPServer(("127.0.0.1", 0), portal.make_handler(portal.Portal(FakeStore(), CFG)))
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.shutdown(); cls.srv.server_close()
+
+    def req(self, method, path, headers, body=""):
+        c = http.client.HTTPConnection(*self.srv.server_address)
+        c.request(method, path, body, headers)
+        r = c.getresponse(); r.read(); c.close()
+        return r.status
+
+    def test_guards(self):
+        self.assertEqual(self.req("GET", "/", {}), 403)                                        # no Authentik headers
+        self.assertEqual(self.req("GET", "/", {"X-Authentik-Username": "eve"}), 200)
+        self.assertEqual(self.req("GET", "/admin", {"X-Authentik-Username": "eve"}), 403)      # not an admin
+        self.assertEqual(self.req("GET", "/admin", {"X-Authentik-Username": "root", "X-Authentik-Groups": "users|platform-admins"}), 200)
+        h = {"X-Authentik-Username": "eve", "Host": "portal.example", "Origin": "https://evil.example",
+             "Content-Type": "application/x-www-form-urlencoded"}
+        self.assertEqual(self.req("POST", "/account/password", h, "password=x"), 403)           # cross-site
+        self.assertEqual(self.req("GET", "/healthz", {}), 200)
+
+
+if __name__ == "__main__":
+    unittest.main()

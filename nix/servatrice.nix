@@ -1,0 +1,13 @@
+# Servatrice: nixpkgs' Cockatrice (client only) rebuilt with the server on and the client off.
+{ cockatrice }:
+cockatrice.overrideAttrs (o: {
+  pname = "servatrice";
+  cmakeFlags = (o.cmakeFlags or [ ]) ++ [
+    "-DWITH_SERVER=1"
+    "-DWITH_CLIENT=0"
+    "-DWITH_ORACLE=0"
+    "-DWITH_DBCONVERTER=0"
+    "-DTEST=0"
+  ];
+  meta = o.meta // { mainProgram = "servatrice"; };
+})

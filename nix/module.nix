@@ -1,0 +1,184 @@
+# services.ultra-mtg: the Cockatrice server for friends on one host.
+#
+#   MariaDB (local socket only) ── servatrice (sql auth: registered names need their password,
+#                                  unregistered names join as guests)
+#                               └─ portal (behind Authentik forward-auth at the reverse proxy):
+#                                  accounts linked to Authentik users, password changes, admin.
+self:
+{ config, lib, pkgs, ... }:
+let
+  cfg = config.services.ultra-mtg;
+  system = pkgs.stdenv.hostPlatform.system;
+  ini = (pkgs.formats.ini { }).generate "servatrice.ini" (lib.recursiveUpdate {
+    server = {
+      name = cfg.serverName;
+      id = 1;
+      host = "any";
+      port = 4747;
+      number_pools = 1;
+      websocket_number_pools = 1;
+      websocket_host = "any";
+      websocket_port = 4748;
+      statusupdate = 15000;
+      writelog = 0; # journald has stdout
+    };
+    authentication = { method = "sql"; regonly = false; };
+    # Accounts are made in the portal, not from the client.
+    registration.enabled = false;
+    # The portal checks names the same way (portal.py valid_name).
+    users = {
+      minnamelength = 3;
+      maxnamelength = 35;
+      allowlowercase = true;
+      allowuppercase = true;
+      allownumerics = true;
+      allowedpunctuation = "_.-";
+      allowpunctuationprefix = false;
+    };
+    database = {
+      type = "mysql";
+      prefix = "cockatrice";
+      hostname = "localhost"; # the local socket
+      database = "servatrice";
+      user = "servatrice";
+      password = ""; # unix_socket auth
+    };
+    rooms = {
+      method = "config";
+      "roomlist\\size" = 1;
+      "roomlist\\1\\name" = cfg.roomName;
+      "roomlist\\1\\autojoin" = true;
+      "roomlist\\1\\joinmessage" = "Welcome to ${cfg.roomName}. Grab a seat and make a game.";
+    };
+  } cfg.servatriceSettings);
+  portalConfig = pkgs.writeText "ultra-mtg-portal.json" (builtins.toJSON {
+    inherit (cfg.portal) title port adminGroups apps logoutUrl;
+    playHost = cfg.playHost;
+    lanHost = cfg.lanHost;
+    dbSocket = "/run/mysqld/mysqld.sock";
+    dbUser = "ultra-mtg-portal";
+  });
+in
+{
+  options.services.ultra-mtg = {
+    enable = lib.mkEnableOption "the ultra-mtg Cockatrice server and portal";
+    servatrice = lib.mkOption {
+      type = lib.types.package;
+      default = self.packages.${system}.servatrice;
+      defaultText = lib.literalExpression "ultra-mtg.packages.\${system}.servatrice";
+    };
+    serverName = lib.mkOption { type = lib.types.str; default = "ultra-mtg"; };
+    roomName = lib.mkOption { type = lib.types.str; default = "ultra-mtg"; };
+    playHost = lib.mkOption {
+      type = lib.types.str;
+      description = "Public name Cockatrice clients connect to (websocket on 443 through the reverse proxy).";
+      example = "ultra-mtg-play.example.com";
+    };
+    lanHost = lib.mkOption { type = lib.types.str; description = "LAN address for the native protocol (TCP 4747)."; };
+    servatriceSettings = lib.mkOption {
+      type = (pkgs.formats.ini { }).type;
+      default = { };
+      description = "servatrice.ini sections merged over the defaults above.";
+    };
+    portal = {
+      port = lib.mkOption { type = lib.types.port; default = 8080; };
+      title = lib.mkOption { type = lib.types.str; default = "ultra-mtg"; };
+      allowFrom = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        description = "Addresses allowed to reach the portal port: the reverse proxy doing Authentik forward-auth. The portal trusts its X-Authentik-* headers.";
+      };
+      adminGroups = lib.mkOption { type = lib.types.listOf lib.types.str; default = [ "platform-admins" ]; };
+      logoutUrl = lib.mkOption { type = lib.types.str; default = "/outpost.goauthentik.io/sign_out"; };
+      apps = lib.mkOption {
+        type = lib.types.listOf (lib.types.submodule {
+          options = {
+            name = lib.mkOption { type = lib.types.str; };
+            url = lib.mkOption { type = lib.types.str; };
+            description = lib.mkOption { type = lib.types.str; default = ""; };
+          };
+        });
+        default = [ ];
+        description = "Tiles on the hub, one per companion app.";
+      };
+    };
+  };
+
+  config = lib.mkIf cfg.enable {
+    services.mysql = {
+      enable = true;
+      package = lib.mkDefault pkgs.mariadb;
+      # servatrice's INSERTs leave NOT NULL columns without defaults (getNextGameId); MariaDB's default strict
+      # mode refuses them and game creation fails. This server's database is servatrice's alone.
+      settings.mysqld = { sql_mode = "NO_ENGINE_SUBSTITUTION"; skip-networking = true; };
+      # The schema has to match the servatrice binary, so it comes from that package's source (BOM stripped).
+      initialDatabases = [{
+        name = "servatrice";
+        schema = pkgs.runCommand "servatrice-schema.sql" { } ''
+          ${pkgs.perl}/bin/perl -pe 's/\x{ef}\x{bb}\x{bf}// if $.==1' ${cfg.servatrice.src}/servatrice/servatrice.sql > $out
+        '';
+      }];
+      ensureDatabases = [ "ultra_mtg" ];
+      ensureUsers = [
+        { name = "servatrice"; ensurePermissions."servatrice.*" = "ALL PRIVILEGES"; }
+        {
+          name = "ultra-mtg-portal";
+          ensurePermissions = {
+            "servatrice.cockatrice_users" = "SELECT, INSERT, UPDATE, DELETE";
+            "ultra_mtg.*" = "ALL PRIVILEGES";
+          };
+        }
+      ];
+    };
+
+    users.users.servatrice = { isSystemUser = true; group = "servatrice"; home = "/var/lib/servatrice"; };
+    users.groups.servatrice = { };
+    systemd.services.servatrice = {
+      description = "Servatrice (Cockatrice game server)";
+      after = [ "network.target" "mysql.service" ];
+      requires = [ "mysql.service" ];
+      wantedBy = [ "multi-user.target" ];
+      serviceConfig = {
+        User = "servatrice";
+        Group = "servatrice";
+        ExecStart = "${lib.getExe cfg.servatrice} --config ${ini}";
+        WorkingDirectory = "/var/lib/servatrice";
+        StateDirectory = "servatrice";
+        Restart = "on-failure";
+        RestartSec = 5;
+        NoNewPrivileges = true;
+        ProtectSystem = "strict";
+        ProtectHome = true;
+        PrivateTmp = true;
+      };
+    };
+
+    users.users.ultra-mtg-portal = { isSystemUser = true; group = "ultra-mtg-portal"; };
+    users.groups.ultra-mtg-portal = { };
+    systemd.services.ultra-mtg-portal = {
+      description = "ultra-mtg portal";
+      after = [ "mysql.service" ];
+      requires = [ "mysql.service" ];
+      wantedBy = [ "multi-user.target" ];
+      serviceConfig = {
+        User = "ultra-mtg-portal";
+        Group = "ultra-mtg-portal";
+        ExecStart = "${lib.getExe self.packages.${system}.portal} ${portalConfig}";
+        Restart = "on-failure";
+        RestartSec = 5;
+        NoNewPrivileges = true;
+        ProtectSystem = "strict";
+        ProtectHome = true;
+        PrivateTmp = true;
+      };
+    };
+
+    networking.firewall.allowedTCPPorts = [ 4747 4748 ];
+    # Only the reverse proxy reaches the portal: it is the one that checked the Authentik session.
+    networking.firewall.extraCommands = lib.concatMapStrings (a: ''
+      iptables -I nixos-fw -p tcp -s ${a} --dport ${toString cfg.portal.port} -j nixos-fw-accept
+    '') cfg.portal.allowFrom;
+    networking.firewall.extraStopCommands = lib.concatMapStrings (a: ''
+      iptables -D nixos-fw -p tcp -s ${a} --dport ${toString cfg.portal.port} -j nixos-fw-accept 2>/dev/null || true
+    '') cfg.portal.allowFrom;
+  };
+}

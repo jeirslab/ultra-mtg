@@ -1,0 +1,356 @@
+"""ultra-mtg portal: the one page a player lands on after signing in with Authentik.
+
+Caddy puts the whole portal behind Authentik forward-auth and passes who the player is in
+X-Authentik-* headers; the host firewall lets only Caddy reach this port, so the headers are trusted.
+
+  /         hub: the player's Cockatrice account (create, link, change password) and the apps.
+  /admin    for members of the admin groups: every Cockatrice account, set password, admin, ban, delete.
+
+The Authentik username is the key every app links a player's data to (table `accounts` here;
+Moxfield, Forge and the rest add their own columns or tables keyed the same way).
+
+Cockatrice passwords use servatrice's own scheme: a 16-character alphanumeric salt, then 1000 rounds
+of sha512 over utf8(salt + password), stored as salt + base64(digest).
+"""
+import base64
+import hashlib
+import html
+import http.server
+import json
+import secrets
+import socketserver
+import string
+import sys
+import urllib.parse
+
+ALNUM = string.digits + string.ascii_uppercase + string.ascii_lowercase
+MIN_NAME, MAX_NAME, MIN_PW = 3, 35, 8
+
+
+# ── servatrice's password scheme ────────────────────────────────────────────
+
+def gen_salt(n: int = 16) -> str:
+    return "".join(secrets.choice(ALNUM) for _ in range(n))
+
+
+def compute_hash(password: str, salt: str) -> str:
+    h = (salt + password).encode("utf-8")
+    for _ in range(1000):
+        h = hashlib.sha512(h).digest()
+    return salt + base64.b64encode(h).decode("ascii")
+
+
+def check_password(password: str, stored: str) -> bool:
+    return bool(stored) and secrets.compare_digest(compute_hash(password, stored[:16]), stored)
+
+
+def valid_name(u: str) -> bool:
+    # Mirrors servatrice.ini [users] (module.nix): length, letters, digits and _ . -, no punctuation first.
+    return MIN_NAME <= len(u) <= MAX_NAME and u[0].isalnum() and all(c.isalnum() or c in "_.-" for c in u)
+
+
+def groups_of(header: str) -> set:
+    # Authentik's proxy outpost joins group names with "|".
+    return {g for g in header.split("|") if g}
+
+
+# ── storage ─────────────────────────────────────────────────────────────────
+
+class Store:
+    """MariaDB over the local socket, as this service's own user (unix_socket auth)."""
+
+    def __init__(self, socket_path: str, user: str):
+        import pymysql  # imported here so the tests run without it
+        self._connect = lambda db: pymysql.connect(unix_socket=socket_path, user=user, database=db, autocommit=True)
+
+    def _q(self, db, sql, args=()):
+        conn = self._connect(db)
+        try:
+            with conn.cursor() as cur:
+                n = cur.execute(sql, args)
+                return n, cur.fetchall()
+        finally:
+            conn.close()
+
+    def migrate(self):
+        self._q("ultra_mtg",
+                "CREATE TABLE IF NOT EXISTS accounts ("
+                " authentik_user VARCHAR(150) PRIMARY KEY,"
+                " cockatrice_name VARCHAR(35) NOT NULL UNIQUE,"
+                " linked_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)")
+
+    def link_of(self, who):
+        _, rows = self._q("ultra_mtg", "SELECT cockatrice_name FROM accounts WHERE authentik_user=%s", (who,))
+        return rows[0][0] if rows else None
+
+    def owner_of(self, name):
+        _, rows = self._q("ultra_mtg", "SELECT authentik_user FROM accounts WHERE cockatrice_name=%s", (name,))
+        return rows[0][0] if rows else None
+
+    def link(self, who, name):
+        self._q("ultra_mtg", "INSERT INTO accounts (authentik_user, cockatrice_name) VALUES (%s,%s)", (who, name))
+
+    def unlink_name(self, name):
+        self._q("ultra_mtg", "DELETE FROM accounts WHERE cockatrice_name=%s", (name,))
+
+    def user_hash(self, name):
+        _, rows = self._q("servatrice", "SELECT password_sha512 FROM cockatrice_users WHERE name=%s", (name,))
+        return rows[0][0] if rows else None
+
+    def create_user(self, name, pwhash, email):
+        self._q("servatrice",
+                "INSERT INTO cockatrice_users "
+                "(admin, name, realname, password_sha512, email, country, avatar_bmp, registrationDate, active,"
+                " clientid, adminnotes, privlevel, privlevelStartDate, privlevelEndDate) "
+                "VALUES (0,%s,'',%s,%s,'','',NOW(),1,'','','NONE',NOW(),NOW())",
+                (name, pwhash, email))
+
+    def set_hash(self, name, pwhash):
+        return self._q("servatrice", "UPDATE cockatrice_users SET password_sha512=%s WHERE name=%s", (pwhash, name))[0]
+
+    def set_flag(self, name, column, value):
+        assert column in ("admin", "active")
+        return self._q("servatrice", f"UPDATE cockatrice_users SET {column}=%s WHERE name=%s", (value, name))[0]
+
+    def delete_user(self, name):
+        self.unlink_name(name)
+        return self._q("servatrice", "DELETE FROM cockatrice_users WHERE name=%s", (name,))[0]
+
+    def users(self):
+        _, rows = self._q("servatrice",
+                          "SELECT name, admin, active, registrationDate FROM cockatrice_users ORDER BY admin DESC, name")
+        _, links = self._q("ultra_mtg", "SELECT cockatrice_name, authentik_user FROM accounts")
+        owners = dict(links)
+        return [(n, a, act, reg, owners.get(n)) for n, a, act, reg in rows]
+
+
+# ── pages ───────────────────────────────────────────────────────────────────
+
+STYLE = """<style>
+:root{color-scheme:light dark;--fg:#1d1d1f;--muted:#6e6e73;--card:#fff;--bg:#f5f5f7;--line:#d2d2d7;--acc:#7a3cff}
+@media(prefers-color-scheme:dark){:root{--fg:#f5f5f7;--muted:#a1a1a6;--card:#1c1c1e;--bg:#000;--line:#38383a}}
+body{font-family:system-ui,sans-serif;background:var(--bg);color:var(--fg);max-width:60rem;margin:0 auto;padding:2rem 1rem}
+h1{margin:.2rem 0 1.5rem} h2{font-size:1.1rem;margin:0 0 .8rem} .muted{color:var(--muted);font-size:.9rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:1.2rem;margin-bottom:1rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(14rem,1fr));gap:1rem}
+.grid a{display:block;text-decoration:none;color:inherit} .grid .card:hover{border-color:var(--acc)}
+label{display:block;font-size:.85rem;color:var(--muted);margin-top:.6rem}
+input{padding:.5rem;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit;box-sizing:border-box}
+input[type=text],input[type=password]{width:100%;max-width:22rem}
+button{margin-top:.8rem;padding:.45rem 1rem;border:0;border-radius:8px;background:var(--acc);color:#fff;cursor:pointer}
+button.plain{background:transparent;color:var(--acc);border:1px solid var(--line);margin:0;padding:.25rem .6rem}
+code{background:var(--bg);padding:.1rem .35rem;border-radius:4px}
+.msg{padding:.7rem 1rem;border-radius:8px;margin-bottom:1rem} .ok{background:#d4edda;color:#155724} .err{background:#f8d7da;color:#721c24}
+table{border-collapse:collapse;width:100%;font-size:.9rem} th,td{border-bottom:1px solid var(--line);padding:.45rem;text-align:left;vertical-align:middle}
+.tag{font-size:.75rem;padding:.05rem .45rem;border-radius:.6rem;background:#cfe2ff;color:#084298} .tag.off{background:#f8d7da;color:#721c24}
+form.inline{display:inline;margin:0} form.inline input{width:9rem;padding:.25rem}
+details summary{cursor:pointer;color:var(--acc)}
+</style>"""
+
+
+def page(title: str, body: str) -> str:
+    return ("<!doctype html><html lang=en><head><meta charset=utf-8>"
+            "<meta name=viewport content='width=device-width,initial-scale=1'>"
+            f"<title>{html.escape(title)}</title>{STYLE}</head><body>{body}</body></html>")
+
+
+def note(kind: str, text: str) -> str:
+    return f"<div class='msg {kind}'>{html.escape(text)}</div>" if text else ""
+
+
+def pw_fields(confirm: bool = True) -> str:
+    out = f"<label>Password (at least {MIN_PW} characters)</label><input type=password name=password autocomplete=new-password required>"
+    if confirm:
+        out += "<label>Confirm password</label><input type=password name=confirm autocomplete=new-password required>"
+    return out
+
+
+class Portal:
+    def __init__(self, store, cfg: dict):
+        self.store, self.cfg = store, cfg
+        self.admin_groups = set(cfg.get("adminGroups", []))
+
+    # ---- hub
+    def hub(self, who: str, display: str, is_admin: bool, msg: str = "") -> str:
+        c = self.cfg
+        name = self.store.link_of(who)
+        e = html.escape
+        if name:
+            acct = (f"<p>Your Cockatrice account is <b>{e(name)}</b>.</p>"
+                    f"<p class=muted>In Cockatrice: <i>Connect</i>, host <code>{e(c['playHost'])}</code>, port <code>443</code> "
+                    f"(websocket), or <code>{e(c['lanHost'])}:4747</code> at home. Log in as <code>{e(name)}</code>.</p>"
+                    "<details><summary>Change your Cockatrice password</summary>"
+                    "<form method=post action=/account/password>" + pw_fields() + "<button>Change password</button></form></details>")
+        else:
+            suggested = who if valid_name(who) else ""
+            acct = ("<p>You don't have a Cockatrice account linked yet.</p>"
+                    "<form method=post action=/account/create><h2>Create one</h2>"
+                    f"<label>Cockatrice name ({MIN_NAME}&ndash;{MAX_NAME} letters, digits, _ . -)</label>"
+                    f"<input type=text name=name value='{e(suggested)}' required>" + pw_fields() +
+                    "<button>Create account</button></form>"
+                    "<details><summary>I already have a Cockatrice account on this server</summary>"
+                    "<form method=post action=/account/link>"
+                    "<label>Cockatrice name</label><input type=text name=name required>"
+                    "<label>Its current password</label><input type=password name=password autocomplete=current-password required>"
+                    "<button>Link it</button></form></details>")
+        apps = "".join(
+            f"<a href='{e(a['url'])}'><div class=card><h2>{e(a['name'])}</h2><p class=muted>{e(a.get('description', ''))}</p></div></a>"
+            for a in c.get("apps", []))
+        admin = "<p><a href=/admin>User admin</a></p>" if is_admin else ""
+        return page(c["title"],
+                    f"<p class=muted>Signed in as <b>{e(display or who)}</b> &middot; <a href='{e(c['logoutUrl'])}'>Sign out</a></p>"
+                    f"<h1>{e(c['title'])}</h1>{msg}<div class=card><h2>Cockatrice</h2>{acct}</div>"
+                    + (f"<div class=grid>{apps}</div>" if apps else "") + admin)
+
+    def account_post(self, path: str, who: str, email: str, form: dict) -> tuple:
+        name = form.get("name", "").strip()
+        pw, confirm = form.get("password", ""), form.get("confirm", "")
+        linked = self.store.link_of(who)
+        if path == "/account/create":
+            if linked:
+                return "err", f"You already have the account {linked}."
+            if not valid_name(name):
+                return "err", f"The name must be {MIN_NAME}-{MAX_NAME} letters, digits or _ . -, starting with a letter or digit."
+            if len(pw) < MIN_PW or pw != confirm:
+                return "err", f"The passwords must match and be at least {MIN_PW} characters."
+            if self.store.user_hash(name) is not None:
+                return "err", f"The name {name} is taken. If it's yours, link it instead."
+            self.store.create_user(name, compute_hash(pw, gen_salt()), email)
+            self.store.link(who, name)
+            return "ok", f"Account {name} created. Log in from Cockatrice."
+        if path == "/account/link":
+            if linked:
+                return "err", f"You already have the account {linked}."
+            if self.store.owner_of(name):
+                return "err", f"{name} is already linked to someone."
+            if not check_password(pw, self.store.user_hash(name) or ""):
+                return "err", "That name and password don't match an account here."
+            self.store.link(who, name)
+            return "ok", f"Linked {name} to your sign-in."
+        if path == "/account/password":
+            if not linked:
+                return "err", "You don't have a Cockatrice account yet."
+            if len(pw) < MIN_PW or pw != confirm:
+                return "err", f"The passwords must match and be at least {MIN_PW} characters."
+            self.store.set_hash(linked, compute_hash(pw, gen_salt()))
+            return "ok", "Password changed. Use it next time you log in to Cockatrice."
+        return "err", "Unknown action."
+
+    # ---- admin
+    def admin(self, who: str, msg: str = "") -> str:
+        e = html.escape
+        rows = ""
+        for name, adm, active, reg, owner in self.store.users():
+            n = e(name)
+
+            def btn(action, label):
+                return (f"<form class=inline method=post action=/admin><input type=hidden name=action value={action}>"
+                        f"<input type=hidden name=name value='{n}'><button class=plain>{label}</button></form> ")
+            tags = ("<span class=tag>admin</span> " if adm else "") + ("" if active else "<span class='tag off'>banned</span>")
+            rows += (f"<tr><td>{n}</td><td>{e(owner or '')}</td><td>{tags}</td><td>{e(str(reg))}</td><td>"
+                     + (btn("demote", "unadmin") if adm else btn("promote", "make admin"))
+                     + (btn("unban", "unban") if not active else btn("ban", "ban"))
+                     + btn("delete", "delete")
+                     + f"<form class=inline method=post action=/admin><input type=hidden name=action value=setpw>"
+                       f"<input type=hidden name=name value='{n}'><input type=password name=password placeholder='new password' "
+                       f"autocomplete=new-password required> <button class=plain>set password</button></form></td></tr>")
+        return page("Cockatrice admin",
+                    f"<p class=muted><a href=/>&larr; Portal</a> &middot; signed in as <b>{e(who)}</b></p>"
+                    f"<h1>Cockatrice accounts</h1>{msg}<div class=card><table>"
+                    "<tr><th>Cockatrice</th><th>Authentik</th><th></th><th>Registered</th><th>Actions</th></tr>"
+                    f"{rows}</table></div>")
+
+    def admin_post(self, form: dict) -> tuple:
+        action, name = form.get("action", ""), form.get("name", "").strip()
+        if action == "setpw":
+            pw = form.get("password", "")
+            if len(pw) < MIN_PW:
+                return "err", f"Passwords are at least {MIN_PW} characters."
+            n = self.store.set_hash(name, compute_hash(pw, gen_salt()))
+            return ("ok", f"Password for {name} set.") if n else ("err", f"No account {name}.")
+        flags = {"promote": ("admin", 1, "is now an admin"), "demote": ("admin", 0, "is no longer an admin"),
+                 "ban": ("active", 0, "is banned"), "unban": ("active", 1, "is unbanned")}
+        if action in flags:
+            col, val, verb = flags[action]
+            n = self.store.set_flag(name, col, val)
+            return ("ok", f"{name} {verb}.") if n else ("err", f"No account {name}.")
+        if action == "delete":
+            n = self.store.delete_user(name)
+            return ("ok", f"{name} deleted.") if n else ("err", f"No account {name}.")
+        return "err", "Unknown action."
+
+
+# ── HTTP ────────────────────────────────────────────────────────────────────
+
+def make_handler(portal: Portal):
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def _send(self, code: int, body: str = "", location: str = "") -> None:
+            b = body.encode("utf-8")
+            self.send_response(code)
+            if location:
+                self.send_header("Location", location)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(b)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(b)
+
+        def _who(self):
+            return (self.headers.get("X-Authentik-Username", ""), self.headers.get("X-Authentik-Name", ""),
+                    self.headers.get("X-Authentik-Email", ""), groups_of(self.headers.get("X-Authentik-Groups", "")))
+
+        def _route(self, post: bool) -> None:
+            path = urllib.parse.urlsplit(self.path).path
+            if path == "/healthz":
+                return self._send(200, "ok")
+            who, display, email, groups = self._who()
+            if not who:
+                return self._send(403, page("Forbidden", "<p>Sign in through the portal.</p>"))
+            # Same-origin POSTs only (forms here); a cross-site form would carry the Authentik cookie otherwise.
+            origin = self.headers.get("Origin")
+            if post and origin and urllib.parse.urlsplit(origin).netloc != self.headers.get("Host", ""):
+                return self._send(403, page("Forbidden", "<p>Cross-site request refused.</p>"))
+            is_admin = bool(groups & portal.admin_groups)
+            form = {}
+            if post:
+                n = int(self.headers.get("Content-Length", 0) or 0)
+                form = {k: v[0] for k, v in urllib.parse.parse_qs(self.rfile.read(min(n, 65536)).decode("utf-8")).items()}
+            try:
+                if path in ("/admin", "/admin/"):
+                    if not is_admin:
+                        return self._send(403, page("Forbidden", "<p>Admins only.</p>"))
+                    msg = note(*portal.admin_post(form)) if post else ""
+                    return self._send(200, portal.admin(who, msg))
+                if post and path.startswith("/account/"):
+                    return self._send(200, portal.hub(who, display, is_admin, note(*portal.account_post(path, who, email, form))))
+                if path == "/" and not post:
+                    return self._send(200, portal.hub(who, display, is_admin))
+                return self._send(404, page("Not found", "<p><a href=/>Portal</a></p>"))
+            except Exception as ex:  # noqa: BLE001 - one bad request must not kill the server
+                print(f"portal: {path}: {ex!r}", file=sys.stderr, flush=True)
+                return self._send(500, page("Error", "<p>Server error. Try again, or tell an admin.</p>"))
+
+        def do_GET(self):  # noqa: N802
+            self._route(False)
+
+        def do_POST(self):  # noqa: N802
+            self._route(True)
+
+        def log_message(self, *_a):
+            pass
+
+    return Handler
+
+
+def main() -> None:
+    cfg = json.load(open(sys.argv[1], encoding="utf-8"))
+    store = Store(cfg["dbSocket"], cfg["dbUser"])
+    store.migrate()
+    socketserver.ThreadingTCPServer.allow_reuse_address = True
+    socketserver.ThreadingTCPServer.daemon_threads = True
+    with socketserver.ThreadingTCPServer((cfg.get("listen", "0.0.0.0"), int(cfg["port"])), make_handler(Portal(store, cfg))) as srv:
+        srv.serve_forever()
+
+
+if __name__ == "__main__":
+    main()
