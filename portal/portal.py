@@ -10,6 +10,7 @@ X-Authentik-* headers; the host firewall lets only Caddy reach this port, so the
   /web/     Webatrice (Cockatrice in the browser); /web/session.json hands it the server and the player's login.
   /web/deck-import?url=  a Moxfield or Archidekt deck link as {name, text} for Webatrice's importer.
   /custom   players' own cards and sets (custom_cards.py).
+  /proxies  proxy printing (proxies.py): a PDF or MPC Autofill order from a deck.
   /feed/*   the card feed (feed.py writes it), served without sign-in because Oracle cannot sign in.
 
 The Authentik username is the key every app links a player's data to (table `accounts` here;
@@ -39,6 +40,7 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # python -I leaves the script's folder out
 import art  # noqa: E402
 import custom_cards  # noqa: E402
+import proxies  # noqa: E402
 
 ALNUM = string.digits + string.ascii_uppercase + string.ascii_lowercase
 MIN_NAME, MAX_NAME, MIN_PW = 3, 35, 8
@@ -333,7 +335,7 @@ class Portal:
         admin = "<p><a href=/admin>User admin</a></p>" if is_admin else ""
         return page(c["title"],
                     f"<p class=muted>Signed in as <b>{e(display or who)}</b> &middot; <a href='{e(c['logoutUrl'])}'>Sign out</a></p>"
-                    f"<h1>{e(c['title'])}</h1>{msg}{apps}<div class=card><h2>Cockatrice</h2>{acct}</div>{settings}{art.hub_card(self.store, c, who)}{feed}{self.custom.hub_card()}" + admin)
+                    f"<h1>{e(c['title'])}</h1>{msg}{apps}<div class=card><h2>Cockatrice</h2>{acct}</div>{settings}{art.hub_card(self.store, c, who)}{proxies.hub_card()}{feed}{self.custom.hub_card()}" + admin)
 
     def apps_table(self) -> str:
         e, c = html.escape, self.cfg
@@ -575,6 +577,8 @@ def make_handler(portal: Portal):
                         return self._send(403, page("Forbidden", "<p>Admins only.</p>"))
                     msg = note(*portal.admin_post(form)) if post else ""
                     return self._send(200, portal.admin(who, msg))
+                if path == "/proxies":
+                    return proxies.route(self, portal.store, portal.custom, who, post, form, page, fetch_deck)
                 if path == "/custom":
                     msg = note(*portal.custom.post(who, is_admin, form)) if post else ""
                     body = msg + portal.custom.page(who, is_admin)

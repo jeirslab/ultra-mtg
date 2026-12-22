@@ -69,7 +69,7 @@ let
   });
 in
 {
-  imports = [ ./custom-cards.nix ];
+  imports = [ ./custom-cards.nix ./proxies.nix ];
 
   options.services.ultra-mtg = {
     enable = lib.mkEnableOption "the ultra-mtg Cockatrice server and portal";
