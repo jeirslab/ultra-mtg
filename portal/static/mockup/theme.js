@@ -1,7 +1,7 @@
 // Runs before paint: the saved theme and logo, or the system's theme.
 (() => {
   let t, m;
-  try { t = localStorage.getItem("um-theme"); m = localStorage.getItem("um-mark"); } catch {}
+  try { t = localStorage.getItem("um-theme"); m = localStorage.getItem("um-mark2"); } catch {}
   if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
   if (/^[abc]$/.test(m)) {
     document.documentElement.dataset.mark = m;

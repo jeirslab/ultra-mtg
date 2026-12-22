@@ -5,17 +5,19 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};
 const main = $("#main"), dlg = $("#dlg");
 const D = DATA;
 
-const symURL = s => `https://svgs.scryfall.io/card-symbols/${s.replace(/\//g, "")}.svg`;
-const symName = s => ({ W: "white", U: "blue", B: "black", R: "red", G: "green", C: "colourless", X: "X", S: "snow", T: "tap" }[s] || (s.includes("/P") ? `Phyrexian ${symName(s[0])}` : s.includes("/") ? s.split("/").map(symName).join(" or ") : `${s} generic`));
+const SYM = Object.fromEntries(SYMBOLS.map(x => [x.s, x]));
+const symURL = s => SYM[s]?.svg || `https://svgs.scryfall.io/card-symbols/${encodeURIComponent(s.replace(/\//g, ""))}.svg`;
+const symName = s => (SYM[s]?.en || s).replace(/\.$/, "");
 const sym = s => `<img class="sym" src="${symURL(s)}" alt="{${esc(s)}}">`;
+const isNum = s => /^\d+$/.test(s) && +s <= 20;                  // plain generic mana: one counter, not a button each
 const rich = t => esc(t).replace(/\{([^}]{1,5})\}/g, (_, s) => sym(s));
 const costSyms = cost => [...(cost || "").matchAll(/\{([^}]+)\}/g)].map(m => m[1]);
-const colorsOf = c => c.colors || [..."WUBRG"].filter(x => (c.cost || "").includes(x));
-const mvOf = c => c.mv ?? costSyms(c.cost).reduce((n, s) => n + (/^\d+$/.test(s) ? +s : s === "X" ? 0 : s.startsWith("2/") ? 2 : 1), 0);
+const colorsOf = c => c.colors || [..."WUBRG"].filter(k => costSyms(c.cost).some(s => SYM[s]?.colors.includes(k)));
+const mvOf = c => c.mv ?? costSyms(c.cost).reduce((n, s) => n + (SYM[s]?.mv || 0), 0);
 const typeLine = c => c.type || [c.types.join(" "), c.subs.join(" ")].filter(Boolean).join(" \u2014 ");
 const frameOf = c => { if (c.frame) return c.frame; const t = typeLine(c), k = colorsOf(c); return k.length > 1 ? "Gold" : k[0] || (t.includes("Land") ? "Land" : "Artifact"); };
 const oneLine = s => s.replace(/\n/g, " ");
-const reminder = k => D.keywords[k] ? ` <i>(${rich(D.keywords[k])})</i>` : "";
+const reminder = k => D.keywords[k] ? ` <i class="rem">(${rich(D.keywords[k])})</i>` : "";
 const kwLine = c => !c.keywords?.length ? "" : c.reminders ? c.keywords.map(k => `<p>${esc(k)}${reminder(k)}</p>`).join("") : `<p>${esc(c.keywords.join(", "))}</p>`;
 
 function toast(text) {
@@ -24,18 +26,32 @@ function toast(text) {
 }
 const nope = what => toast(`Mockup: ${what}`);
 
+const PIN = { W: "#f3ead0", U: "#1c6fb5", B: "#2b2730", R: "#c4351f", G: "#1d6b3c" };
+const pins = c => { const k = colorsOf(c); return !c.frame && k.length === 2 && !typeLine(c).includes("Land") ? `style="--pin:linear-gradient(90deg,${PIN[k[0]]} 35%,${PIN[k[1]]} 65%)"` : ""; };
+const alias = c => c.variantOf && oneLine(c.name).trim() !== c.variantOf;
+
 // One renderer for every place a custom card appears.
 function cardHTML(c) {
   const bg = c.frameImg ? `style="background-image:url('${esc(c.frameImg)}');background-position:${c.frameX ?? 50}% ${c.frameY ?? 50}%"` : "";
   const art = c.art ? `<img class="pic-art" src="${esc(c.art)}" alt="" loading="lazy" style="transform:translate(${c.x || 0}%,${c.y || 0}%) scale(${c.zoom || 1})">` : "";
-  return `<div class="mc" data-frame="${frameOf(c)}" data-border="${c.border || "black"}" role="img" aria-label="${esc(oneLine(c.name) || "Unnamed card")}, ${esc(typeLine(c))}"><div class="mc-in" ${bg}>
+  return `<div class="mc" ${pins(c)} data-frame="${frameOf(c)}" data-border="${c.border || "black"}" role="img" aria-label="${esc(oneLine(c.name) || "Unnamed card")}, ${esc(typeLine(c))}"><div class="mc-in" ${bg}>
     <div class="mc-bar"><span class="mc-name">${esc(c.name)}</span><span class="mc-cost">${costSyms(c.cost).map(sym).join("")}</span></div>
     <div class="mc-art ${c.holo ? "holo" : ""}">${art}</div><div class="mc-space"></div>
     <div class="mc-bar mc-type"><span>${esc(typeLine(c))}</span><span class="mc-set">${esc(c.set)}</span></div>
-    <div class="mc-rules">${kwLine(c)}${c.text ? `<p>${rich(c.text)}</p>` : ""}${c.flavor ? `<p class="fl">${esc(c.flavor)}</p>` : ""}</div>
+    <div class="mc-rules">${alias(c) ? `<p class="oracle">${esc(c.variantOf)}</p>` : ""}${kwLine(c)}${c.text ? `<p>${rich(c.text)}</p>` : ""}${c.flavor ? `<p class="fl">${esc(c.flavor)}</p>` : ""}</div>
     <div class="mc-foot"><span>${esc(c.artist || "")}</span>${c.pt ? `<span class="mc-pt">${esc(c.pt)}</span>` : ""}</div>
   </div></div>`;
 }
+
+/* ── shrink-to-fit rules text ── */
+function fit(el) {
+  if (!el?.clientHeight) return;
+  for (let s = 4.1; s >= 2; s -= .15) { el.style.fontSize = s + "cqw"; if (el.scrollHeight <= el.clientHeight + 1) return; }
+}
+const fitAll = () => $$(".mc-rules").forEach(fit);
+new MutationObserver(() => { cancelAnimationFrame(fitAll.f); fitAll.f = requestAnimationFrame(fitAll); }).observe(document.body, { childList: true, subtree: true });
+document.fonts.ready.then(fitAll);
+addEventListener("resize", fitAll);
 
 /* ── picker: scrollable list, type-ahead, custom entries ── */
 const mine = { types: [], subtypes: [], sets: [], keywords: [] };   // "saved to your account"
@@ -84,32 +100,41 @@ let draft = blank(), locked = null, more = false, ai = null;
 const log = [];
 const load = (c, lock = null) => { draft = { ...blank(), ...structuredClone(c) }; locked = lock; location.hash === "#/custom" ? route() : location.hash = "#/custom"; };
 const loadOfficial = o => load({ name: o.name, cost: o.cost, type: o.type, types: o.type.split(" \u2014 ")[0].split(" "), subs: (o.type.split(" \u2014 ")[1] || "").split(" ").filter(Boolean),
-  text: o.text, flavor: o.flavor, set: o.set, pt: o.pt, art: o.art, artist: o.artist, colors: o.colors }, o);
+  text: o.text, flavor: o.flavor, set: o.set, pt: o.pt, art: o.art, artist: o.artist, colors: o.colors, variantOf: o.name }, o);
 
 const addCost = (s, d) => {
   let list = costSyms(draft.cost);
-  if (s === "1" || s === "0") {                       // generic mana is one number, not repeated pips
-    const n = list.find(x => /^\d+$/.test(x));
+  if (s === "generic" || s === "0") {                       // generic mana is one number, not repeated pips
+    const n = list.find(isNum);
     list = list.filter(x => x !== n);
-    const v = s === "0" ? (n === "0" || d < 0 ? null : 0) : Math.max((+n || 0) + d, 0) || null;
+    const v = s === "0" ? (n === "0" || d < 0 ? null : 0) : Math.min(Math.max((+n || 0) + d, 0), 20) || null;
     if (v !== null) list.unshift(String(v));
   } else if (d > 0) list.push(s);
   else { const i = list.lastIndexOf(s); if (i >= 0) list.splice(i, 1); }
-  const rank = x => x === "X" ? 0 : /^\d+$/.test(x) ? 1 : 2 + "CSWUBRG".indexOf(x[0]);
   if (list.length > 12) return toast("That is plenty of mana: 12 symbols at most");
+  const rank = x => /^[XYZ]$/.test(x) ? 0 : isNum(x) ? 1 : 2 + "CSWUBRG".indexOf(x.replace(/^2\//, "")[0]);
   draft.cost = list.sort((a, b) => rank(a) - rank(b)).map(x => `{${x}}`).join("");
 };
 
+// Every symbol Scryfall says can appear in a cost, grouped by what it is.
+const COMMON = ["W", "U", "B", "R", "G", "C", "X"];
+const GROUPS = (() => {
+  const rest = SYMBOLS.filter(x => x.cost && !isNum(x.s) && !COMMON.includes(x.s)).map(x => x.s);
+  const take = test => rest.splice(0, rest.length, ...rest.filter(s => !test(s))) && SYMBOLS.filter(x => x.cost && test(x.s) && !isNum(x.s) && !COMMON.includes(x.s)).map(x => x.s);
+  const g = [["Variable and snow", take(s => /^[YZS]$/.test(s))], ["Hybrid", take(s => /^[WUBRGC]\/[WUBRG]$/.test(s))], ["Two generic or one colour", take(s => /^2\//.test(s))], ["Phyrexian (pay life)", take(s => /\/P$/.test(s))]];
+  return [...g, ["Unusual", rest]];
+})();
+
 function trayHTML() {
-  const list = costSyms(draft.cost), generic = list.find(x => /^\d+$/.test(x));
+  const list = costSyms(draft.cost), generic = list.find(isNum);
   const b = s => {
-    const n = s === "1" ? +(generic || 0) : s === "0" ? +(generic === "0") : list.filter(x => x === s).length;
-    const face = s === "1" && n ? generic : s;
-    return `<button type="button" class="${n ? "on" : ""}" data-sym="${s}" aria-label="${s === "1" ? "Generic mana" : symName(s) + " mana"}, ${n} in cost. Press to add, minus to remove."><img src="${symURL(face)}" alt="">${n > 1 && s !== "1" ? `<span class="n">${n}</span>` : ""}</button>`;
+    const g = s === "generic", n = g ? +(generic || 0) : s === "0" ? +(generic === "0") : list.filter(x => x === s).length;
+    return `<button type="button" class="${n ? "on" : ""}" data-sym="${s}" title="${esc(g ? "Generic mana" : symName(s))}" aria-label="${esc(g ? "Generic mana" : symName(s))}, ${n} in cost. Press to add, minus to remove."><img src="${symURL(g ? String(n || 1) : s)}" alt="">${n > 1 && !g ? `<span class="n">${n}</span>` : ""}</button>`;
   };
-  return `<div class="tray" role="group" aria-label="Mana cost: click adds, right-click removes">${["0", ...D.symbols, ...(more ? D.moreSymbols : [])].map(b).join("")}
-    <button type="button" class="word" data-more aria-expanded="${more}">${more ? "Fewer" : "Hybrid"}</button>
-    <button type="button" class="word" data-less ${list.length ? "" : "disabled"} aria-label="Remove the last mana symbol">Undo</button></div>`;
+  return `<div class="tray ${more ? "all" : ""}" role="group" aria-label="Mana cost: click adds, right-click removes">${["0", "generic", ...COMMON].map(b).join("")}
+    <button type="button" class="word" data-more aria-expanded="${more}">${more ? "Fewer" : "All symbols"}</button>
+    <button type="button" class="word" data-less ${list.length ? "" : "disabled"} aria-label="Remove the last mana symbol">Undo</button>
+    ${more ? GROUPS.map(([t, l]) => `<span class="group">${t}</span>${l.map(b).join("")}`).join("") : ""}</div>`;
 }
 
 function editorCard() {
@@ -121,7 +146,7 @@ function editorCard() {
        <div class="art-tools"><input type="range" min="1" max="3" step="0.05" value="${c.zoom}" aria-label="Zoom art" data-k="zoom"><label><input type="checkbox" data-k="holo" ${c.holo ? "checked" : ""}> Holo</label><button type="button" data-upload>Replace</button></div>`}`
     : `<div class="art-empty"><button type="button" data-upload>Upload image</button><button type="button" class="ghost" data-sample>Use sample art</button><span>JPEG or PNG, centred for you</span></div>`;
   const creature = c.types.includes("Creature") || c.subs.includes("Vehicle");
-  return `<div class="mc" data-frame="${frameOf(c)}" data-border="${c.border}"><div class="mc-in" ${bg}>
+  return `<div class="mc" ${pins(c)} data-frame="${frameOf(c)}" data-border="${c.border}"><div class="mc-in" ${bg}>
     <div class="mc-bar"><textarea class="mc-name" rows="1" data-k="name" aria-label="Card name" placeholder="Name your card" maxlength="80">${esc(c.name)}</textarea><span class="mc-cost" aria-label="Current cost">${costSyms(c.cost).map(sym).join("")}</span></div>
     ${locked ? "" : `<div class="tray-slot">${trayHTML()}</div>`}
     <div class="mc-art ${c.holo ? "holo" : ""}">${art}</div><div class="mc-space"></div>
@@ -129,8 +154,8 @@ function editorCard() {
       <button type="button" class="field" data-pick="subtypes" aria-label="Subtypes" ${dis}>${esc(c.subs.join(" ") || "Subtype")}</button>
       <button type="button" class="field mc-set" data-pick="sets" aria-label="Set code" ${dis}>${esc(c.set || "SET")}</button></div>
     <div class="mc-rules">
-      ${locked ? "" : `<div class="kw" role="group" aria-label="Keyword abilities">${c.keywords.map(k => `<button type="button" data-unkw="${esc(k)}" aria-label="Remove ${esc(k)}">${esc(k)} &times;</button>`).join("")}<button type="button" data-pick="keywords">+ keyword</button><label><input type="checkbox" data-k="reminders" ${c.reminders ? "checked" : ""}> Reminder text</label></div>`}
-      ${c.reminders && c.keywords.length ? kwLine(c) : ""}
+      ${locked ? `<p class="oracle" ${alias(c) ? "" : "hidden"}>${esc(c.variantOf)}</p>` : ""}
+      ${locked ? "" : `<div class="kw"><button type="button" class="field" data-pick="keywords" aria-label="Keyword abilities">${!c.keywords.length ? `<span class="muted-kw">+ keyword</span>` : c.reminders ? c.keywords.map(k => `<span>${esc(k)}${reminder(k)}</span>`).join("") : esc(c.keywords.join(", "))}</button><label><input type="checkbox" data-k="reminders" ${c.reminders ? "checked" : ""}> Reminder text</label></div>`}
       <textarea data-k="text" aria-label="Rules text" placeholder="Rules text" rows="2" maxlength="600" ${dis}>${esc(c.text)}</textarea>
       <textarea class="fl" data-k="flavor" aria-label="Flavour text" placeholder="Flavour text" rows="1" maxlength="300">${esc(c.flavor)}</textarea></div>
     <div class="mc-foot"><span>${esc(c.artist || "")}</span>${creature ? `<input class="pt" data-k="pt" aria-label="Power and toughness" placeholder="P/T" value="${esc(c.pt)}" maxlength="7" ${dis}>` : ""}</div>
@@ -140,8 +165,7 @@ function editorCard() {
 function underHTML() {
   if (locked) return `<div class="locked"><p><b>Renamed variant of ${esc(locked.name)}.</b> The rules treat it as the original, so only the name and flavour text can change.</p></div>
     <div class="actions"><button type="button" data-save>Save variant</button><button type="button" class="plain" data-new>Start a blank card</button></div>`;
-  const sw = { W: "#e8e0c8", U: "#3c7fb4", B: "#3d3a40", R: "#b84a34", G: "#3f7a50", Gold: "#b8952f", Artifact: "#8d99a3", Land: "#8a6f55" };
-  return `<div class="row"><span class="small muted">Frame</span><div class="swatches">${D.frames.map(f => `<button type="button" style="--sw:${sw[f]}" data-frame-pick="${f}" aria-pressed="${!draft.frameImg && frameOf(draft) === f}" aria-label="${f} frame" title="${f}"></button>`).join("")}</div>
+  return `<div class="row"><span class="small muted">Frame</span><span class="seg"><button type="button" data-frame-pick="" aria-pressed="${!draft.frame && !draft.frameImg}">Auto</button></span><div class="swatches">${D.frames.map(f => `<button type="button" class="mc-sw" data-frame="${f}" data-frame-pick="${f}" aria-pressed="${!draft.frameImg && draft.frame === f}" aria-label="${f} frame" title="${f}"></button>`).join("")}</div>
       <button type="button" class="small ghost" data-frame-upload>Upload background</button></div>
     ${draft.frameImg ? `<div class="row"><label class="grow">Background left to right<input type="range" min="0" max="100" data-k="frameX" value="${draft.frameX ?? 50}"></label><label class="grow">Background top to bottom<input type="range" min="0" max="100" data-k="frameY" value="${draft.frameY ?? 50}"></label></div>` : ""}
     <div class="row"><span class="small muted">Border</span><span class="seg">${["black", "white", "borderless"].map(b => `<button type="button" data-border-pick="${b}" aria-pressed="${draft.border === b}">${b}</button>`).join("")}</span></div>
@@ -208,6 +232,8 @@ function viewEditor() {
     if (k === "zoom") return moveArt(0, 0);
     if (k === "holo") $(".mc-art", box).classList.toggle("holo", draft.holo);
     if (k === "reminders") draw("[data-k=reminders]");
+    if (k === "name" && locked) $(".oracle", box).hidden = !alias(draft);
+    if (["name", "text", "flavor"].includes(k)) fit($(".mc-rules", box));
     if (k === "frameX" || k === "frameY") $(".mc-in", box).style.backgroundPosition = `${draft.frameX ?? 50}% ${draft.frameY ?? 50}%`;
   };
   main.onclick = e => {
@@ -222,22 +248,21 @@ function viewEditor() {
       const [title, options, key, multi] = { types: ["Card types", D.types, "types", true], subtypes: ["Subtypes", D.subtypes, "subs", true], sets: ["Set code", D.sets, "set", false], keywords: ["Keyword abilities", Object.keys(D.keywords), "keywords", true] }[d.pick];
       return picker({ title, kind: d.pick, options, multi, selected: multi ? draft[key] : [draft[key]], done: v => { draft[key] = multi ? v : v[0]; delete draft.type; draw(`[data-pick="${d.pick}"]`); } });
     }
-    if (d.unkw) { draft.keywords = draft.keywords.filter(k => k !== d.unkw); return draw("[data-pick=keywords]"); }
-    if (d.framePick) { draft.frame = d.framePick; delete draft.frameImg; return draw(`[data-frame-pick="${d.framePick}"]`); }
+    if (d.framePick !== undefined) { draft.frame = d.framePick; delete draft.frameImg; return draw(`[data-frame-pick="${d.framePick}"]`); }
     if ("frameUpload" in d) return upload(u => { draft.frameImg = u; draw("[data-k=frameX]"); });
     if (d.borderPick) { draft.border = d.borderPick; return draw(`[data-border-pick="${d.borderPick}"]`); }
     if ("new" in d) { draft = blank(); locked = null; return draw("textarea.mc-name"); }
     if ("official" in d) return officialPicker();
     if ("save" in d) {
       if (!draft.name.trim()) { $("textarea.mc-name", box).focus(); return toast("Name the card first"); }
-      const c = { ...structuredClone(draft), id: draft.id ?? Date.now(), creator: D.me, variantOf: locked?.name };
+      const c = { ...structuredClone(draft), id: draft.id ?? Date.now(), creator: D.me, variantOf: locked?.name, created: draft.created ?? Date.now(), updated: Date.now() };
       const i = D.custom.findIndex(x => x.id === c.id); i < 0 ? D.custom.unshift(c) : D.custom[i] = c;
       draft.id = c.id; return toast("Added to My collection. Mockup: gone when you reload.");
     }
     if (d.connect) { ai = d.connect; log.length = 0; log.push({ text: `${ai} connected (pretend). What shall we make?` }); return drawChat(); }
     if ("disconnect" in d) { ai = null; return drawChat(); }
     if (d.ask) { ask(d.ask); return drawChat(); }
-    if (d.idea) { const c = D.custom[d.idea]; draft = { ...blank(), ...structuredClone(c), id: undefined, creator: D.me }; locked = null; draw("textarea.mc-name"); return toast("Loaded on the card as a new draft"); }
+    if (d.idea) { const c = D.custom[d.idea]; draft = { ...blank(), ...structuredClone(c), id: undefined, created: undefined, creator: D.me }; locked = c.variantOf ? OFFICIAL.find(o => o.name === c.variantOf) : null; draw("textarea.mc-name"); return toast("Loaded on the card as a new draft"); }
   };
   chat.onsubmit = e => { e.preventDefault(); const v = $("input", chat).value.trim(); if (v) { ask(v); drawChat(); $("input", chat).focus(); } };
   draw(); drawChat();
@@ -263,7 +288,9 @@ dlg.addEventListener("close", () => dlg.onclick = null);
 const subnav = here => `<nav class="sub" aria-label="Custom cards">${[["#/custom", "Editor"], ["#/collection", "My collection"], ["#/community", "Community"]].map(([h, t]) => `<a href="${h}" ${h === here ? 'aria-current="page"' : ""}>${t}</a>`).join("")}</nav>`;
 
 /* ── collection ── */
-const col = { view: "grid", q: "", color: "", type: "", sort: "name", dir: 1 };
+const fresh = () => ({ q: "", colors: [], type: "", sort: "name", dir: 1 });
+const col = { view: "grid", ...fresh() };
+const inColors = (c, want) => { const k = colorsOf(c); return !want.length || want.some(w => w === "C" ? !k.length : w === "M" ? k.length > 1 : k.includes(w)); };
 const SORT = { name: c => oneLine(c.name).toLowerCase(), type: c => typeLine(c), mv: mvOf, set: c => c.set, color: c => colorsOf(c).join("") };
 const hasType = (c, t) => !t || typeLine(c).includes(t);
 const colorSeg = (attr, on) => `<span class="seg">${[..."WUBRG"].map(k => `<button type="button" ${attr}="${k}" aria-pressed="${on(k)}" aria-label="${symName(k)}">${sym(k)}</button>`).join("")}</span>`;
@@ -272,12 +299,12 @@ const typeSelect = (id, v) => `<select id="${id}"><option value="">Any type</opt
 function viewCollection() {
   main.innerHTML = subnav("#/collection") + `<div class="head"><div><h1>My collection</h1><p class="muted" id="count" role="status"></p></div>
     <div class="actions"><span class="seg">${["grid", "table"].map(v => `<button type="button" data-view="${v}" aria-pressed="${col.view === v}">${v === "grid" ? "Grid" : "Table"}</button>`).join("")}</span>
-    <button type="button" class="small ghost" data-official>Rename an official card</button><button type="button" class="small ghost" data-export>Export Cockatrice XML</button><a class="button small" href="#/custom">New card</a></div></div>
+    <button type="button" class="small ghost" data-official>Rename an official card</button><a class="button small" href="#/custom">New card</a></div></div>
     <div class="filters"><div><label for="cq">Name or text</label><input type="search" id="cq" value="${esc(col.q)}"></div><div><label for="ct">Type</label>${typeSelect("ct", col.type)}</div>
-    <div><label>Colour</label>${colorSeg("data-color", k => col.color === k)}</div><div><label for="cs">Sort by</label><select id="cs">${Object.keys(SORT).map(k => `<option value="${k}" ${k === col.sort ? "selected" : ""}>${{ mv: "Mana value", name: "Name", type: "Type", set: "Set", color: "Colour" }[k]}</option>`).join("")}</select></div></div>
+    <div class="span2"><label>Colour (pick any)</label><span class="seg">${[..."WUBRGC", "M"].map(k => `<button type="button" data-color="${k}" aria-pressed="${col.colors.includes(k)}" aria-label="${k === "M" ? "multicolour" : k === "C" ? "colourless" : symName(k)}">${k === "M" ? "Multi" : sym(k)}</button>`).join("")}</span></div><div><label for="cs">Sort by</label><select id="cs">${Object.keys(SORT).map(k => `<option value="${k}" ${k === col.sort ? "selected" : ""}>${{ mv: "Mana value", name: "Name", type: "Type", set: "Set", color: "Colour" }[k]}</option>`).join("")}</select></div><div class="end"><button type="button" class="small ghost" data-reset>Reset filters</button></div></div>
     <div id="out"></div>`;
   const out = $("#out");
-  const rows = () => D.custom.filter(c => c.creator === D.me && (c.name + c.text).toLowerCase().includes(col.q.toLowerCase()) && hasType(c, col.type) && (!col.color || colorsOf(c).includes(col.color)))
+  const rows = () => D.custom.filter(c => c.creator === D.me && (c.name + c.text).toLowerCase().includes(col.q.toLowerCase()) && hasType(c, col.type) && inColors(c, col.colors))
     .sort((a, b) => (SORT[col.sort](a) > SORT[col.sort](b) ? 1 : -1) * col.dir);
   const actions = c => `<button type="button" class="small ghost" data-edit="${c.id}">Edit</button> <button type="button" class="small ghost" data-del="${c.id}">Delete</button>`;
   const draw = () => {
@@ -291,12 +318,12 @@ function viewCollection() {
   main.onclick = e => {
     const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
     if (d.view) { col.view = d.view; $$("[data-view]").forEach(x => x.setAttribute("aria-pressed", x.dataset.view === d.view)); draw(); }
-    if (d.color) { col.color = col.color === d.color ? "" : d.color; $$("[data-color]").forEach(x => x.setAttribute("aria-pressed", x.dataset.color === col.color)); draw(); }
+    if (d.color) { col.colors = col.colors.includes(d.color) ? col.colors.filter(x => x !== d.color) : [...col.colors, d.color]; b.setAttribute("aria-pressed", col.colors.includes(d.color)); draw(); }
+    if ("reset" in d) { Object.assign(col, fresh()); viewCollection(); $("[data-reset]").focus(); }
     if (d.sort) { col.dir = col.sort === d.sort ? -col.dir : 1; col.sort = d.sort; $("#cs").value = d.sort; draw(); $(`[data-sort="${d.sort}"]`).focus(); }
     if (d.edit) { const c = D.custom.find(c => c.id == d.edit); load(c, c.variantOf ? OFFICIAL.find(o => o.name === c.variantOf) : null); }
     if (d.del) { const i = D.custom.findIndex(c => c.id == d.del); if (confirm(`Delete ${oneLine(D.custom[i].name)}? (mockup: comes back on reload)`)) { D.custom.splice(i, 1); draw(); } }
     if ("official" in d) officialPicker();
-    if ("export" in d) nope("no file is made");
   };
   draw();
 }
@@ -342,58 +369,110 @@ function detail(c) {
   dlg.onclick = e => {
     const a = e.target.closest("button")?.dataset.a; if (!a) return; dlg.close();
     if (a === "copy") { D.custom.unshift({ ...structuredClone(c), id: Date.now(), creator: D.me }); toast("Copied to My collection (mockup)"); }
-    if (a === "proxy") { addProxy(cardKey(c)); toast("On the proxy sheet"); }
+    if (a === "proxy") { addCustom([c.id], "custom"); toast("On the custom cards proxy sheet"); }
   };
   dlg.showModal();
 }
 
 /* ── proxies ── */
-const sheet = new Map();   // key -> qty
-let proxyTab = "cockatrice", paper = "a4", page = 0;
+const setups = new Map();                    // deck key -> { title, qty, paper, page }: one sheet per deck, kept for the visit
+let proxyTab = "cockatrice", target = "custom";
 const cardKey = c => "custom:" + c.id;
-const addProxy = (k, n = 1) => { const v = Math.min((sheet.get(k) || 0) + n, 99); v > 0 ? sheet.set(k, v) : sheet.delete(k); };
 const official = n => OFFICIAL.find(o => o.name.toLowerCase() === n.toLowerCase());
+const DECKS = () => ({ cockatrice: D.cockatriceDecks, moxfield: D.moxfieldDecks });
+const deckOf = key => { const [from, i] = key.split("-"); return DECKS()[from]?.[i]; };
+const newSetup = (title, names = []) => ({ title, paper: "a4", page: 0, qty: new Map(names.map(n => [n, 1])) });
+function setup(key) {
+  if (!setups.has(key)) {
+    const deck = deckOf(key);
+    if (!deck && key !== "custom") return null;
+    setups.set(key, deck ? newSetup(deck.name, deck.list) : newSetup("Custom cards"));
+  }
+  return setups.get(key);
+}
+// Adding is idempotent: a card already on the sheet keeps its quantity.
+const addCustom = (ids, key) => { const s = setup(key) || setup("custom"); ids.forEach(id => { const k = "custom:" + id; if (!s.qty.has(k)) s.qty.set(k, 1); }); };
+const total = s => [...s.qty.values()].reduce((a, b) => a + b, 0);
 const proxyName = k => k.startsWith("custom:") ? oneLine(D.custom.find(c => cardKey(c) === k)?.name || "Deleted card") : k;
 const proxyFace = k => { const c = D.custom.find(c => cardKey(c) === k); return c ? cardHTML(c) : official(k) ? `<img src="${official(k).img}" alt="${esc(k)}">` : ""; };
+const day = t => new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
-function viewProxies() {
-  main.innerHTML = `<h1>Proxy printing</h1><p class="lead">Pick cards on the left, check the sheet on the right, then print at 100% size.</p>
-    <div class="work even"><div class="stack"><section class="card"><div class="seg" role="group" aria-label="Where from">${[["cockatrice", "Cockatrice decks"], ["moxfield", "Moxfield decks"], ["custom", "Custom cards"], ["paste", "Paste or link"]].map(([k, t]) => `<button type="button" data-tab="${k}" aria-pressed="${proxyTab === k}">${t}</button>`).join("")}</div><div id="source"></div></section></div>
-    <section class="card"><h2>Preview</h2><div class="row" style="justify-content:space-between"><span class="seg">${[["a4", "A4"], ["letter", "Letter"]].map(([k, t]) => `<button type="button" data-paper="${k}" aria-pressed="${paper === k}">${t}</button>`).join("")}</span><span class="sum" id="sum" role="status"></span></div>
-    <div id="sheet"></div><ul class="list qtys" id="qtys"></ul><div class="actions"><button type="button" data-out="pdf">Download PDF</button><button type="button" class="plain" data-out="mpc">MPC Autofill order</button><button type="button" class="plain" data-clear>Clear</button></div></section></div>`;
-  const source = () => {
-    const deckList = decks => `<ul class="list">${decks.map((d, i) => `<li><span><b>${esc(d.name)}</b><span class="small muted">${d.cards} cards, ${d.when}</span></span><button type="button" class="small ghost" data-deck="${i}">Load</button></li>`).join("")}</ul>`;
-    $("#source").innerHTML = proxyTab === "cockatrice" ? deckList(D.cockatriceDecks) : proxyTab === "moxfield" ? deckList(D.moxfieldDecks)
-      : proxyTab === "custom" ? `<ul class="list">${D.custom.map(c => `<li><span><b>${esc(oneLine(c.name))}</b><span class="small muted">by ${esc(c.creator)}</span></span><button type="button" class="small ghost" data-add="${cardKey(c)}">Add</button></li>`).join("")}</ul>`
-      : `<form id="paste"><label for="pl">One card per line, or a Moxfield / Archidekt link</label><textarea id="pl" rows="6" placeholder="1 Sol Ring&#10;4 Lightning Bolt"></textarea><button>Load list</button></form>`;
+function viewProxies(key) {
+  if (key) return viewSheet(key);
+  main.innerHTML = `<h1>Proxy printing</h1><p class="lead">Pick a deck or some custom cards. Each deck keeps its own sheet.</p>
+    <div class="seg" role="group" aria-label="Where from">${[["cockatrice", "Cockatrice decks"], ["moxfield", "Moxfield decks"], ["custom", "Custom cards"], ["paste", "Paste or link"]].map(([k, t]) => `<button type="button" data-tab="${k}" aria-pressed="${proxyTab === k}">${t}</button>`).join("")}</div><div id="source" style="margin-top:1rem"></div>`;
+  const picked = new Set();
+  let q = "", order = "updated";
+  const SORTS = { updated: ["Recently updated", (a, b) => b.updated - a.updated], created: ["Recently created", (a, b) => b.created - a.created], name: ["Name", (a, b) => oneLine(a.name).localeCompare(oneLine(b.name))], mv: ["Mana value", (a, b) => mvOf(a) - mvOf(b)] };
+  const shown = () => D.custom.filter(c => (oneLine(c.name) + " " + c.creator + " " + typeLine(c)).toLowerCase().includes(q.toLowerCase())).sort(SORTS[order][1]);
+  const table = () => {
+    const r = shown();
+    $("#rows").innerHTML = `<table class="pick"><tr><th><input type="checkbox" id="all" aria-label="Select all shown" ${r.length && r.every(c => picked.has(c.id)) ? "checked" : ""}></th><th>Name</th><th>Type</th><th>By</th><th>Created</th><th>Updated</th></tr>
+      ${r.map(c => `<tr><td><input type="checkbox" data-pickc="${c.id}" aria-label="Select ${esc(oneLine(c.name))}" ${picked.has(c.id) ? "checked" : ""}></td><td><b>${esc(oneLine(c.name))}</b></td><td>${esc(typeLine(c))}</td><td>${esc(c.creator)}</td><td>${day(c.created)}</td><td>${day(c.updated)}</td></tr>`).join("") || `<tr><td></td><td colspan="5">Nothing matches.</td></tr>`}</table>`;
+    $("#addsel").textContent = `Add ${picked.size || ""} to sheet`; $("#addsel").disabled = !picked.size;
   };
-  const draw = () => {
-    const all = [...sheet].flatMap(([k, n]) => Array(n).fill(k)), pages = Math.max(Math.ceil(all.length / 9), 1);
-    page = Math.min(page, pages - 1);
-    $("#sum").textContent = `${all.length} cards on ${all.length ? pages : 0} pages`;
-    $("#sheet").innerHTML = `<div class="sheet ${paper}">${Array.from({ length: 9 }, (_, i) => `<div>${all[page * 9 + i] ? proxyFace(all[page * 9 + i]) : ""}</div>`).join("")}</div>
-      ${pages > 1 ? `<div class="row" style="justify-content:center"><button type="button" class="small ghost" data-page="-1" ${page ? "" : "disabled"}>Previous</button><span class="small">Page ${page + 1} of ${pages}</span><button type="button" class="small ghost" data-page="1" ${page < pages - 1 ? "" : "disabled"}>Next</button></div>` : ""}`;
-    $("#qtys").innerHTML = [...sheet].map(([k, n]) => `<li><span>${esc(proxyName(k))}</span><span class="row" style="flex-wrap:nowrap;align-items:center"><button type="button" class="ghost" data-q="${esc(k)}" data-n="-1" aria-label="One less ${esc(proxyName(k))}">&minus;</button><b>${n}</b><button type="button" class="ghost" data-q="${esc(k)}" data-n="1" aria-label="One more ${esc(proxyName(k))}">+</button></span></li>`).join("") || `<li class="muted">The sheet is empty. Load a deck or add a card.</li>`;
+  const source = () => {
+    const el = $("#source");
+    if (DECKS()[proxyTab]) el.innerHTML = `<section class="card"><ul class="list">${DECKS()[proxyTab].map((d, i) => { const s = setups.get(`${proxyTab}-${i}`); return `<li><span><b>${esc(d.name)}</b><span class="small muted">${d.cards} cards, ${d.when}${s ? `. Sheet saved: ${total(s)} cards` : ""}</span></span><a class="button small ${s ? "" : "plain"}" href="#/proxies/${proxyTab}-${i}">${s ? "Open sheet" : "Load"}</a></li>`; }).join("")}</ul></section>`;
+    else if (proxyTab === "paste") el.innerHTML = `<section class="card"><form id="paste"><label for="pl">One card per line, or a Moxfield / Archidekt link</label><textarea id="pl" rows="6" placeholder="1 Sol Ring&#10;4 Lightning Bolt"></textarea><button>Make a sheet</button></form></section>`;
+    else {
+      el.innerHTML = `<section class="card"><div class="row"><label class="grow">Search<input type="search" id="pq" value="${esc(q)}"></label><label>Sort by<select id="ps">${Object.entries(SORTS).map(([k, [t]]) => `<option value="${k}" ${k === order ? "selected" : ""}>${t}</option>`).join("")}</select></label></div>
+        <div class="scroll" id="rows"></div><div class="row" style="margin-top:1rem"><label>Sheet<select id="pt">${[...new Set(["custom", target, ...setups.keys()])].filter(k => k !== "paste").map(k => `<option value="${k}" ${k === target ? "selected" : ""}>${esc(setups.get(k)?.title || "Custom cards")}</option>`).join("")}</select></label>
+        <button type="button" id="addsel"></button>${setups.has(target) ? `<a class="button plain" href="#/proxies/${target}">Open sheet</a>` : ""}</div></section>`;
+      table();
+    }
+  };
+  main.oninput = e => {
+    const t = e.target;
+    if (t.id === "pq") { q = t.value; table(); }
+    else if (t.id === "ps") { order = t.value; table(); }
+    else if (t.id === "pt") { target = t.value; source(); }
+    else if (t.id === "all") { shown().forEach(c => t.checked ? picked.add(c.id) : picked.delete(c.id)); table(); $("#all").focus(); }
+    else if (t.dataset.pickc) { const id = +t.dataset.pickc; t.checked ? picked.add(id) : picked.delete(id); table(); $(`[data-pickc="${id}"]`).focus(); }
   };
   main.onsubmit = e => {
     e.preventDefault(); const v = $("#pl").value.trim(); if (!v) return toast("Paste a list or a link first");
     if (/^https?:/.test(v)) return nope("links are not fetched; paste card names to try it");
-    const miss = [];
-    for (const line of v.split("\n")) { const m = line.trim().match(/^(?:(\d+)x?\s+)?(.+)$/); if (!m) continue; const o = official(m[2].trim()); o ? addProxy(o.name, +m[1] || 1) : miss.push(m[2]); }
-    draw(); if (miss.length) toast(`Not in the sample cards: ${miss.join(", ")}`);
+    const s = newSetup("Pasted list"), miss = [];
+    for (const line of v.split("\n")) { const m = line.trim().match(/^(?:(\d+)x?\s+)?(.+)$/); if (!m) continue; const o = official(m[2].trim()); o ? s.qty.set(o.name, Math.min(+m[1] || 1, 99)) : miss.push(m[2]); }
+    if (!s.qty.size) return toast(`Not in the sample cards: ${miss.join(", ")}`);
+    setups.set("paste", s); location.hash = "#/proxies/paste"; if (miss.length) toast(`Not in the sample cards: ${miss.join(", ")}`);
+  };
+  main.onclick = e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.tab) { proxyTab = b.dataset.tab; $$("[data-tab]").forEach(x => x.setAttribute("aria-pressed", x === b)); source(); }
+    if (b.id === "addsel") { addCustom([...picked], target); location.hash = "#/proxies/" + target; }
+  };
+  source();
+}
+
+function viewSheet(key) {
+  const s = setup(key);
+  if (!s) { location.hash = "#/proxies"; return; }
+  main.innerHTML = `<p><a href="#/proxies">All decks</a></p><div class="head"><div><h1>${esc(s.title)}</h1><p class="muted">This sheet is remembered for this deck. Print at 100% size.</p></div>
+    <div class="actions"><button type="button" data-custom>Add custom cards</button>${deckOf(key) ? `<button type="button" class="plain" data-reload>Reset to deck list</button>` : ""}<button type="button" class="plain" data-clear>Clear</button></div></div>
+    <div class="work even"><section class="card"><h2>Cards</h2><ul class="list qtys" id="qtys"></ul></section>
+    <section class="card"><h2>Preview</h2><div class="row" style="justify-content:space-between"><span class="seg">${[["a4", "A4"], ["letter", "Letter"]].map(([k, t]) => `<button type="button" data-paper="${k}" aria-pressed="${s.paper === k}">${t}</button>`).join("")}</span><span class="sum" id="sum" role="status"></span></div>
+    <div id="sheet"></div><div class="actions"><button type="button" data-out="pdf">Download PDF</button><button type="button" class="plain" data-out="mpc">MPC Autofill order</button></div></section></div>`;
+  const draw = () => {
+    const all = [...s.qty].flatMap(([k, n]) => Array(n).fill(k)), pages = Math.max(Math.ceil(all.length / 9), 1);
+    s.page = Math.min(s.page, pages - 1);
+    $("#sum").textContent = `${all.length} cards on ${all.length ? pages : 0} pages`;
+    $("#sheet").innerHTML = `<div class="sheet ${s.paper}">${Array.from({ length: 9 }, (_, i) => `<div>${all[s.page * 9 + i] ? proxyFace(all[s.page * 9 + i]) : ""}</div>`).join("")}</div>
+      ${pages > 1 ? `<div class="row" style="justify-content:center"><button type="button" class="small ghost" data-page="-1" ${s.page ? "" : "disabled"}>Previous</button><span class="small">Page ${s.page + 1} of ${pages}</span><button type="button" class="small ghost" data-page="1" ${s.page < pages - 1 ? "" : "disabled"}>Next</button></div>` : ""}`;
+    $("#qtys").innerHTML = [...s.qty].map(([k, n]) => `<li><span>${esc(proxyName(k))}</span><span class="row" style="flex-wrap:nowrap;align-items:center"><button type="button" class="ghost" data-q="${esc(k)}" data-n="-1" aria-label="One less ${esc(proxyName(k))}">&minus;</button><b>${n}</b><button type="button" class="ghost" data-q="${esc(k)}" data-n="1" aria-label="One more ${esc(proxyName(k))}">+</button></span></li>`).join("") || `<li class="muted">The sheet is empty. Add custom cards, or pick a deck.</li>`;
   };
   main.onclick = e => {
     const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
-    if (d.tab) { proxyTab = d.tab; $$("[data-tab]").forEach(x => x.setAttribute("aria-pressed", x.dataset.tab === d.tab)); source(); }
-    if (d.paper) { paper = d.paper; $$("[data-paper]").forEach(x => x.setAttribute("aria-pressed", x.dataset.paper === d.paper)); draw(); }
-    if (d.deck) { const deck = (proxyTab === "moxfield" ? D.moxfieldDecks : D.cockatriceDecks)[d.deck]; deck.list.forEach(n => addProxy(n)); draw(); toast(`${deck.name}: ${deck.list.length} sample cards added`); }
-    if (d.add) { addProxy(d.add); draw(); }
-    if (d.q) { addProxy(d.q, +d.n); draw(); $$("[data-q]").find(x => x.dataset.q === d.q && x.dataset.n === d.n)?.focus(); }
-    if (d.page) { page += +d.page; draw(); }
-    if ("clear" in d) { sheet.clear(); draw(); }
-    if (d.out) nope(sheet.size ? "nothing is generated" : "the sheet is empty");
+    if (d.paper) { s.paper = d.paper; $$("[data-paper]").forEach(x => x.setAttribute("aria-pressed", x === b)); draw(); }
+    if (d.q) { const n = Math.min((s.qty.get(d.q) || 0) + +d.n, 99); n > 0 ? s.qty.set(d.q, n) : s.qty.delete(d.q); draw(); $$("[data-q]").find(x => x.dataset.q === d.q && x.dataset.n === d.n)?.focus(); }
+    if (d.page) { s.page += +d.page; draw(); }
+    if ("clear" in d) { s.qty.clear(); draw(); }
+    if ("reload" in d) { setups.delete(key); viewSheet(key); }
+    if ("custom" in d) { target = key === "paste" ? "custom" : key; proxyTab = "custom"; location.hash = "#/proxies"; }
+    if (d.out) nope(s.qty.size ? "nothing is generated" : "the sheet is empty");
   };
-  source(); draw();
+  draw();
 }
 
 /* ── simple screens ── */
@@ -403,14 +482,44 @@ const wire = () => main.onclick = e => {
   if (b.dataset.copy) navigator.clipboard?.writeText(b.dataset.copy).then(() => toast("Copied"), () => toast("Select the text to copy it"));
   else if (b.dataset.say) nope(b.dataset.say);
 };
-const me = { avatar: "", mox: "ultra-bot", conn: { Grok: false, ChatGPT: false, Claude: false }, tab: "Claude" };
+const me = { avatar: "", mox: "ultra-bot", conn: { Grok: false, ChatGPT: false, Claude: false }, tab: "Claude",
+  groups: [{ name: "Closeted Magical Gays", members: ["ultra-bot", "Kel", "Sam", "Dani", "Rowan"] }, { name: "Thursday pauper", members: ["ultra-bot", "Sam"] }],
+  share: { results: true, replays: false, cards: true, decks: false } };
 
+// Sample activity from friends; a card entry names a sample card.
+const FEED = [
+  { who: "Kel", kind: "games", when: "2 hours ago", text: "beat you in a Commander game", result: "You lost", detail: "Krenko goblins beat Atraxa superfriends, 11 turns" },
+  { who: "Sam", kind: "cards", when: "3 hours ago", text: "made a card", card: "Pigeon of Paradise" },
+  { who: "Dani", kind: "games", when: "yesterday", text: "lost to you", result: "You won", detail: "Elves (pauper night) beat Azorius flyers, 8 turns" },
+  { who: "Rowan", kind: "decks", when: "yesterday", text: "made a deck", detail: "Host's Hostile Takeover, 100 cards" },
+  { who: "Kel", kind: "cards", when: "2 days ago", text: "made a card", card: "Absolutely Not" },
+  { who: "Sam", kind: "games", when: "3 days ago", text: "played with you in a four-player game", result: "Rowan won", detail: "Muldrotha value, Krenko goblins and two more, 19 turns" },
+  { who: "Rowan", kind: "cards", when: "last week", text: "made a card", card: "Board Wipe Brenda" },
+];
+const feed = { kind: "", group: 0 };
+const face = n => `<span class="avatar" aria-hidden="true">${esc(n.slice(0, 2))}</span>`;
 function viewHome() {
-  main.innerHTML = `<h1>Hi ${D.me}, pull up a chair.</h1><p class="lead">Games are in the Closeted Magical Gays room.</p>
+  main.innerHTML = `<h1>Hi ${D.me}, pull up a chair.</h1>
     <div class="actions" style="margin-bottom:1.5rem"><a class="button" href="#/play">Play a game</a><a class="button plain" href="#/custom">Make a card</a><a class="button plain" href="#/decks">Your decks</a></div>
-    <div class="head"><h2 style="margin:0">New from the group</h2><a href="#/community">See all cards</a></div>
-    <ul class="cards">${D.custom.slice(0, 5).map(c => `<li><button type="button" class="open" data-show="${c.id}" aria-label="Open ${esc(oneLine(c.name))}">${cardHTML(c)}</button><p>by ${esc(c.creator)}</p></li>`).join("")}</ul>`;
-  main.onclick = e => { const b = e.target.closest("[data-show]"); if (b) detail(D.custom.find(c => c.id == b.dataset.show)); };
+    <div class="work"><section><div class="head"><h2 style="margin:0">What your friends have been up to</h2><span class="seg">${[["", "All"], ["games", "Games"], ["cards", "Cards"], ["decks", "Decks"]].map(([k, t]) => `<button type="button" data-kind="${k}" aria-pressed="${feed.kind === k}">${t}</button>`).join("")}</span></div><ul class="feed" id="feed"></ul></section>
+    <aside class="card"><label for="fg" style="margin-top:0">Friend group</label><select id="fg">${me.groups.map((g, i) => `<option value="${i}" ${i === feed.group ? "selected" : ""}>${esc(g.name)}</option>`).join("")}</select>
+    <ul class="list" id="who"></ul><p class="small"><a href="#/settings">Manage groups and what you share</a></p></aside></div>`;
+  const draw = () => {
+    const members = me.groups[feed.group].members, items = FEED.filter(f => members.includes(f.who) && (!feed.kind || f.kind === feed.kind));
+    $("#who").innerHTML = members.map(n => `<li><span class="row" style="align-items:center">${face(n)}<b>${esc(n)}</b></span></li>`).join("");
+    $("#feed").innerHTML = items.map(f => { const c = f.card && D.custom.find(c => oneLine(c.name) === f.card); return `<li class="card">${face(f.who)}<div class="what"><p><b>${esc(f.who)}</b> ${esc(f.text)} <span class="muted small">${f.when}</span></p>
+      ${f.result ? `<p class="small"><span class="tag ${f.result === "You won" ? "" : "off"}">${f.result}</span> ${esc(f.detail)}</p><button type="button" class="small ghost" data-say="the replay would open in Webatrice">Watch replay</button>` : ""}
+      ${f.kind === "decks" ? `<p class="small">${esc(f.detail)}</p><button type="button" class="small ghost" data-say="the deck would open">View deck</button>` : ""}
+      ${c ? `<p class="small">${esc(f.card)}</p>` : ""}</div>${c ? `<button type="button" class="open thumbcard" data-show="${c.id}" aria-label="Open ${esc(f.card)}">${cardHTML(c)}</button>` : ""}</li>`; }).join("") || `<li class="card">Nothing from this group yet. Invite friends from <a href="#/settings">settings</a>.</li>`;
+  };
+  main.oninput = e => { if (e.target.id === "fg") { feed.group = +e.target.value; draw(); } };
+  main.onclick = e => {
+    const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
+    if (d.show) detail(D.custom.find(c => c.id == d.show));
+    if (d.kind !== undefined) { feed.kind = d.kind; $$("[data-kind]").forEach(x => x.setAttribute("aria-pressed", x === b)); draw(); }
+    if (d.say) nope(d.say);
+  };
+  draw();
 }
 function viewPlay() {
   main.innerHTML = `<h1>Play</h1><p class="lead">Two ways to play in the browser, or bring the desktop app.</p><div class="three">
@@ -421,14 +530,23 @@ function viewPlay() {
 }
 function viewDecks() {
   const list = (decks, extra) => `<ul class="list">${decks.map(d => `<li><span><b>${esc(d.name)}</b><span class="small muted">${d.cards} cards, ${d.when}</span></span><button type="button" class="small ghost" data-say="this would open ${esc(d.name)} in Webatrice's deck editor">${extra}</button></li>`).join("")}</ul>`;
-  main.innerHTML = `<div class="head"><div><h1>Decks</h1><p class="muted">Editing happens in Webatrice.</p></div><button type="button" data-say="this would open Webatrice's deck editor">Open deck editor</button></div>
+  main.innerHTML = `<div class="head"><div><h1>Decks</h1><p class="muted">Editing happens in Webatrice. To build with your own assistant, see <a href="#/help/chat">Help</a>.</p></div><button type="button" data-say="this would open Webatrice's deck editor">Open deck editor</button></div>
     <div class="work even"><section class="card"><h2>Cockatrice decks</h2><p class="small muted">Saved on this server.</p>${list(D.cockatriceDecks, "Edit")}</section>
     <section class="card"><h2>Moxfield decks</h2><p class="small muted">From the profile <b>${esc(me.mox)}</b>. <a href="#/settings">Change it</a></p>${list(D.moxfieldDecks, "Open copy")}<button type="button" class="plain" data-say="no sync runs">Sync now</button></section></div>`;
   wire();
 }
-function viewHelp() {
+const helpTabs = here => `<nav class="sub" aria-label="Help">${[["#/help", "Desktop setup"], ["#/help/chat", "Connect your chat tools"]].map(([h, t]) => `<a href="${h}" ${h === here ? 'aria-current="page"' : ""}>${t}</a>`).join("")}</nav>`;
+function viewChatHelp() {
+  main.innerHTML = helpTabs("#/help/chat") + `<h1>Connect your chat tools</h1><p class="lead">Advanced, and optional: let your own assistant see your decks and cards through the ultra-mtg tools (MCP).</p>
+    <section class="card" style="max-width:44rem"><div class="seg" role="group" aria-label="Assistant">${Object.keys(MCP).map(k => `<button type="button" data-mcp="${k}" aria-pressed="${me.tab === k}">${k}</button>`).join("")}</div>
+    <p style="margin-top:.75rem">${MCP[me.tab][0]}</p>${copyLine(MCP[me.tab][1])}</section>`;
+  wire(); const copy = main.onclick;
+  main.onclick = e => { const k = e.target.closest("button")?.dataset.mcp; if (k) { me.tab = k; viewChatHelp(); return $(`[data-mcp="${k}"]`).focus(); } copy(e); };
+}
+function viewHelp(tab) {
+  if (tab === "chat") return viewChatHelp();
   const shot = t => `<div class="shot">Screenshot placeholder<br>${t}</div>`;
-  main.innerHTML = `<h1>Desktop Cockatrice</h1><p class="lead">Set it up once. Playing in the browser needs none of this.</p><ol class="steps">
+  main.innerHTML = helpTabs("#/help") + `<h1>Desktop Cockatrice</h1><p class="lead">Set it up once. Playing in the browser needs none of this.</p><ol class="steps">
     <li class="card"><h2>Install Cockatrice</h2><p>Get the current release for Windows, macOS or Linux from the <a href="https://cockatrice.github.io/">Cockatrice site</a>.</p>${shot("the download page")}</li>
     <li class="card"><h2>Connect to this server</h2><p>Choose <i>Connect</i>, add a new host, and use port 443.</p>${copyLine("ultra-mtg-play.jeirslab.xyz")}<p class="small muted">Sign in with your Cockatrice name and password. You can change the password in <a href="#/settings">settings</a>.</p>${shot("the Connect window filled in")}</li>
     <li class="card"><h2>Card database</h2><p><i>Help &rarr; Check for Card Updates</i>, then paste this as the download URL.</p>${copyLine("https://ultra-mtg.jeirslab.xyz/feed/AllPrintings.json.xz")}${shot("the card update window")}</li>
@@ -447,30 +565,45 @@ function viewSettings() {
     <section class="card"><h2>Moxfield</h2><form data-f="mox"><label for="mox">Moxfield username</label><input type="text" id="mox" value="${esc(me.mox)}" maxlength="40"><button>Save username</button><p class="small muted">The decks on your public profile are the ones brought in.</p></form></section>
     <section class="card"><h2>Cockatrice password</h2><form data-f="pw"><label for="p1">New password</label><input type="password" id="p1" autocomplete="off" minlength="8"><button>Change password</button></form></section></div>
     <div class="stack"><section class="card"><h2>Your AI accounts</h2><p class="small muted">Used by the card maker.</p><ul class="list">${Object.entries(me.conn).map(([n, on]) => `<li><span><b>${n}</b><span class="small ${on ? "tag" : "muted"}">${on ? "Connected" : "Not connected"}</span></span><button type="button" class="small ghost" data-conn="${n}">${on ? "Disconnect" : "Connect"}</button></li>`).join("")}</ul></section>
-    <section class="card"><h2>Deck building from your own assistant</h2><p>Connect the ultra-mtg tools (MCP) so your assistant can see decks and cards.</p>
-    <div class="seg" role="group" aria-label="Assistant">${Object.keys(MCP).map(k => `<button type="button" data-mcp="${k}" aria-pressed="${me.tab === k}">${k}</button>`).join("")}</div>
-    <p style="margin-top:.75rem">${MCP[me.tab][0]}</p>${copyLine(MCP[me.tab][1])}</section></div></div>`;
+    <section class="card"><h2>Friend groups</h2><p class="small muted">Your home feed shows what people in your groups have been doing.</p>
+    <ul class="list">${me.groups.map((g, i) => `<li><span><b>${esc(g.name)}</b><span class="small muted">${esc(g.members.join(", "))}</span></span><span class="row"><button type="button" class="small ghost" data-copy="https://ultra-mtg.jeirslab.xyz/join/sample-${i + 1}">Copy invite link</button><button type="button" class="small ghost" data-leave="${i}" ${me.groups.length > 1 ? "" : "disabled"}>Leave</button></span></li>`).join("")}</ul>
+    <form data-f="group" class="row"><label class="grow">New group name<input type="text" id="gn" maxlength="40"></label><button>Create</button></form>
+    <form data-f="join" class="row" style="margin-top:.75rem"><label class="grow">Invite link<input type="text" id="gl" maxlength="200" placeholder="https://ultra-mtg.jeirslab.xyz/join/..."></label><button>Join</button></form>
+    <h3 style="margin-top:1rem">What you share with your groups</h3>${[["results", "Game results"], ["replays", "Replays of your games"], ["cards", "Cards you make"], ["decks", "Decks you make"]].map(([k, t]) => `<p style="margin:0"><label class="check"><input type="checkbox" data-share="${k}" ${me.share[k] ? "checked" : ""}> ${t}</label></p>`).join("")}</section>
+    <section class="card"><h2>Chat tools</h2><p class="small">Connect Claude, Codex or Grok to your decks and cards: <a href="#/help/chat">setup in Help</a>.</p></section></div></div>`;
   wire(); const copy = main.onclick;
   main.onclick = e => {
     const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
     if ("avatar" in d) return upload(u => { me.avatar = u; const a = $(".top .avatar"); a.style.backgroundImage = `url('${u}')`; a.textContent = ""; viewSettings(); });
     if (d.conn) { me.conn[d.conn] = !me.conn[d.conn]; ai = me.conn[d.conn] ? d.conn : null; viewSettings(); return $(`[data-conn="${d.conn}"]`).focus(); }
-    if (d.mcp) { me.tab = d.mcp; viewSettings(); return $(`[data-mcp="${d.mcp}"]`).focus(); }
+    if (d.leave) { me.groups.splice(+d.leave, 1); feed.group = 0; return viewSettings(); }
     copy(e);
   };
-  main.onsubmit = e => { e.preventDefault(); if (e.target.dataset.f === "mox") me.mox = $("#mox").value.trim(); nope("nothing is saved"); };
+  main.oninput = e => { const k = e.target.dataset.share; if (k) me.share[k] = e.target.checked; };
+  main.onsubmit = e => {
+    e.preventDefault(); const f = e.target.dataset.f;
+    if (f === "mox") me.mox = $("#mox").value.trim();
+    if (f === "group" || f === "join") {
+      const v = $(f === "group" ? "#gn" : "#gl").value.trim();
+      if (!v) return toast(f === "group" ? "Name the group first" : "Paste an invite link first");
+      me.groups.push(f === "group" ? { name: v, members: [D.me] } : { name: "Friday night (sample)", members: [D.me, "Kel", "Dani"] });
+      viewSettings(); return toast(f === "group" ? "Group created (mockup)" : "Joined (mockup)");
+    }
+    nope("nothing is saved");
+  };
 }
 
 const VIEWS = { home: viewHome, play: viewPlay, decks: viewDecks, custom: viewEditor, collection: viewCollection, community: viewCommunity, proxies: viewProxies, help: viewHelp, settings: viewSettings };
 const TITLES = { home: "Home", play: "Play", decks: "Decks", custom: "Card editor", collection: "My collection", community: "Community cards", proxies: "Proxies", help: "Help", settings: "Settings" };
 function route() {
-  const v = location.hash.slice(2) in VIEWS ? location.hash.slice(2) : "home";
+  const [first, arg] = location.hash.slice(2).split("/");
+  const v = Object.hasOwn(VIEWS, first) ? first : "home";
   main.onclick = main.oninput = main.onsubmit = null;
   if (dlg.open) dlg.close();
   const section = ["collection", "community"].includes(v) ? "custom" : v;
   $$(".top nav a, .top .avatar").forEach(a => a.getAttribute("href") === "#/" + section ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   document.title = `${TITLES[v]} - ultra-mtg mockup`;
-  VIEWS[v]();
+  VIEWS[v](arg);
 }
 addEventListener("hashchange", () => { route(); main.focus({ preventScroll: true }); scrollTo(0, 0); });
 $("#skip").onclick = e => { e.preventDefault(); main.focus(); };

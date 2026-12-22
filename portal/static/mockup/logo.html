@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ultra-mtg logo choices</title>
-<link rel="icon" id="favicon" href="/mockup/mark-b.svg" type="image/svg+xml">
+<link rel="icon" id="favicon" href="/mockup/mark-c.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/font.css">
 <link rel="stylesheet" href="/static/portal.css">
 <link rel="stylesheet" href="/mockup/mock.css">
@@ -23,8 +23,8 @@
 </main>
 <script>
 const marks = [["a", "A. Fanned hand", "Two cards spread as you hold them, split by a clean gap."],
-  ["b", "B. U-cut card", "One card with a U cut through it. Reads best at favicon size, so it is the default."],
-  ["c", "C. Tapped", "A card standing and a card turned sideways: the gesture every player makes."]];
+  ["b", "B. U-cut card", "One card with a U cut through it. Reads best at favicon size."],
+  ["c", "C. Tapped", "A card standing and a card turned sideways: the gesture every player makes. In use for now, not final."]];
 document.querySelector(".logos").innerHTML = marks.map(([k, n, d]) => `<section class="card"><h2>${n}</h2>
   <p class="small muted">${d}</p>
   <div class="lockup"><span class="mark m-${k}"></span>ultra-mtg</div>
@@ -33,8 +33,8 @@ document.querySelector(".logos").innerHTML = marks.map(([k, n, d]) => `<section 
   <button type="button" data-k="${k}">Try it</button></section>`).join("");
 const mark = k => { document.documentElement.dataset.mark = k; document.getElementById("favicon").href = `/mockup/mark-${k}.svg`;
   document.querySelectorAll("[data-k]").forEach(b => { b.setAttribute("aria-pressed", b.dataset.k === k); b.textContent = b.dataset.k === k ? "In the header now" : "Try it"; }); };
-document.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { try { localStorage.setItem("um-mark", b.dataset.k); } catch {} mark(b.dataset.k); });
-mark(document.documentElement.dataset.mark || "b");
+document.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { try { localStorage.setItem("um-mark2", b.dataset.k); } catch {} mark(b.dataset.k); });
+mark(document.documentElement.dataset.mark || "c");
 </script>
 </body>
 </html>
