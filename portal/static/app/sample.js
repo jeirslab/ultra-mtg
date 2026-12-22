@@ -38,8 +38,6 @@ const SAMPLE = (() => {
     custom,
     me: "ultra-bot",
     frames: ["W", "U", "B", "R", "G", "Gold", "Artifact", "Land"],
-    types: ["Legendary","Basic","Snow","Artifact","Battle","Creature","Enchantment","Instant","Kindred","Land","Planeswalker","Sorcery"],
-    subtypes: ["Advisor","Angel","Aura","Beast","Bird","Cat","Cleric","Demon","Dog","Dragon","Druid","Elemental","Elf","Equipment","Food","Forest","Frog","Goblin","Horror","Human","Island","Knight","Merfolk","Mountain","Plains","Rogue","Saga","Shaman","Soldier","Spirit","Swamp","Treasure","Vampire","Vehicle","Warrior","Wizard","Zombie"],
     keywords: {
       "Deathtouch": "Any amount of damage this deals to a creature is enough to destroy it.",
       "Defender": "This creature can't attack.",
@@ -57,7 +55,6 @@ const SAMPLE = (() => {
       "Vigilance": "Attacking doesn't cause this creature to tap.",
       "Ward": "Whenever this becomes the target of an opponent's spell or ability, counter it unless they pay the ward cost.",
     },
-    sets: [["CMG","Closeted Magical Gays (our custom set)"],["KEL","Kel's set"],["SAM","Sam's set"],["CUS","Unsorted customs"],["FDN","Foundations"],["DSK","Duskmourn: House of Horror"],["BLB","Bloomburrow"],["OTJ","Outlaws of Thunder Junction"],["MH3","Modern Horizons 3"],["LCI","The Lost Caverns of Ixalan"],["WOE","Wilds of Eldraine"],["LTR","The Lord of the Rings"],["CMM","Commander Masters"],["SLD","Secret Lair Drop"]],
     cockatriceDecks: [
       { name: "Krenko goblins", cards: 100, when: "2 days ago", list: ["Krenko, Mob Boss","Goblin Guide","Lightning Bolt","Sol Ring","Arcane Signet","Command Tower"] },
       { name: "Elves (pauper night)", cards: 60, when: "last week", list: ["Llanowar Elves","Sakura-Tribe Elder","Cultivate","Forest"] },

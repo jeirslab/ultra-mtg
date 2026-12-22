@@ -18,6 +18,7 @@ import email.parser
 import email.policy
 import html
 import io
+import json
 import os
 import re
 import secrets
@@ -28,7 +29,7 @@ import zipfile
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape, quoteattr
 
-COLUMNS = ("id", "owner", "name", "set_code", "mana_cost", "type_line", "pt", "text", "ext", "hidden")
+COLUMNS = ("id", "owner", "name", "set_code", "mana_cost", "type_line", "pt", "text", "ext", "hidden", "updated_at")
 MAX_IMAGE = 2 << 20
 MAX_DIM = 3000
 MAX_UPLOAD = 50 << 20  # a whole set as one zip
@@ -41,7 +42,19 @@ CTYPES = {"png": "image/png", "jpg": "image/jpeg"}
 
 
 class CardError(ValueError):
-    pass
+    def __init__(self, message: str, code: int = 400):
+        super().__init__(message)
+        self.code = code  # what the JSON API answers with
+
+
+def mana_value(cost: str) -> int:
+    """Of a cost like 2W{G/U} or {2}{W}: generic numbers count themselves, X/Y/Z nothing, other symbols one."""
+    total = 0
+    for t in re.findall(r"\{[^}]*\}|\d+|[WUBRGCSXYZ]", cost):
+        t = t.strip("{}")
+        n = re.match(r"\d+", t)
+        total += int(n.group()) if n else 0 if t in ("X", "Y", "Z") else 1
+    return total
 
 
 def migrate(store):
@@ -51,6 +64,16 @@ def migrate(store):
              " set_code VARCHAR(5) NOT NULL, mana_cost VARCHAR(50) NOT NULL, type_line VARCHAR(100) NOT NULL,"
              " pt VARCHAR(15) NOT NULL, text TEXT NOT NULL, ext VARCHAR(4) NOT NULL,"
              " hidden TINYINT NOT NULL DEFAULT 0, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)")
+    # data: the editor's fields as JSON, NULL for an uploaded picture (cards_api.py reads the columns above then).
+    for column, kind in (("data", "TEXT"), ("updated_at", "BIGINT NOT NULL DEFAULT 0")):
+        try:
+            store._q("ultra_mtg", f"SELECT {column} FROM custom_cards LIMIT 0")
+        except Exception:  # noqa: BLE001 - the column is not there yet
+            store._q("ultra_mtg", f"ALTER TABLE custom_cards ADD COLUMN {column} {kind}")
+    store._q("ultra_mtg",
+             "CREATE TABLE IF NOT EXISTS custom_entries ("
+             " owner VARCHAR(150) NOT NULL, kind VARCHAR(10) NOT NULL, value VARCHAR(40) NOT NULL,"
+             " PRIMARY KEY (owner, kind, value))")
 
 
 def image_type(data: bytes) -> str:
@@ -125,13 +148,18 @@ class CustomCards:
         return os.path.join(self.dir, f"{card['id']}.{card['ext']}")
 
     def _real_sets(self) -> set:
+        try:  # Scryfall's set list, once the editor's catalogs have been fetched (cards_api.py)
+            with open(os.path.join(self.dir, "catalog.json"), encoding="utf-8") as f:
+                known = {s["code"] for s in json.load(f)["sets"]}
+        except (OSError, ValueError, KeyError):
+            known = set()
         # shortcut: the real set codes are those the token list names (nearly every set); use MTGJSON's SetList
         # if a custom set ever lands on a real one without tokens.
         try:
             with open(os.path.join(self.feed_dir, "tokens.xml"), encoding="utf-8") as f:
-                return set(re.findall(r"<set\b[^>]*>([A-Z0-9]+)</set>", f.read()))
+                return known | set(re.findall(r"<set\b[^>]*>([A-Z0-9]+)</set>", f.read()))
         except OSError:
-            return set()
+            return known
 
     def create_card(self, user: str, fields: dict, image_bytes: bytes) -> dict:
         if not self.dir or not user:
@@ -145,7 +173,7 @@ class CustomCards:
             raise CardError(f"You already have {mine} cards, the most one player can upload. Delete some first.")
         if self._rows("WHERE LOWER(name)=LOWER(%s)", (card["name"],)):
             raise CardError(f"There is already a custom card called {card['name']}.")
-        card.update(id=secrets.token_hex(8), owner=user, ext=ext, hidden=0)
+        card.update(id=secrets.token_hex(8), owner=user, ext=ext, hidden=0, updated_at=0)
         path = self.image_path(card)
         with open(path, "wb") as f:
             f.write(image_bytes)
@@ -222,12 +250,13 @@ class CustomCards:
             row = 0 if main == "Land" else 3 if main in ("Instant", "Sorcery") else 2 if main == "Creature" else 1
             cost = c["mana_cost"]
             colors = "".join(x for x in "WUBRG" if x in cost)
-            cmc = sum(int(t) if t.isdigit() else 0 if t in "XYZ" else 1
-                      for t in re.findall(r"\{[^}]*\}|\d+|[WUBRGCSXYZ]", cost))
+            cmc = mana_value(cost)
             props = "".join(f"<{k}>{escape(str(v))}</{k}>" for k, v in
                             (("type", c["type_line"]), ("maintype", main), ("manacost", cost), ("cmc", cmc),
                              ("colors", colors), ("pt", c["pt"])) if v != "")
-            url = quoteattr(self.base + f"{c['id']}.{c['ext']}")
+            # Cockatrice keeps pictures by URL, so an edited card needs a new one.
+            rev = f"?v={c['updated_at']}" if c["updated_at"] else ""
+            url = quoteattr(self.base + f"{c['id']}.{c['ext']}{rev}")
             body += (f"<card><name>{escape(c['name'])}</name><text>{escape(c['text'])}</text><prop>{props}</prop>"
                      f"<set picURL={url}>{c['set_code']}</set><tablerow>{row}</tablerow></card>\n")
         return sets, body

@@ -15,6 +15,7 @@ worked answers {"message": text}. portal.py has already checked sign-in and, for
   POST /api/account/link     {name, password}
   POST /api/account/password {password, confirm}
   POST /api/avatar           multipart, field "image"
+  /api/catalog, /api/cards*  the card editor, collection and community (cards_api.py)
 """
 import hashlib
 import json
@@ -27,6 +28,7 @@ import xml.etree.ElementTree as ET
 from typing import NamedTuple
 
 import ai
+import cards_api
 import custom_cards
 
 MAX_BODY = 1 << 16
@@ -253,6 +255,19 @@ ROUTES = [
     ("POST", r"moxfield/sync", post_sync, MAX_BODY),
     ("POST", r"account/(create|link|password)", post_account, MAX_BODY),
     ("POST", r"avatar", post_avatar, custom_cards.MAX_IMAGE + MAX_BODY),
+    ("GET", r"catalog", cards_api.get_catalog, 0),
+    ("POST", r"catalog/custom", cards_api.post_entry, MAX_BODY),
+    ("GET", r"cards", cards_api.get_community, 0),
+    ("POST", r"cards", cards_api.post_card, custom_cards.MAX_IMAGE + MAX_BODY),
+    ("GET", r"cards/mine", cards_api.get_mine, 0),
+    ("GET", r"cards/maker", cards_api.get_maker, 0),
+    ("POST", r"cards/maker", cards_api.post_maker, MAX_BODY),
+    ("POST", r"cards/art", cards_api.post_art, custom_cards.MAX_IMAGE + MAX_BODY),
+    ("GET", r"cards/art/([0-9a-f]{12}-[0-9a-f]{16}\.(?:png|jpg))", cards_api.get_art, 0),
+    ("GET", r"cards/([0-9a-f]{16})", cards_api.get_card, 0),
+    ("POST", r"cards/([0-9a-f]{16})", cards_api.post_card, custom_cards.MAX_IMAGE + MAX_BODY),
+    ("DELETE", r"cards/([0-9a-f]{16})", cards_api.delete_card, MAX_BODY),
+    ("POST", r"cards/([0-9a-f]{16})/hidden", cards_api.post_hidden, MAX_BODY),
 ]
 
 
@@ -290,6 +305,8 @@ def handle(h, portal, method: str, who: str, display: str, email: str, is_admin:
                 return 200, json.dumps(out).encode(), "application/json"
         raise ApiError(404, "No such endpoint.")
     except ApiError as ex:
+        code, message = ex.code, str(ex)
+    except custom_cards.CardError as ex:
         code, message = ex.code, str(ex)
     except ValueError:
         code, message = 400, "That request could not be read."

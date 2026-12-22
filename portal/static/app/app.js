@@ -33,6 +33,7 @@ const alias = c => c.variantOf && oneLine(c.name).trim() !== c.variantOf;
 
 // One renderer for every place a custom card appears.
 function cardHTML(c) {
+  if (c.uploaded) return `<img class="pic" src="${esc(c.image)}" alt="${esc(oneLine(c.name))}">`;  // an uploaded picture is the whole card
   const bg = c.frameImg ? `style="background-image:url('${esc(c.frameImg)}');background-position:${c.frameX ?? 50}% ${c.frameY ?? 50}%"` : "";
   const art = c.art ? `<img class="pic-art" src="${esc(c.art)}" alt="" loading="lazy" style="transform:translate(${c.x || 0}%,${c.y || 0}%) scale(${c.zoom || 1})">` : "";
   return `<div class="mc" ${pins(c)} data-frame="${frameOf(c)}" data-border="${c.border || "black"}" role="img" aria-label="${esc(oneLine(c.name) || "Unnamed card")}, ${esc(typeLine(c))}"><div class="mc-in" ${bg}>

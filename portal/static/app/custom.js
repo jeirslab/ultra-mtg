@@ -1,6 +1,40 @@
-// Custom cards: editor, collection, community. Still SAMPLE data (phase 2a).
+// Custom cards: editor, collection, community, over portal/cards_api.py. (The chat card maker is still a preview.)
+/* ── Scryfall's catalogs and the player's own entries (/api/catalog) ── */
+let CAT = null, mine = { types: [], subtypes: [], sets: [], keywords: [] };   // "saved to your account"
+async function loadCatalog() {
+  if (CAT) return CAT;
+  const d = await api("catalog");
+  mine = d.mine;
+  if (d.symbols.length) { SYMBOLS.splice(0, SYMBOLS.length, ...d.symbols); Object.assign(SYM, Object.fromEntries(d.symbols.map(x => [x.s, x]))); }
+  return CAT = d;
+}
+const typeOptions = () => [...new Set([...CAT.supertypes, ...CAT.types])];
+const subtypeOptions = types => {
+  const of = list => [...new Set(list.flatMap(t => CAT.subtypes[t] || []))].sort();
+  const some = of(types); return some.length ? some : of(Object.keys(CAT.subtypes));
+};
+
+/* ── the card's picture: the shared renderer drawn off screen and captured, so Cockatrice shows what you see ── */
+async function renderPNG(card) {
+  const host = document.createElement("div");
+  host.style.cssText = "position:fixed;left:-10000px;top:0;width:630px";
+  host.innerHTML = cardHTML(card);
+  document.body.append(host);
+  try {
+    const el = host.firstElementChild; el.style.boxShadow = "none";
+    await Promise.all($$("img", el).map(i => { i.loading = "eager"; return i.decode().catch(() => { throw new Error("A picture on the card did not load. Try again."); }); }));
+    await Promise.all(['"Card Name"', '"Card Text"', 'italic 1em "Card Text"', '"Public Sans"'].map(f => document.fonts.load(f.includes("em") ? f : "1em " + f)));
+    await document.fonts.ready;
+    fit($(".mc-rules", el));
+    const opts = { width: 630, height: 880, pixelRatio: 1 };
+    await htmlToImage.toBlob(el, opts);                          // WebKit leaves pictures out of its first capture
+    let blob = await htmlToImage.toBlob(el, opts);
+    if (blob.size > 2 << 20) blob = await (await fetch(await htmlToImage.toJpeg(el, { ...opts, quality: .9, backgroundColor: "#111" }))).blob();
+    return blob;
+  } finally { host.remove(); }
+}
+
 /* ── picker: scrollable list, type-ahead, custom entries ── */
-const mine = { types: [], subtypes: [], sets: [], keywords: [] };   // "saved to your account"
 function picker({ title, kind, options, selected, multi, done }) {
   let at = 0, shown = [];
   const chosen = new Set(selected);
@@ -11,7 +45,10 @@ function picker({ title, kind, options, selected, multi, done }) {
     <p class="small muted">Custom entries are saved to your account for next time.</p>
     <div class="actions"><button type="button" data-done>Done</button></div>`;
   const q = $("input", dlg), ul = $("ul", dlg);
-  const all = () => [...options.map(o => Array.isArray(o) ? o : [o, ""]), ...mine[kind].map(o => [o, "yours"])];
+  const all = () => {
+    const list = [...options.map(o => Array.isArray(o) ? o : [o, ""]), ...mine[kind].map(o => [o, "yours"]), ...[...chosen].filter(Boolean).map(o => [o, ""])];
+    return [...new Map(list.reverse().map(o => [o[0], o])).values()].reverse();
+  };
   const draw = () => {
     const s = q.value.trim().toLowerCase();
     shown = all().filter(([v, d]) => (v + " " + d).toLowerCase().includes(s)).sort((a, b) => b[0].toLowerCase().startsWith(s) - a[0].toLowerCase().startsWith(s));
@@ -22,9 +59,13 @@ function picker({ title, kind, options, selected, multi, done }) {
     $("#o" + at, ul)?.scrollIntoView({ block: "nearest" });
   };
   const finish = () => { dlg.close(); done([...chosen]); };
-  const pick = i => {
-    const [v, , isNew] = shown[i] || []; if (!v) return;
-    if (isNew) { mine[kind].push(v); toast(`"${v}" saved to your account (preview)`); q.value = ""; }
+  const pick = async i => {
+    let [v, , isNew] = shown[i] || []; if (!v) return;
+    if (isNew) {
+      try { const r = await api("catalog/custom", "POST", { kind, value: v }); v = r.value; toast(r.message); }
+      catch (ex) { return toast(ex.message); }
+      mine[kind].push(v); q.value = "";
+    }
     if (multi) { chosen.has(v) ? chosen.delete(v) : chosen.add(v); at = i; draw(); } else { chosen.clear(); chosen.add(v); finish(); }
   };
   q.oninput = () => { at = 0; draw(); };
@@ -41,12 +82,17 @@ function picker({ title, kind, options, selected, multi, done }) {
 }
 
 /* ── editor ── */
-const blank = () => ({ name: "", cost: "", types: ["Creature"], subs: [], keywords: [], reminders: false, text: "", flavor: "", set: "CMG", pt: "", border: "black", holo: false, art: "", zoom: 1, x: 0, y: 0, creator: D.me });
-let draft = blank(), locked = null, more = false, ai = null;
+const blank = () => ({ name: "", cost: "", types: ["Creature"], subs: [], keywords: [], reminders: false, text: "", flavor: "", set: CAT?.defaultSet || "CSTM", pt: "", border: "black", holo: false, art: "", zoom: 1, x: 0, y: 0 });
+let draft = null, locked = null, more = false, ai = null, maker = false, saving = false;
 const log = [];
-const load = (c, lock = null) => { draft = { ...blank(), ...structuredClone(c) }; locked = lock; location.hash === "#/custom" ? route() : location.hash = "#/custom"; };
-const loadOfficial = o => load({ name: o.name, cost: o.cost, type: o.type, types: o.type.split(" \u2014 ")[0].split(" "), subs: (o.type.split(" \u2014 ")[1] || "").split(" ").filter(Boolean),
-  text: o.text, flavor: o.flavor, set: o.set, pt: o.pt, art: o.art, artist: o.artist, colors: o.colors, variantOf: o.name }, o);
+// A card onto the editor. A renamed official card is locked but for its name and flavour (the server enforces it).
+const load = c => { draft = { ...blank(), ...structuredClone(c) }; delete draft.type; delete draft.uploaded; locked = c.variantOf ? { name: c.variantOf } : null; location.hash === "#/custom" ? route() : location.hash = "#/custom"; };
+const loadOfficial = o => {
+  const face = o.card_faces?.[0] || o, [types, subs = ""] = face.type_line.split(" \u2014 "), images = o.image_uris || face.image_uris || {};
+  const name = o.name.split(" // ")[0];
+  load({ name, variantOf: name, cost: face.mana_cost || "", types: types.split(" "), subs: subs.split(" ").filter(Boolean), text: face.oracle_text || "",
+    flavor: face.flavor_text || "", pt: face.power ? `${face.power}/${face.toughness}` : face.loyalty || face.defense || "", art: images.art_crop || "", artist: face.artist || o.artist || "", colors: face.colors || o.colors || [] });
+};
 
 const addCost = (s, d) => {
   let list = costSyms(draft.cost);
@@ -64,12 +110,12 @@ const addCost = (s, d) => {
 
 // Every symbol Scryfall says can appear in a cost, grouped by what it is.
 const COMMON = ["W", "U", "B", "R", "G", "C", "X"];
-const GROUPS = (() => {
+const GROUPS = () => {
   const rest = SYMBOLS.filter(x => x.cost && !isNum(x.s) && !COMMON.includes(x.s)).map(x => x.s);
   const take = test => rest.splice(0, rest.length, ...rest.filter(s => !test(s))) && SYMBOLS.filter(x => x.cost && test(x.s) && !isNum(x.s) && !COMMON.includes(x.s)).map(x => x.s);
   const g = [["Variable and snow", take(s => /^[YZS]$/.test(s))], ["Hybrid", take(s => /^[WUBRGC]\/[WUBRG]$/.test(s))], ["Two generic or one colour", take(s => /^2\//.test(s))], ["Phyrexian (pay life)", take(s => /\/P$/.test(s))]];
   return [...g, ["Unusual", rest]];
-})();
+};
 
 function trayHTML() {
   const list = costSyms(draft.cost), generic = list.find(isNum);
@@ -80,7 +126,7 @@ function trayHTML() {
   return `<div class="tray ${more ? "all" : ""}" role="group" aria-label="Mana cost: click adds, right-click removes">${["0", "generic", ...COMMON].map(b).join("")}
     <button type="button" class="word" data-more aria-expanded="${more}">${more ? "Fewer" : "All symbols"}</button>
     <button type="button" class="word" data-less ${list.length ? "" : "disabled"} aria-label="Remove the last mana symbol">Undo</button>
-    ${more ? GROUPS.map(([t, l]) => `<span class="group">${t}</span>${l.map(b).join("")}`).join("") : ""}</div>`;
+    ${more ? GROUPS().map(([t, l]) => `<span class="group">${t}</span>${l.map(b).join("")}`).join("") : ""}</div>`;
 }
 
 function editorCard() {
@@ -92,6 +138,7 @@ function editorCard() {
        <div class="art-tools"><input type="range" min="1" max="3" step="0.05" value="${c.zoom}" aria-label="Zoom art" data-k="zoom"><label><input type="checkbox" data-k="holo" ${c.holo ? "checked" : ""}> Holo</label><button type="button" data-upload>Replace</button></div>`}`
     : `<div class="art-empty"><button type="button" data-upload>Upload image</button><button type="button" class="ghost" data-sample>Use sample art</button><span>JPEG or PNG, centred for you</span></div>`;
   const creature = c.types.includes("Creature") || c.subs.includes("Vehicle");
+  const stat = creature || c.pt ? "Power and toughness" : c.types.includes("Planeswalker") ? "Loyalty" : c.types.includes("Battle") ? "Defense" : "";
   return `<div class="mc" ${pins(c)} data-frame="${frameOf(c)}" data-border="${c.border}"><div class="mc-in" ${bg}>
     <div class="mc-bar"><textarea class="mc-name" rows="1" data-k="name" aria-label="Card name" placeholder="Name your card" maxlength="80">${esc(c.name)}</textarea><span class="mc-cost" aria-label="Current cost">${costSyms(c.cost).map(sym).join("")}</span></div>
     ${locked ? "" : `<div class="tray-slot">${trayHTML()}</div>`}
@@ -104,7 +151,7 @@ function editorCard() {
       ${locked ? "" : `<div class="kw"><button type="button" class="field" data-pick="keywords" aria-label="Keyword abilities">${!c.keywords.length ? `<span class="muted-kw">+ keyword</span>` : c.reminders ? c.keywords.map(k => `<span>${esc(k)}${reminder(k)}</span>`).join("") : esc(c.keywords.join(", "))}</button><label><input type="checkbox" data-k="reminders" ${c.reminders ? "checked" : ""}> Reminder text</label></div>`}
       <textarea data-k="text" aria-label="Rules text" placeholder="Rules text" rows="2" maxlength="600" ${dis}>${esc(c.text)}</textarea>
       <textarea class="fl" data-k="flavor" aria-label="Flavour text" placeholder="Flavour text" rows="1" maxlength="300">${esc(c.flavor)}</textarea></div>
-    <div class="mc-foot"><span>${esc(c.artist || "")}</span>${creature ? `<input class="pt" data-k="pt" aria-label="Power and toughness" placeholder="P/T" value="${esc(c.pt)}" maxlength="7" ${dis}>` : ""}</div>
+    <div class="mc-foot"><span>${esc(c.artist || "")}</span>${stat ? `<input class="pt" data-k="pt" aria-label="${stat}" placeholder="${stat === "Power and toughness" ? "P/T" : stat}" value="${esc(c.pt)}" maxlength="7" ${dis}>` : ""}</div>
   </div></div>`;
 }
 
@@ -120,9 +167,11 @@ function underHTML() {
 
 const IDEAS = [2, 4, 9, 10, 6, 11];
 function chatHTML() {
-  if (!ai) return `<h2>Card maker</h2><p>Connect your own AI and ask it for card ideas. It can read your collection and add cards to it.</p>
+  if (!ai) return `<h2>Card maker</h2>${maker ? `<p>Describe a card and the house card maker writes and draws it. Takes a minute or two.</p>
+    <form data-house><input type="text" name="prompt" aria-label="Describe your card" placeholder="A goblin who is always late..." maxlength="300" required><button>Make a card</button></form>` : ""}
+    <p class="preview-note">Preview: connecting your own AI is not built yet. Its replies are made up.</p><p>Connect your own AI and ask it for card ideas. It can read your collection and add cards to it.</p>
     <div class="actions">${["Grok", "ChatGPT", "Claude"].map(n => `<button type="button" class="plain" data-connect="${n}">Connect ${n}</button>`).join("")}</div>
-    <p class="small muted">No account? The house image maker stays as a fallback when it is switched on.</p>`;
+    ${maker ? "" : `<p class="small muted">No account? The house image maker stays as a fallback when it is switched on.</p>`}`;
   return `<div class="row" style="justify-content:space-between"><h2 style="margin:0">Card maker</h2><span class="small"><span class="tag">${ai} connected</span> <button type="button" class="small ghost" data-disconnect>Disconnect</button></span></div>
     <div class="log" aria-live="polite">${log.map(m => `<p class="${m.you ? "you" : ""}">${esc(m.text)}</p>${m.ideas ? `<div class="ideas">${m.ideas.map(i => `<button type="button" class="open" data-idea="${i}" aria-label="Open ${esc(oneLine(D.custom[i]?.name || ""))} in the editor">${D.custom[i] ? cardHTML(D.custom[i]) : ""}</button>`).join("")}</div>` : ""}`).join("")}</div>
     <div class="actions"><button type="button" class="small ghost" data-ask="Suggest a card">Suggest a card</button><button type="button" class="small ghost" data-ask="Make three cards for our playgroup">Make three</button><button type="button" class="small ghost" data-ask="Review my collection">Review my collection</button></div>
@@ -135,14 +184,30 @@ function ask(text) {
   else log.push({ text: "Sample reply: how about this one? Open it to tweak it.", ideas: [IDEAS[log.length % IDEAS.length]] });
 }
 
+// Phone photos are far over the upload cap, so large pictures are scaled down here first.
+async function shrink(file) {
+  const bmp = await createImageBitmap(file), k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  if (k === 1 && file.size <= 2 << 20) return file;
+  const c = document.createElement("canvas"); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+  return new Promise(done => c.toBlob(done, "image/jpeg", .88));
+}
 function upload(then) {
   const i = document.createElement("input"); i.type = "file"; i.accept = "image/jpeg,image/png";
-  i.onchange = () => { const f = i.files[0]; if (!f) return; if (!/^image\/(jpeg|png)$/.test(f.type)) return toast("Choose a JPEG or PNG"); then(URL.createObjectURL(f)); };
+  i.onchange = async () => {
+    const f = i.files[0]; if (!f) return; if (!/^image\/(jpeg|png)$/.test(f.type)) return toast("Choose a JPEG or PNG");
+    try { const body = new FormData(); body.append("image", await shrink(f), "art"); then((await api("cards/art", "POST", body)).url); }
+    catch (ex) { toast(ex.message || "That picture could not be read."); }
+  };
   i.click();
 }
 
-function viewEditor() {
-  main.innerHTML = subnav("#/custom") + preview("/custom", "the current custom cards page") + `<div class="editor"><section aria-label="Card editor"><h1 class="skip">Card editor</h1><div id="cardbox"></div>
+async function viewEditor() {
+  const at = turn;
+  await loadCatalog();
+  if (at !== turn) return;
+  draft ||= blank();
+  main.innerHTML = subnav("#/custom") + `<div class="editor"><section aria-label="Card editor"><h1 class="skip">Card editor</h1><div id="cardbox"></div>
     <p class="small muted" style="margin:.5rem 0 0">Click anywhere on the card to edit. Right-click a mana symbol (or press minus) to take one off.</p><div class="under" id="under"></div></section>
     <aside class="card chat" id="chat" aria-label="Card maker chat"></aside></div>`;
   const box = $("#cardbox"), under = $("#under"), chat = $("#chat");
@@ -188,11 +253,14 @@ function viewEditor() {
     if (d.sym) return symbol(b, 1);
     if ("more" in d) { more = !more; return draw("[data-more]"); }
     if ("less" in d) { draft.cost = draft.cost.replace(/\{[^}]*\}$/, ""); return draw("[data-less]"); }
-    if ("upload" in d) return upload(u => { Object.assign(draft, { art: u, artist: "Your upload", zoom: 1, x: 0, y: 0 }); draw(".art-pan"); });
-    if ("sample" in d) { Object.assign(draft, { art: OFFICIAL[9].art, artist: OFFICIAL[9].artist, zoom: 1, x: 0, y: 0 }); return draw(".art-pan"); }
+    if ("upload" in d) return upload(u => { Object.assign(draft, { art: u, artist: ME.name, zoom: 1, x: 0, y: 0 }); draw(".art-pan"); });
+    if ("sample" in d) return void fetch("https://api.scryfall.com/cards/random?q=" + encodeURIComponent("game:paper -is:digital"), { referrerPolicy: "no-referrer" }).then(r => r.json())
+      .then(o => { const f = o.card_faces?.[0] || o; Object.assign(draft, { art: (o.image_uris || f.image_uris).art_crop, artist: f.artist || "", zoom: 1, x: 0, y: 0 }); draw(".art-pan"); })
+      .catch(() => toast("Scryfall did not answer."));
     if (d.pick) {
-      const [title, options, key, multi] = { types: ["Card types", D.types, "types", true], subtypes: ["Subtypes", D.subtypes, "subs", true], sets: ["Set code", D.sets, "set", false], keywords: ["Keyword abilities", Object.keys(D.keywords), "keywords", true] }[d.pick];
-      return picker({ title, kind: d.pick, options, multi, selected: multi ? draft[key] : [draft[key]], done: v => { draft[key] = multi ? v : v[0]; delete draft.type; draw(`[data-pick="${d.pick}"]`); } });
+      const [title, options, key, multi] = { types: ["Card types", typeOptions(), "types", true], subtypes: ["Subtypes", subtypeOptions(draft.types), "subs", true],
+        sets: ["Set code", CAT.customSets.map(([s, n]) => [s, `${n} cards`]), "set", false], keywords: ["Keyword abilities", CAT.keywords.length ? CAT.keywords : Object.keys(D.keywords), "keywords", true] }[d.pick];
+      return picker({ title, kind: d.pick, options, multi, selected: multi ? draft[key] : [draft[key]], done: v => { draft[key] = multi ? v : v[0]; if (key === "types") v.sort((a, b) => CAT.supertypes.includes(b) - CAT.supertypes.includes(a)); delete draft.type; draw(`[data-pick="${d.pick}"]`); } });
     }
     if (d.framePick !== undefined) { draft.frame = d.framePick; delete draft.frameImg; return draw(`[data-frame-pick="${d.framePick}"]`); }
     if ("frameUpload" in d) return upload(u => { draft.frameImg = u; draw("[data-k=frameX]"); });
@@ -201,33 +269,68 @@ function viewEditor() {
     if ("official" in d) return officialPicker();
     if ("save" in d) {
       if (!draft.name.trim()) { $("textarea.mc-name", box).focus(); return toast("Name the card first"); }
-      const c = { ...structuredClone(draft), id: draft.id ?? Date.now(), creator: D.me, variantOf: locked?.name, created: draft.created ?? Date.now(), updated: Date.now() };
-      const i = D.custom.findIndex(x => x.id === c.id); i < 0 ? D.custom.unshift(c) : D.custom[i] = c;
-      draft.id = c.id; return toast("Added to My collection. Preview: gone when you reload.");
+      return save();
     }
     if (d.connect) { ai = d.connect; log.length = 0; log.push({ text: `${ai} connected (pretend). What shall we make?` }); return drawChat(); }
     if ("disconnect" in d) { ai = null; return drawChat(); }
     if (d.ask) { ask(d.ask); return drawChat(); }
-    if (d.idea) { const c = D.custom[d.idea]; draft = { ...blank(), ...structuredClone(c), id: undefined, created: undefined, creator: D.me }; locked = c.variantOf ? OFFICIAL.find(o => o.name === c.variantOf) : null; draw("textarea.mc-name"); return toast("Loaded on the card as a new draft"); }
+    if (d.idea) { load({ ...D.custom[d.idea], id: undefined }); return toast("Loaded on the card as a new draft"); }
   };
-  chat.onsubmit = e => { e.preventDefault(); const v = $("input", chat).value.trim(); if (v) { ask(v); drawChat(); $("input", chat).focus(); } };
+  const save = async () => {
+    if (saving) return;
+    saving = true; toast("Saving...");
+    const card = structuredClone({ ...draft, variantOf: locked?.name });
+    try {
+      const body = new FormData();
+      body.append("image", await renderPNG(card), "card.png");
+      body.append("card", JSON.stringify(card));
+      const r = await api(card.id && card.mine ? "cards/" + card.id : "cards", "POST", body);
+      draft = { ...blank(), ...r.card }; CAT = null; await loadCatalog();
+      if (at === turn) draw();
+      toast(r.message);
+    } catch (ex) { toast(ex.message); }
+    finally { saving = false; }
+  };
+  chat.onsubmit = async e => {
+    e.preventDefault(); const v = $("input", e.target).value.trim(); if (!v) return;
+    if (!("house" in e.target.dataset)) { ask(v); drawChat(); return $("input", chat).focus(); }
+    const b = $("button", e.target); b.disabled = true; b.textContent = "Making...";
+    try {
+      const { card } = await api("cards/maker", "POST", { prompt: v });
+      if (at !== turn) return;
+      draft = { ...blank(), ...card }; locked = null; draw("textarea.mc-name"); toast("On the card. Change what you like, then save.");
+    } catch (ex) { toast(ex.message); }
+    finally { b.disabled = false; b.textContent = "Make a card"; }
+  };
   draw(); drawChat();
+  api("cards/maker").then(r => { maker = r.available; if (at === turn) drawChat(); }, () => {});
 }
 
 function officialPicker() {
   dlg.className = "wide-dlg";
   dlg.innerHTML = `<h2>Load an official card</h2><label for="oq">Card name</label><input type="search" id="oq" autocomplete="off">
-    <ul class="cards" style="margin-top:1rem"></ul><p class="small muted">Sample of ${OFFICIAL.length} cards. The real one searches all of Scryfall.</p>
+    <ul class="cards" style="margin-top:1rem"><li>Type a card's name to search Scryfall.</li></ul>
     <div class="actions"><button type="button" class="plain" data-close>Cancel</button></div>`;
   const ul = $("ul", dlg), q = $("#oq", dlg);
-  const draw = () => ul.innerHTML = OFFICIAL.map((o, i) => o.name.toLowerCase().includes(q.value.toLowerCase()) ? `<li><button type="button" class="open" data-o="${i}"><img class="pic" src="${o.img}" alt="${esc(o.name)}" loading="lazy"></button></li>` : "").join("") || "<li>No card by that name in the sample.</li>";
-  q.oninput = draw;
+  let found = [], timer, seq = 0;
+  const search = async () => {
+    const v = q.value.trim(), n = ++seq; if (v.length < 2) return;
+    try {
+      const r = await fetch("https://api.scryfall.com/cards/search?unique=cards&q=" + encodeURIComponent(v), { referrerPolicy: "no-referrer" });
+      if (!r.ok && r.status !== 404) throw new Error();
+      const data = r.ok ? (await r.json()).data.slice(0, 24) : [];
+      if (n !== seq) return;
+      found = data;
+      ul.innerHTML = found.map((o, i) => `<li><button type="button" class="open" data-o="${i}"><img class="pic" src="${esc((o.image_uris || o.card_faces?.[0].image_uris)?.normal)}" alt="${esc(o.name)}" loading="lazy"></button></li>`).join("") || "<li>No card by that name.</li>";
+    } catch { ul.innerHTML = "<li>Scryfall did not answer. Try again.</li>"; }
+  };
+  q.oninput = () => { clearTimeout(timer); timer = setTimeout(search, 300); };
   dlg.onclick = e => {
     const b = e.target.closest("button"); if (!b) return;
     if ("close" in b.dataset) dlg.close();
-    if (b.dataset.o) { dlg.close(); loadOfficial(OFFICIAL[b.dataset.o]); }
+    if (b.dataset.o) { dlg.close(); loadOfficial(found[b.dataset.o]); }
   };
-  draw(); dlg.showModal(); q.focus();
+  dlg.showModal(); q.focus();
 }
 dlg.addEventListener("close", () => dlg.onclick = null);
 
@@ -240,82 +343,104 @@ const inColors = (c, want) => { const k = colorsOf(c); return !want.length || wa
 const SORT = { name: c => oneLine(c.name).toLowerCase(), type: c => typeLine(c), mv: mvOf, set: c => c.set, color: c => colorsOf(c).join("") };
 const hasType = (c, t) => !t || typeLine(c).includes(t);
 const colorSeg = (attr, on) => `<span class="seg">${[..."WUBRG"].map(k => `<button type="button" ${attr}="${k}" aria-pressed="${on(k)}" aria-label="${symName(k)}">${sym(k)}</button>`).join("")}</span>`;
-const typeSelect = (id, v) => `<select id="${id}"><option value="">Any type</option>${D.types.slice(3).map(t => `<option ${t === v ? "selected" : ""}>${t}</option>`).join("")}</select>`;
+const typeSelect = (id, v) => `<select id="${id}"><option value="">Any type</option>${CAT.types.map(t => `<option ${t === v ? "selected" : ""}>${t}</option>`).join("")}</select>`;
 
-function viewCollection() {
-  main.innerHTML = subnav("#/collection") + preview("/custom", "the current custom cards page") + `<div class="head"><div><h1>My collection</h1><p class="muted" id="count" role="status"></p></div>
+async function viewCollection() {
+  const at = turn;
+  let [{ cards }] = await Promise.all([api("cards/mine"), loadCatalog()]);
+  if (at !== turn) return;
+  main.innerHTML = subnav("#/collection") + `<div class="head"><div><h1>My collection</h1><p class="muted" id="count" role="status"></p></div>
     <div class="actions"><span class="seg">${["grid", "table"].map(v => `<button type="button" data-view="${v}" aria-pressed="${col.view === v}">${v === "grid" ? "Grid" : "Table"}</button>`).join("")}</span>
     <button type="button" class="small ghost" data-official>Rename an official card</button><a class="button small" href="#/custom">New card</a></div></div>
     <div class="filters"><div><label for="cq">Name or text</label><input type="search" id="cq" value="${esc(col.q)}"></div><div><label for="ct">Type</label>${typeSelect("ct", col.type)}</div>
     <div class="span2"><label>Colour (pick any)</label><span class="seg">${[..."WUBRGC", "M"].map(k => `<button type="button" data-color="${k}" aria-pressed="${col.colors.includes(k)}" aria-label="${k === "M" ? "multicolour" : k === "C" ? "colourless" : symName(k)}">${k === "M" ? "Multi" : sym(k)}</button>`).join("")}</span></div><div><label for="cs">Sort by</label><select id="cs">${Object.keys(SORT).map(k => `<option value="${k}" ${k === col.sort ? "selected" : ""}>${{ mv: "Mana value", name: "Name", type: "Type", set: "Set", color: "Colour" }[k]}</option>`).join("")}</select></div><div class="end"><button type="button" class="small ghost" data-reset>Reset filters</button></div></div>
     <div id="out"></div>`;
   const out = $("#out");
-  const rows = () => D.custom.filter(c => c.creator === D.me && (c.name + c.text).toLowerCase().includes(col.q.toLowerCase()) && hasType(c, col.type) && inColors(c, col.colors))
+  const rows = () => cards.filter(c => (c.name + c.text).toLowerCase().includes(col.q.toLowerCase()) && hasType(c, col.type) && inColors(c, col.colors))
     .sort((a, b) => (SORT[col.sort](a) > SORT[col.sort](b) ? 1 : -1) * col.dir);
-  const actions = c => `<button type="button" class="small ghost" data-edit="${c.id}">Edit</button> <button type="button" class="small ghost" data-del="${c.id}">Delete</button>`;
+  const actions = c => `${c.hidden ? `<span class="tag off">Hidden</span> ` : ""}<button type="button" class="small ghost" data-edit="${c.id}">Edit</button> <button type="button" class="small ghost" data-del="${c.id}">Delete</button>`;
   const draw = () => {
-    const r = rows(); $("#count").textContent = `${r.length} of ${D.custom.filter(c => c.creator === D.me).length} cards`;
+    const r = rows(); $("#count").textContent = `${r.length} of ${cards.length} cards`;
     const th = (k, t) => `<th aria-sort="${col.sort === k ? (col.dir > 0 ? "ascending" : "descending") : "none"}"><button type="button" data-sort="${k}">${t}${col.sort === k ? (col.dir > 0 ? " \u25b2" : " \u25bc") : ""}</button></th>`;
     out.innerHTML = !r.length ? `<p>Nothing matches. Clear a filter, or <a href="#/custom">make a card</a>.</p>` : col.view === "grid"
       ? `<ul class="cards">${r.map(c => `<li><button type="button" class="open" data-edit="${c.id}" aria-label="Edit ${esc(oneLine(c.name))}">${cardHTML(c)}</button><p>${c.variantOf ? `Variant of ${esc(c.variantOf)} ` : ""}${actions(c)}</p></li>`).join("")}</ul>`
-      : `<div class="card scroll"><table><tr><th></th>${th("name", "Name")}${th("type", "Type")}${th("color", "Cost")}${th("mv", "MV")}${th("set", "Set")}<th></th></tr>${r.map(c => `<tr><td>${c.art ? `<img class="thumb" src="${esc(c.art)}" alt="">` : ""}</td><td><b>${esc(oneLine(c.name))}</b></td><td>${esc(typeLine(c))}</td><td>${costSyms(c.cost).map(sym).join("")}</td><td>${mvOf(c)}</td><td>${esc(c.set)}</td><td style="white-space:nowrap">${actions(c)}</td></tr>`).join("")}</table></div>`;
+      : `<div class="card scroll"><table><tr><th></th>${th("name", "Name")}${th("type", "Type")}${th("color", "Cost")}${th("mv", "MV")}${th("set", "Set")}<th></th></tr>${r.map(c => `<tr><td>${c.art || c.uploaded ? `<img class="thumb" src="${esc(c.art || c.image)}" alt="">` : ""}</td><td><b>${esc(oneLine(c.name))}</b></td><td>${esc(typeLine(c))}</td><td>${costSyms(c.cost).map(sym).join("")}</td><td>${mvOf(c)}</td><td>${esc(c.set)}</td><td style="white-space:nowrap">${actions(c)}</td></tr>`).join("")}</table></div>`;
   };
   main.oninput = e => { const k = { cq: "q", ct: "type", cs: "sort" }[e.target.id]; if (k) { col[k] = e.target.value; draw(); } };
   main.onclick = e => {
     const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
     if (d.view) { col.view = d.view; $$("[data-view]").forEach(x => x.setAttribute("aria-pressed", x.dataset.view === d.view)); draw(); }
     if (d.color) { col.colors = col.colors.includes(d.color) ? col.colors.filter(x => x !== d.color) : [...col.colors, d.color]; b.setAttribute("aria-pressed", col.colors.includes(d.color)); draw(); }
-    if ("reset" in d) { Object.assign(col, fresh()); viewCollection(); $("[data-reset]").focus(); }
+    if ("reset" in d) { Object.assign(col, fresh()); viewCollection().then(() => $("[data-reset]")?.focus()); }
     if (d.sort) { col.dir = col.sort === d.sort ? -col.dir : 1; col.sort = d.sort; $("#cs").value = d.sort; draw(); $(`[data-sort="${d.sort}"]`).focus(); }
-    if (d.edit) { const c = D.custom.find(c => c.id == d.edit); load(c, c.variantOf ? OFFICIAL.find(o => o.name === c.variantOf) : null); }
-    if (d.del) { const i = D.custom.findIndex(c => c.id == d.del); if (confirm(`Delete ${oneLine(D.custom[i].name)}? (preview: comes back on reload)`)) { D.custom.splice(i, 1); draw(); } }
+    if (d.edit) {
+      const c = cards.find(c => c.id === d.edit);
+      if (!c.uploaded || confirm("This card is an uploaded picture. Saving it from the editor draws a new one in its place. Continue?")) load(c);
+    }
+    if (d.del && confirm(`Delete ${oneLine(cards.find(c => c.id === d.del).name)} for everyone?`)) {
+      api("cards/" + d.del, "DELETE").then(r => {
+        cards = cards.filter(c => c.id !== d.del); if (draft?.id === d.del) delete draft.id;
+        toast(r.message); if (at === turn) draw();
+      }, ex => toast(ex.message));
+    }
     if ("official" in d) officialPicker();
   };
   draw();
 }
 
 /* ── community ── */
-const com = { q: "", text: "", type: "", colors: [], mode: "any", op: "=", mv: "", set: "", creator: "", sort: "new" };
-function viewCommunity() {
+const com = { q: "", text: "", type: "", colors: "", mode: "any", op: "=", mv: "", set: "", creator: "", sort: "new" };
+async function viewCommunity() {
+  const at = turn;
+  await loadCatalog();
+  let data = await api("cards?" + new URLSearchParams(com)), seq = 0, timer;
+  if (at !== turn) return;
   const opt = (list, v, any) => `<option value="">${any}</option>${list.map(x => `<option ${x === v ? "selected" : ""}>${esc(x)}</option>`).join("")}`;
   const sel = (id, pairs, v) => `<select id="${id}" aria-label="${id}">${pairs.map(([a, b]) => `<option value="${a}" ${a === v ? "selected" : ""}>${b}</option>`).join("")}</select>`;
-  main.innerHTML = subnav("#/community") + preview("/custom", "the current custom cards page") + `<div class="head"><div><h1>Community cards</h1><p class="muted" id="count" role="status"></p></div></div>
+  main.innerHTML = subnav("#/community") + `<div class="head"><div><h1>Community cards</h1><p class="muted" id="count" role="status"></p></div></div>
     <div class="filters"><div><label for="q">Card name</label><input type="search" id="q" value="${esc(com.q)}"></div><div><label for="text">Rules text</label><input type="search" id="text" value="${esc(com.text)}"></div>
     <div><label for="type">Type</label>${typeSelect("type", com.type)}</div><div><label>Colours</label>${colorSeg("data-c", k => com.colors.includes(k))}</div>
     <div><label for="mode">Colour match</label>${sel("mode", [["any", "Includes any"], ["all", "Includes all"], ["exact", "Exactly these"]], com.mode)}</div>
     <div><label for="mv">Mana value</label><div class="row" style="flex-wrap:nowrap">${sel("op", [["=", "="], ["<=", "\u2264"], [">=", "\u2265"]], com.op)}<input type="number" id="mv" min="0" max="30" value="${esc(com.mv)}"></div></div>
-    <div><label for="set">Set</label><select id="set">${opt([...new Set(D.custom.map(c => c.set))], com.set, "Any set")}</select></div>
-    <div><label for="creator">Made by</label><select id="creator">${opt([...new Set(D.custom.map(c => c.creator))], com.creator, "Anyone")}</select></div>
+    <div><label for="set">Set</label><select id="set">${opt(data.sets, com.set, "Any set")}</select></div>
+    <div><label for="creator">Made by</label><select id="creator">${opt(data.creators, com.creator, "Anyone")}</select></div>
     <div><label for="sort">Sort by</label>${sel("sort", [["new", "Newest"], ["name", "Name"], ["mv", "Mana value"]], com.sort)}</div></div>
     <ul class="cards" id="out"></ul>`;
-  const match = c => {
-    const k = colorsOf(c), want = com.colors, mv = mvOf(c);
-    return c.name.toLowerCase().includes(com.q.toLowerCase()) && (c.text + c.keywords.join(" ")).toLowerCase().includes(com.text.toLowerCase()) && hasType(c, com.type)
-      && (!want.length || (com.mode === "any" ? want.some(x => k.includes(x)) : want.every(x => k.includes(x)) && (com.mode === "all" || k.length === want.length)))
-      && (com.mv === "" || (com.op === "=" ? mv === +com.mv : com.op === "<=" ? mv <= +com.mv : mv >= +com.mv)) && (!com.set || c.set === com.set) && (!com.creator || c.creator === com.creator);
-  };
   const draw = () => {
-    const r = D.custom.filter(match);
-    if (com.sort !== "new") r.sort((a, b) => SORT[com.sort](a) > SORT[com.sort](b) ? 1 : -1);
+    const r = data.cards;
     $("#count").textContent = `${r.length} cards from the group`;
-    $("#out").innerHTML = r.map(c => `<li><button type="button" class="open" data-show="${c.id}" aria-label="Open ${esc(oneLine(c.name))}">${cardHTML(c)}</button><p>by ${esc(c.creator)}</p></li>`).join("") || "<li>Nothing matches. Clear a filter.</li>";
+    $("#out").innerHTML = r.map(c => `<li><button type="button" class="open" data-show="${c.id}" aria-label="Open ${esc(oneLine(c.name))}">${cardHTML(c)}</button><p>by ${esc(c.creator)}${c.hidden ? ` <span class="tag off">Hidden</span>` : ""}</p></li>`).join("") || "<li>Nothing matches. Clear a filter.</li>";
   };
-  main.oninput = e => { if (e.target.id in com) { com[e.target.id] = e.target.value; draw(); } };
+  const refresh = async () => {
+    const n = ++seq;
+    try { const d = await api("cards?" + new URLSearchParams(com)); if (n === seq && at === turn) { data = d; draw(); } }
+    catch (ex) { toast(ex.message); }
+  };
+  main.oninput = e => { if (e.target.id in com) { com[e.target.id] = e.target.value; clearTimeout(timer); timer = setTimeout(refresh, 200); } };
   main.onclick = e => {
     const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
-    if (d.c) { com.colors = com.colors.includes(d.c) ? com.colors.filter(x => x !== d.c) : [...com.colors, d.c]; b.setAttribute("aria-pressed", com.colors.includes(d.c)); draw(); }
-    if (d.show) detail(D.custom.find(c => c.id == d.show));
+    if (d.c) { com.colors = com.colors.includes(d.c) ? com.colors.replace(d.c, "") : com.colors + d.c; b.setAttribute("aria-pressed", com.colors.includes(d.c)); refresh(); }
+    if (d.show) detail(data.cards.find(c => c.id === d.show), refresh);
   };
   draw();
 }
-function detail(c) {
+// Also opens the home feed's sample cards, which have no stored picture and so no admin buttons.
+function detail(c, changed) {
   dlg.className = "wide-dlg";
+  const admin = c.image && ME.isAdmin;
   dlg.innerHTML = `<div class="detail">${cardHTML(c)}<div><h2>${esc(oneLine(c.name))}</h2><p>${esc(typeLine(c))}<br><span class="muted">Set ${esc(c.set)}, made by ${esc(c.creator)}, mana value ${mvOf(c)}</span></p>
-    <p>${rich(c.text)}</p><div class="actions"><button type="button" data-a="copy">Copy to my collection</button><button type="button" class="plain" data-a="proxy">Add to proxy sheet</button><button type="button" class="plain" data-a="close">Close</button></div></div></div>`;
-  dlg.onclick = e => {
-    const a = e.target.closest("button")?.dataset.a; if (!a) return; dlg.close();
-    if (a === "copy") { D.custom.unshift({ ...structuredClone(c), id: Date.now(), creator: D.me }); toast("Copied to My collection (preview)"); }
-    if (a === "proxy") { addCustom([c.id], "custom"); toast("On the custom cards proxy sheet"); }
+    <p>${rich(c.text)}</p><div class="actions">${c.uploaded ? "" : `<button type="button" data-a="copy">Copy to my collection</button>`}<button type="button" class="plain" data-a="proxy">Add to proxy sheet</button>
+    ${admin ? `<button type="button" class="plain" data-a="hide">${c.hidden ? "Unhide" : "Hide"}</button><button type="button" class="plain" data-a="delete">Delete</button>` : ""}<button type="button" class="plain" data-a="close">Close</button></div></div></div>`;
+  dlg.onclick = async e => {
+    const a = e.target.closest("button")?.dataset.a; if (!a) return;
+    if (a === "delete" && !confirm(`Delete ${oneLine(c.name)} for everyone?`)) return;
+    dlg.close();
+    if (a === "copy") { load({ ...c, id: undefined, mine: false }); toast("On the card. Give your copy its own name, then save."); }
+    if (a === "proxy") { if (!D.custom.some(x => x.id === c.id)) D.custom.push(c); addCustom([c.id], "custom"); toast("On the custom cards proxy sheet"); }
+    if (a === "hide" || a === "delete") {
+      try { toast((await (a === "hide" ? api(`cards/${c.id}/hidden`, "POST", { hidden: !c.hidden }) : api("cards/" + c.id, "DELETE"))).message); changed?.(); }
+      catch (ex) { toast(ex.message); }
+    }
   };
   dlg.showModal();
 }
