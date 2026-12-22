@@ -3,7 +3,8 @@
 #   MariaDB (local socket only) ── servatrice (sql auth: registered names need their password,
 #                                  unregistered names join as guests)
 #                               └─ portal (behind Authentik forward-auth at the reverse proxy):
-#                                  accounts linked to Authentik users, password changes, admin.
+#                                  accounts linked to Authentik users, password changes, admin,
+#                                  and the card feed (public /feed/*) that ultra-mtg-feed refreshes daily.
 self:
 { config, lib, pkgs, ... }:
 let
@@ -51,8 +52,10 @@ let
       "roomlist\\1\\joinmessage" = "Welcome to ${cfg.roomName}. Grab a seat and make a game.";
     };
   } cfg.servatriceSettings);
+  feedDir = "/var/lib/ultra-mtg-feed";
   portalConfig = pkgs.writeText "ultra-mtg-portal.json" (builtins.toJSON {
-    inherit (cfg.portal) title port adminGroups apps logoutUrl;
+    inherit (cfg.portal) title port adminGroups apps logoutUrl host;
+    inherit feedDir;
     playHost = cfg.playHost;
     lanHost = cfg.lanHost;
     dbSocket = "/run/mysqld/mysqld.sock";
@@ -82,6 +85,11 @@ in
     };
     portal = {
       port = lib.mkOption { type = lib.types.port; default = 8080; };
+      host = lib.mkOption {
+        type = lib.types.str;
+        description = "Public name of the portal; the card feed URL players give Oracle is https://<host>/feed/AllPrintings.json.xz.";
+        example = "ultra-mtg.example.com";
+      };
       title = lib.mkOption { type = lib.types.str; default = "ultra-mtg"; };
       allowFrom = lib.mkOption {
         type = lib.types.listOf lib.types.str;
@@ -100,6 +108,11 @@ in
         default = [ ];
         description = "Tiles on the hub, one per companion app.";
       };
+    };
+    feed.onCalendar = lib.mkOption {
+      type = lib.types.str;
+      default = "daily";
+      description = "When ultra-mtg-feed checks MTGJSON for a new version and refreshes the token list.";
     };
   };
 
@@ -171,6 +184,27 @@ in
         PrivateTmp = true;
       };
     };
+
+    # The feed is written as the portal's user, so the portal can serve it; StateDirectory makes it 0755.
+    systemd.services.ultra-mtg-feed = {
+      description = "ultra-mtg card feed: mirror MTGJSON and the Cockatrice token list";
+      after = [ "network-online.target" ];
+      wants = [ "network-online.target" ];
+      startAt = cfg.feed.onCalendar;
+      serviceConfig = {
+        Type = "oneshot";
+        User = "ultra-mtg-portal";
+        Group = "ultra-mtg-portal";
+        ExecStart = "${lib.getExe' self.packages.${system}.portal "ultra-mtg-feed"} ${feedDir}";
+        StateDirectory = "ultra-mtg-feed";
+        StateDirectoryMode = "0755";
+        NoNewPrivileges = true;
+        ProtectSystem = "strict";
+        ProtectHome = true;
+        PrivateTmp = true;
+      };
+    };
+    systemd.timers.ultra-mtg-feed.timerConfig = { Persistent = true; RandomizedDelaySec = "1h"; OnBootSec = "5min"; };
 
     networking.firewall.allowedTCPPorts = [ 4747 4748 ];
     # Only the reverse proxy reaches the portal: it is the one that checked the Authentik session.

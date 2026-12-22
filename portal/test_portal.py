@@ -1,5 +1,8 @@
 """Portal logic against an in-memory store, plus the HTTP guards on a real local server."""
 import http.client
+import json
+import os
+import tempfile
 import threading
 import unittest
 from socketserver import TCPServer
@@ -34,7 +37,8 @@ class FakeStore:
         return [(n, a, act, "2026-12-21", self.owner_of(n)) for n, (h, a, act) in self.users_.items()]
 
 
-CFG = {"title": "ultra-mtg", "playHost": "play.example", "lanHost": "10.0.0.1", "logoutUrl": "/logout",
+FEED = tempfile.mkdtemp()
+CFG = {"feedDir": FEED, "host": "portal.example", "title": "ultra-mtg", "playHost": "play.example", "lanHost": "10.0.0.1", "logoutUrl": "/logout",
        "adminGroups": ["platform-admins"], "apps": [{"name": "Forge", "url": "https://forge.example", "description": "vs AI"}]}
 
 
@@ -118,6 +122,21 @@ class Http(unittest.TestCase):
              "Content-Type": "application/x-www-form-urlencoded"}
         self.assertEqual(self.req("POST", "/account/password", h, "password=x"), 403)           # cross-site
         self.assertEqual(self.req("GET", "/healthz", {}), 200)
+
+    def test_feed_needs_no_sign_in(self):
+        self.assertEqual(self.req("GET", "/feed/tokens.xml", {}), 503)                         # not downloaded yet
+        with open(os.path.join(FEED, "tokens.xml"), "w") as f:
+            f.write("<cockatrice_carddatabase/>")
+        self.assertEqual(self.req("GET", "/feed/tokens.xml", {}), 200)
+        self.assertEqual(self.req("GET", "/feed/../portal.py", {}), 404)                       # only the feed files
+        self.assertEqual(self.req("POST", "/feed/tokens.xml", {}), 403)                        # POST still needs sign-in
+
+    def test_hub_shows_feed(self):
+        p = portal.Portal(FakeStore(), CFG)
+        self.assertIn("https://portal.example/feed/AllPrintings.json.xz", p.hub("eve", "", False))
+        with open(os.path.join(FEED, "meta.json"), "w") as f:
+            json.dump({"version": "5.3.0+20261221", "updated": 0}, f)
+        self.assertIn("MTGJSON 5.3.0+20261221, updated 1970-01-01", p.hub("eve", "", False))
 
 
 if __name__ == "__main__":

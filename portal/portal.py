@@ -5,6 +5,7 @@ X-Authentik-* headers; the host firewall lets only Caddy reach this port, so the
 
   /         hub: the player's Cockatrice account (create, link, change password) and the apps.
   /admin    for members of the admin groups: every Cockatrice account, set password, admin, ban, delete.
+  /feed/*   the card feed (feed.py writes it), served without sign-in because Oracle cannot sign in.
 
 The Authentik username is the key every app links a player's data to (table `accounts` here;
 Moxfield, Forge and the rest add their own columns or tables keyed the same way).
@@ -13,18 +14,22 @@ Cockatrice passwords use servatrice's own scheme: a 16-character alphanumeric sa
 of sha512 over utf8(salt + password), stored as salt + base64(digest).
 """
 import base64
+import email.utils
 import hashlib
 import html
 import http.server
 import json
+import os
 import secrets
 import socketserver
 import string
 import sys
+import time
 import urllib.parse
 
 ALNUM = string.digits + string.ascii_uppercase + string.ascii_lowercase
 MIN_NAME, MAX_NAME, MIN_PW = 3, 35, 8
+FEED_FILES = {"AllPrintings.json.xz": "application/x-xz", "tokens.xml": "application/xml", "meta.json": "application/json"}
 
 
 # ── servatrice's password scheme ────────────────────────────────────────────
@@ -193,14 +198,31 @@ class Portal:
                     "<label>Cockatrice name</label><input type=text name=name required>"
                     "<label>Its current password</label><input type=password name=password autocomplete=current-password required>"
                     "<button>Link it</button></form></details>")
+        feed = self.feed_card()
         apps = "".join(
             f"<a href='{e(a['url'])}'><div class=card><h2>{e(a['name'])}</h2><p class=muted>{e(a.get('description', ''))}</p></div></a>"
             for a in c.get("apps", []))
         admin = "<p><a href=/admin>User admin</a></p>" if is_admin else ""
         return page(c["title"],
                     f"<p class=muted>Signed in as <b>{e(display or who)}</b> &middot; <a href='{e(c['logoutUrl'])}'>Sign out</a></p>"
-                    f"<h1>{e(c['title'])}</h1>{msg}<div class=card><h2>Cockatrice</h2>{acct}</div>"
+                    f"<h1>{e(c['title'])}</h1>{msg}<div class=card><h2>Cockatrice</h2>{acct}</div>{feed}"
                     + (f"<div class=grid>{apps}</div>" if apps else "") + admin)
+
+    def feed_card(self) -> str:
+        e, c = html.escape, self.cfg
+        url = f"https://{c.get('host', '')}/feed/AllPrintings.json.xz"
+        try:
+            with open(os.path.join(c.get("feedDir", ""), "meta.json"), encoding="utf-8") as f:
+                m = json.load(f)
+            status = f"MTGJSON {e(str(m['version']))}, updated {e(time.strftime('%Y-%m-%d', time.gmtime(m['updated'])))}."
+        except (OSError, ValueError, KeyError):
+            status = "Not downloaded yet; it refreshes daily."
+        return ("<div class=card><h2>Card database</h2>"
+                f"<p class=muted>{status} New sets appear here within a day of MTGJSON.</p>"
+                "<p>Once, in Cockatrice: <i>Help &rarr; Check for Card Updates...</i>, then put this in <i>Download URL</i>:</p>"
+                f"<p><code>{e(url)}</code></p>"
+                "<p class=muted>Cockatrice remembers it. Under <i>Settings &rarr; General</i>, set <i>Check for card database "
+                "updates on startup</i> to update automatically and <i>every</i> to 1 day.</p></div>")
 
     def account_post(self, path: str, who: str, email: str, form: dict) -> tuple:
         name = form.get("name", "").strip()
@@ -295,6 +317,28 @@ def make_handler(portal: Portal):
             self.end_headers()
             self.wfile.write(b)
 
+        def _feed(self, name: str) -> None:
+            if name not in FEED_FILES:
+                return self._send(404, page("Not found", "<p>No such feed file.</p>"))
+            path = os.path.join(portal.cfg.get("feedDir", ""), name)
+            try:
+                f = open(path, "rb")
+            except OSError:
+                return self._send(503, page("Not ready", "<p>The card feed has not been downloaded yet.</p>"))
+            with f:
+                st = os.fstat(f.fileno())
+                self.send_response(200)
+                self.send_header("Content-Type", FEED_FILES[name])
+                self.send_header("Content-Length", str(st.st_size))
+                self.send_header("Last-Modified", email.utils.formatdate(st.st_mtime, usegmt=True))
+                self.send_header("Cache-Control", "no-cache")
+                self.end_headers()
+                try:
+                    while chunk := f.read(1 << 20):
+                        self.wfile.write(chunk)
+                except (BrokenPipeError, ConnectionResetError):
+                    pass  # the client went away mid-download
+
         def _who(self):
             return (self.headers.get("X-Authentik-Username", ""), self.headers.get("X-Authentik-Name", ""),
                     self.headers.get("X-Authentik-Email", ""), groups_of(self.headers.get("X-Authentik-Groups", "")))
@@ -303,6 +347,8 @@ def make_handler(portal: Portal):
             path = urllib.parse.urlsplit(self.path).path
             if path == "/healthz":
                 return self._send(200, "ok")
+            if path.startswith("/feed/") and not post:
+                return self._feed(path.removeprefix("/feed/"))
             who, display, email, groups = self._who()
             if not who:
                 return self._send(403, page("Forbidden", "<p>Sign in through the portal.</p>"))
