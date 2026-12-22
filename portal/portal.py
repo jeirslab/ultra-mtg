@@ -5,6 +5,7 @@ X-Authentik-* headers; the host firewall lets only Caddy reach this port, so the
 
   /         hub: a table of every app (live ones linked, planned ones with their ticket), then the player's
             Cockatrice account (create, link, change password) and the card feed.
+  /settings POST: the player's per-app settings (SETTINGS below), e.g. the Moxfield username the sync reads.
   /admin    for members of the admin groups: every Cockatrice account, set password, admin, ban, delete.
   /feed/*   the card feed (feed.py writes it), served without sign-in because Oracle cannot sign in.
 
@@ -21,6 +22,7 @@ import html
 import http.server
 import json
 import os
+import re
 import secrets
 import socketserver
 import string
@@ -30,6 +32,13 @@ import urllib.parse
 
 ALNUM = string.digits + string.ascii_uppercase + string.ascii_lowercase
 MIN_NAME, MAX_NAME, MIN_PW = 3, 35, 8
+# Per-player settings the apps need, one row per setting in the hub's Settings card. Stored as key/value per
+# Authentik user (table `settings`), so a new app adds a row here and needs no migration.
+#   key, label, the app that reads it, allowed pattern, help text, link template for a saved value ({v})
+SETTINGS = [
+    ("moxfield_user", "Moxfield username", "Moxfield sync", r"[A-Za-z0-9_.-]{1,40}",
+     "The decks on your public Moxfield profile are the ones the sync brings in.", "https://moxfield.com/users/{v}"),
+]
 FEED_FILES = {"AllPrintings.json.xz": "application/x-xz", "tokens.xml": "application/xml", "meta.json": "application/json"}
 
 
@@ -84,6 +93,21 @@ class Store:
                 " authentik_user VARCHAR(150) PRIMARY KEY,"
                 " cockatrice_name VARCHAR(35) NOT NULL UNIQUE,"
                 " linked_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)")
+        self._q("ultra_mtg",
+                "CREATE TABLE IF NOT EXISTS settings ("
+                " authentik_user VARCHAR(150) NOT NULL, k VARCHAR(64) NOT NULL, v VARCHAR(255) NOT NULL,"
+                " updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,"
+                " PRIMARY KEY (authentik_user, k))")
+
+    def settings_of(self, who):
+        return dict(self._q("ultra_mtg", "SELECT k, v FROM settings WHERE authentik_user=%s", (who,))[1])
+
+    def set_setting(self, who, k, v):
+        if v:
+            self._q("ultra_mtg", "INSERT INTO settings (authentik_user, k, v) VALUES (%s,%s,%s)"
+                    " ON DUPLICATE KEY UPDATE v=VALUES(v)", (who, k, v))
+        else:
+            self._q("ultra_mtg", "DELETE FROM settings WHERE authentik_user=%s AND k=%s", (who, k))
 
     def link_of(self, who):
         _, rows = self._q("ultra_mtg", "SELECT cockatrice_name FROM accounts WHERE authentik_user=%s", (who,))
@@ -198,11 +222,12 @@ class Portal:
                     "<label>Its current password</label><input type=password name=password autocomplete=current-password required>"
                     "<button>Link it</button></form></details>")
         feed = self.feed_card()
+        settings = self.settings_card(who)
         apps = self.apps_table()
         admin = "<p><a href=/admin>User admin</a></p>" if is_admin else ""
         return page(c["title"],
                     f"<p class=muted>Signed in as <b>{e(display or who)}</b> &middot; <a href='{e(c['logoutUrl'])}'>Sign out</a></p>"
-                    f"<h1>{e(c['title'])}</h1>{msg}{apps}<div class=card><h2>Cockatrice</h2>{acct}</div>{feed}" + admin)
+                    f"<h1>{e(c['title'])}</h1>{msg}{apps}<div class=card><h2>Cockatrice</h2>{acct}</div>{settings}{feed}" + admin)
 
     def apps_table(self) -> str:
         e, c = html.escape, self.cfg
@@ -218,6 +243,26 @@ class Portal:
             return ""
         return ("<div class=card><h2>Apps</h2><table><tr><th>App</th><th>What it's for</th><th>Status</th><th>Ticket</th></tr>"
                 f"{rows}</table></div>")
+
+    def settings_card(self, who: str) -> str:
+        e, saved, fields = html.escape, self.store.settings_of(who), ""
+        for k, label, app, _pattern, help_, link in SETTINGS:
+            v = saved.get(k, "")
+            now = f" Now: <a href='{e(link.format(v=urllib.parse.quote(v)))}'>{e(v)}</a>." if v else ""
+            fields += (f"<label>{e(label)} <span class=muted>(for {e(app)})</span></label>"
+                       f"<input type=text name={k} value='{e(v)}'><p class=muted>{e(help_)}{now}</p>")
+        return ("<div class=card><h2>Settings</h2><p class=muted>What the apps need from you. "
+                "<a href='https://moxfield.com'>Moxfield</a> is where your decks live; leave a field empty to clear it.</p>"
+                f"<form method=post action=/settings>{fields}<button>Save settings</button></form></div>")
+
+    def settings_post(self, who: str, form: dict) -> tuple:
+        for k, label, _app, pattern, *_ in SETTINGS:
+            v = form.get(k, "").strip()
+            if v and not re.fullmatch(pattern, v):
+                return "err", f"{label}: that doesn't look right."
+        for k, *_ in SETTINGS:
+            self.store.set_setting(who, k, form.get(k, "").strip())
+        return "ok", "Settings saved."
 
     def feed_card(self) -> str:
         e, c = html.escape, self.cfg
@@ -378,6 +423,8 @@ def make_handler(portal: Portal):
                         return self._send(403, page("Forbidden", "<p>Admins only.</p>"))
                     msg = note(*portal.admin_post(form)) if post else ""
                     return self._send(200, portal.admin(who, msg))
+                if post and path == "/settings":
+                    return self._send(200, portal.hub(who, display, is_admin, note(*portal.settings_post(who, form))))
                 if post and path.startswith("/account/"):
                     return self._send(200, portal.hub(who, display, is_admin, note(*portal.account_post(path, who, email, form))))
                 if path == "/" and not post:

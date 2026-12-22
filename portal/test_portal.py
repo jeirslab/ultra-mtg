@@ -14,6 +14,13 @@ class FakeStore:
     def __init__(self):
         self.users_ = {}   # name -> [hash, admin, active]
         self.links = {}    # authentik user -> cockatrice name
+        self.settings = {}  # (authentik user, key) -> value
+
+    def settings_of(self, who): return {k: v for (w, k), v in self.settings.items() if w == who}
+
+    def set_setting(self, who, k, v):
+        if v: self.settings[(who, k)] = v
+        else: self.settings.pop((who, k), None)
 
     def link_of(self, who): return self.links.get(who)
     def owner_of(self, name): return next((w for w, n in self.links.items() if n == name), None)
@@ -92,6 +99,14 @@ class Logic(unittest.TestCase):
         self.assertEqual(self.s.users_["dave1"][2], 0)
         self.assertEqual(self.p.admin_post({"action": "delete", "name": "dave1"})[0], "ok")
         self.assertNotIn("dave1", self.s.users_)
+
+    def test_settings(self):
+        self.assertEqual(self.p.settings_post("eve", {"moxfield_user": "eve<script>"})[0], "err")
+        self.assertEqual(self.s.settings, {})
+        self.assertEqual(self.p.settings_post("eve", {"moxfield_user": " Eve_Decks "})[0], "ok")
+        self.assertIn("href='https://moxfield.com/users/Eve_Decks'", self.p.hub("eve", "", False))
+        self.p.settings_post("eve", {"moxfield_user": ""})
+        self.assertEqual(self.s.settings, {})                                               # empty clears it
 
     def test_pages_escape(self):
         self.s.create_user("<b>x", "h", "")
