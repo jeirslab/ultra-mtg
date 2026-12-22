@@ -21,6 +21,9 @@ let
     postPatch = ''
       substituteInPlace src/Play.jsx --replace-fail "native && modo === 'grimorio'" "native"
       sed -i "/setModo('classico')/,+1d" src/Play.jsx
+      # Joining rooms/Taverns on other Grimorio servers is switched off (server.py 403s it): no #levar dialog, no buttons for it.
+      substituteInPlace src/App.jsx --replace-fail "const levarOf = () => (" "const levarOf = () => null && ("
+      printf '%s\n' 'a[href^="#levar"], .fr-home, .tv-farbar, .tv-ch:has(.tv-far) { display: none !important; }' >> src/friendroom.css
     '';
     buildPhase = "npx vite build --logLevel warn";
     installPhase = "cp -r dist $out";
