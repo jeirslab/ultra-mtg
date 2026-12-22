@@ -9,6 +9,13 @@ tried before the stable jeirslab Cockatrice server gets it.
 - **Play**: in Cockatrice, connect to `ultra-mtg-play.jeirslab.xyz`, port `443` (websocket), or `10.1.1.218:4747`
   on the home LAN. Registered names need their password; any other name joins as a guest.
 
+## Moxfield sync
+
+Set your Moxfield username on the hub, then press *Sync now*; it also runs daily (`ultra-mtg-moxfield`). Your public
+Moxfield decks appear in the *Moxfield* folder of your server decks (Webatrice, or Cockatrice's *Online decks*).
+The sync only changes files it wrote: a synced deck you edited is kept, and a newer Moxfield version is added next
+to it. Moxfield's API is unofficial, so expect breakage.
+
 ## One identity, linked data
 
 The Authentik username is the key every app links a player's data to. Today that is the `accounts` table
@@ -24,6 +31,7 @@ same player.
 | `nix/servatrice.nix` | nixpkgs' Cockatrice rebuilt with the server on and the client off |
 | `nix/module.nix` | `services.ultra-mtg`: MariaDB (socket only), servatrice (`sql` auth), the portal |
 | `portal/portal.py` | The portal: stdlib HTTP server plus pymysql, behind Authentik forward-auth |
+| `portal/moxfield.py`, `nix/moxfield.nix` | Moxfield deck sync: hub button and daily unit |
 | `portal/test_portal.py` | Its tests (`nix flake check`, or `python3 -m unittest test_portal` in `portal/`) |
 
 ## How it is deployed
@@ -37,5 +45,5 @@ here reaches the host by moving that input's pin in fleet and deploying the gues
 
 Tracked in Linear (team LAB, initiative *Cockatrice for friends*): open self-registration, a card feed that
 stays current (missing cards such as Gwen Stacy), alternative and custom artwork, players' custom cards and sets,
-a Commander zone, Webatrice in the browser, Moxfield sync, Forge or Grimorio against AI, a public MTG MCP, MPC
+a Commander zone, Webatrice in the browser, Forge or Grimorio against AI, a public MTG MCP, MPC
 proxies, and an AI card maker.
