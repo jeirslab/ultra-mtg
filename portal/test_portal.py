@@ -39,7 +39,9 @@ class FakeStore:
 
 FEED = tempfile.mkdtemp()
 CFG = {"feedDir": FEED, "host": "portal.example", "title": "ultra-mtg", "playHost": "play.example", "lanHost": "10.0.0.1", "logoutUrl": "/logout",
-       "adminGroups": ["platform-admins"], "apps": [{"name": "Forge", "url": "https://forge.example", "description": "vs AI"}]}
+       "adminGroups": ["platform-admins"], "ticketUrl": "https://t.example/",
+       "apps": [{"name": "Forge", "url": "https://forge.example", "description": "vs AI", "status": "live", "ticket": "LAB-11"},
+                {"name": "Proxies", "url": None, "description": "print", "status": "planned", "ticket": "LAB-13"}]}
 
 
 class Logic(unittest.TestCase):
@@ -94,7 +96,10 @@ class Logic(unittest.TestCase):
     def test_pages_escape(self):
         self.s.create_user("<b>x", "h", "")
         self.assertNotIn("<b>x", self.p.admin("root"))
-        self.assertIn("Forge", self.p.hub("eve", "Eve", False))
+        hub = self.p.hub("eve", "Eve", False)
+        self.assertIn("<a href='https://forge.example'>Forge</a>", hub)                   # live app linked
+        self.assertIn("<td>Proxies</td>", hub)                                             # planned app: no link yet
+        self.assertIn("<a href='https://t.example/LAB-13'>LAB-13</a>", hub)
 
 
 class Http(unittest.TestCase):

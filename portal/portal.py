@@ -3,7 +3,8 @@
 Caddy puts the whole portal behind Authentik forward-auth and passes who the player is in
 X-Authentik-* headers; the host firewall lets only Caddy reach this port, so the headers are trusted.
 
-  /         hub: the player's Cockatrice account (create, link, change password) and the apps.
+  /         hub: a table of every app (live ones linked, planned ones with their ticket), then the player's
+            Cockatrice account (create, link, change password) and the card feed.
   /admin    for members of the admin groups: every Cockatrice account, set password, admin, ban, delete.
   /feed/*   the card feed (feed.py writes it), served without sign-in because Oracle cannot sign in.
 
@@ -137,8 +138,6 @@ STYLE = """<style>
 body{font-family:system-ui,sans-serif;background:var(--bg);color:var(--fg);max-width:60rem;margin:0 auto;padding:2rem 1rem}
 h1{margin:.2rem 0 1.5rem} h2{font-size:1.1rem;margin:0 0 .8rem} .muted{color:var(--muted);font-size:.9rem}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:1.2rem;margin-bottom:1rem}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(14rem,1fr));gap:1rem}
-.grid a{display:block;text-decoration:none;color:inherit} .grid .card:hover{border-color:var(--acc)}
 label{display:block;font-size:.85rem;color:var(--muted);margin-top:.6rem}
 input{padding:.5rem;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit;box-sizing:border-box}
 input[type=text],input[type=password]{width:100%;max-width:22rem}
@@ -199,14 +198,26 @@ class Portal:
                     "<label>Its current password</label><input type=password name=password autocomplete=current-password required>"
                     "<button>Link it</button></form></details>")
         feed = self.feed_card()
-        apps = "".join(
-            f"<a href='{e(a['url'])}'><div class=card><h2>{e(a['name'])}</h2><p class=muted>{e(a.get('description', ''))}</p></div></a>"
-            for a in c.get("apps", []))
+        apps = self.apps_table()
         admin = "<p><a href=/admin>User admin</a></p>" if is_admin else ""
         return page(c["title"],
                     f"<p class=muted>Signed in as <b>{e(display or who)}</b> &middot; <a href='{e(c['logoutUrl'])}'>Sign out</a></p>"
-                    f"<h1>{e(c['title'])}</h1>{msg}<div class=card><h2>Cockatrice</h2>{acct}</div>{feed}"
-                    + (f"<div class=grid>{apps}</div>" if apps else "") + admin)
+                    f"<h1>{e(c['title'])}</h1>{msg}{apps}<div class=card><h2>Cockatrice</h2>{acct}</div>{feed}" + admin)
+
+    def apps_table(self) -> str:
+        e, c = html.escape, self.cfg
+        rows = ""
+        for a in c.get("apps", []):
+            name = f"<a href='{e(a['url'])}'>{e(a['name'])}</a>" if a.get("url") else e(a["name"])
+            live = a.get("status") == "live"
+            status = "<span class=tag>live</span>" if live else "<span class='tag off'>planned</span>"
+            t = a.get("ticket") or ""
+            ticket = f"<a href='{e(c.get('ticketUrl', '') + t)}'>{e(t)}</a>" if t and c.get("ticketUrl") else e(t)
+            rows += f"<tr><td>{name}</td><td class=muted>{e(a.get('description', ''))}</td><td>{status}</td><td>{ticket}</td></tr>"
+        if not rows:
+            return ""
+        return ("<div class=card><h2>Apps</h2><table><tr><th>App</th><th>What it's for</th><th>Status</th><th>Ticket</th></tr>"
+                f"{rows}</table></div>")
 
     def feed_card(self) -> str:
         e, c = html.escape, self.cfg

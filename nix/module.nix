@@ -54,7 +54,7 @@ let
   } cfg.servatriceSettings);
   feedDir = "/var/lib/ultra-mtg-feed";
   portalConfig = pkgs.writeText "ultra-mtg-portal.json" (builtins.toJSON {
-    inherit (cfg.portal) title port adminGroups apps logoutUrl host;
+    inherit (cfg.portal) title port adminGroups apps logoutUrl host ticketUrl;
     inherit feedDir;
     playHost = cfg.playHost;
     lanHost = cfg.lanHost;
@@ -101,12 +101,20 @@ in
         type = lib.types.listOf (lib.types.submodule {
           options = {
             name = lib.mkOption { type = lib.types.str; };
-            url = lib.mkOption { type = lib.types.str; };
+            url = lib.mkOption { type = lib.types.nullOr lib.types.str; default = null; description = "Where it runs; null until it does."; };
             description = lib.mkOption { type = lib.types.str; default = ""; };
+            status = lib.mkOption { type = lib.types.enum [ "live" "planned" ]; default = "planned"; };
+            ticket = lib.mkOption { type = lib.types.str; default = ""; example = "LAB-9"; };
           };
         });
         default = [ ];
-        description = "Tiles on the hub, one per companion app.";
+        description = "The hub's table of apps, one row each, in this order.";
+      };
+      ticketUrl = lib.mkOption {
+        type = lib.types.str;
+        default = "";
+        description = "Prefix a row's ticket is appended to for its link; empty shows tickets as text.";
+        example = "https://linear.app/example/issue/";
       };
     };
     feed.onCalendar = lib.mkOption {
