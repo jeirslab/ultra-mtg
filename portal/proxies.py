@@ -296,29 +296,31 @@ def build(store, custom, who: str, form: dict, folder: str, lookup=collection, f
 
 # ── page and route ──────────────────────────────────────────────────────────
 
-def hub_card() -> str:
-    return ("<div class=card><h2>Proxy printing</h2><p><a href=/proxies>Turn a deck into a PDF or an MPC order</a>, "
-            "with your art picks and custom cards.</p></div>")
-
-
-def body(decks: list, text: str, link: str, msg: str) -> str:
+def body(decks: list, text: str, link: str, msg: str, own: dict) -> str:
     e = html.escape
-    load = ("<div class=card><h2>Load a deck</h2><form method=get action=/proxies><label>Moxfield or Archidekt link</label>"
-            f"<input type=text name=url value='{e(link)}' size=50> <button>Load</button></form>")
+    load = ("<form class=row method=get action=/proxies><label class=grow>Moxfield or Archidekt link"
+            f"<input type=text name=url value='{e(link)}'></label><button class=plain>Load link</button></form>")
     if decks:
         options = "".join(f"<option value={int(i)}>{e(n)}</option>" for i, n, _ in decks)
-        load += (f"<form method=get action=/proxies><label>Your server decks</label><select name=deck>{options}</select> "
-                 "<button>Load</button></form>")
-    return ("<p class=muted><a href=/>&larr; Portal</a></p><h1>Proxy printing</h1>" + msg + load + "</div>"
-            "<div class=card><h2>Print</h2><form method=post action=/proxies><label>Cards, one per line, like "
-            "<code>4 Lightning Bolt</code></label>"
-            f"<textarea name=list rows=14 cols=48 maxlength=20000 required>{e(text)}</textarea>"
-            "<label>PDF paper</label><select name=paper><option>letter</option><option>a4</option></select>"
-            "<label>PDF bleed</label><select name=bleed><option value=0>none</option><option value=1>1 mm</option>"
-            "<option value=2>2 mm</option></select><br>"
-            "<button name=format value=pdf>Download PDF</button> <button name=format value=mpc>MPC Autofill zip</button>"
-            "<p class=muted>A whole deck takes up to a minute. Print the PDF at 100% (no &quot;fit to page&quot;).</p>"
-            "</form></div>")
+        load += ("<form class=row method=get action=/proxies><label class=grow>Your server decks"
+                 f"<select name=deck>{options}</select></label><button class=plain>Load deck</button></form>")
+    # Custom cards' pictures for the preview; "<" escaped so a card name cannot close the script.
+    data = json.dumps(own).replace("<", "\\u003c")
+    return ("<h1>Proxy printing</h1><p class=lead>A deck list in, a print-ready file out, with your art picks and "
+            "custom cards.</p>" + msg + "<div class='work even'><div class=stack>"
+            f"<section class=card><h2>Load a deck</h2>{load}</section>"
+            "<section class=card><h2>Cards and paper</h2><form method=post action=/proxies>"
+            "<label for=list>Cards, one per line, like <code>4 Lightning Bolt</code></label>"
+            f"<textarea id=list name=list rows=12 maxlength=20000 required>{e(text)}</textarea>"
+            "<div class=row><label class=grow>PDF paper<select name=paper><option>letter</option><option>a4</option></select></label>"
+            "<label class=grow>PDF bleed<select name=bleed><option value=0>none</option><option value=1>1 mm</option>"
+            "<option value=2>2 mm</option></select></label></div>"
+            "<div class=actions><button name=format value=pdf>Download PDF</button>"
+            "<button class=plain name=format value=mpc>MPC Autofill zip</button></div>"
+            "<p class='muted small'>Print the PDF at 100%, not &quot;fit to page&quot;. Proxies are for play among friends.</p>"
+            "</form></section></div><section class=card id=deck-preview aria-label='Deck preview'>"
+            "<noscript><p>The deck preview needs JavaScript; downloading works without it.</p></noscript></section></div>"
+            f"<script type=application/json id=own-cards>{data}</script>")
 
 
 def route(h, store, custom, who: str, post: bool, form: dict, page, fetch_deck) -> None:
@@ -350,13 +352,19 @@ def route(h, store, custom, who: str, post: bool, form: dict, page, fetch_deck) 
                 raise ValueError("No such deck of yours.")
             text = cod_text(rows[0][2])
     except ValueError as ex:
-        msg = f"<div class='msg err'>{html.escape(str(ex))}</div>"
+        msg = f"<div class='msg err' id=say role=status>{html.escape(str(ex))}</div>"
     try:
         decks = server_decks(store, who)
     except Exception as ex:  # noqa: BLE001 - the paste box works without the server's decks
         print(f"portal: proxies: server decks: {ex!r}", file=sys.stderr, flush=True)
         decks = []
-    out = page("Proxy printing", body(decks, text, link, msg)).encode()
+    try:
+        own = {c["name"].lower(): f"/feed/custom/pics/{c['id']}.{c['ext']}"
+               for c in (custom.list_cards() if custom and custom.dir else [])}
+    except Exception as ex:  # noqa: BLE001 - only the preview loses its custom pictures
+        print(f"portal: proxies: custom cards: {ex!r}", file=sys.stderr, flush=True)
+        own = {}
+    out = page("Proxy printing", body(decks, text, link, msg, own)).encode()
     h.send_response(200)
     h.send_header("Content-Type", "text/html; charset=utf-8")
     h.send_header("Content-Length", str(len(out)))

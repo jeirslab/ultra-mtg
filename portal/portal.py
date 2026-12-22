@@ -269,34 +269,35 @@ class Store:
 
 # ── pages ───────────────────────────────────────────────────────────────────
 
-STYLE = """<style>
-:root{color-scheme:light dark;--fg:#1d1d1f;--muted:#6e6e73;--card:#fff;--bg:#f5f5f7;--line:#d2d2d7;--acc:#7a3cff}
-@media(prefers-color-scheme:dark){:root{--fg:#f5f5f7;--muted:#a1a1a6;--card:#1c1c1e;--bg:#000;--line:#38383a}}
-body{font-family:system-ui,sans-serif;background:var(--bg);color:var(--fg);max-width:60rem;margin:0 auto;padding:2rem 1rem}
-h1{margin:.2rem 0 1.5rem} h2{font-size:1.1rem;margin:0 0 .8rem} .muted{color:var(--muted);font-size:.9rem}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:1.2rem;margin-bottom:1rem}
-label{display:block;font-size:.85rem;color:var(--muted);margin-top:.6rem}
-input{padding:.5rem;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit;box-sizing:border-box}
-input[type=text],input[type=password]{width:100%;max-width:22rem}
-button{margin-top:.8rem;padding:.45rem 1rem;border:0;border-radius:8px;background:var(--acc);color:#fff;cursor:pointer}
-button.plain{background:transparent;color:var(--acc);border:1px solid var(--line);margin:0;padding:.25rem .6rem}
-code{background:var(--bg);padding:.1rem .35rem;border-radius:4px}
-.msg{padding:.7rem 1rem;border-radius:8px;margin-bottom:1rem} .ok{background:#d4edda;color:#155724} .err{background:#f8d7da;color:#721c24}
-table{border-collapse:collapse;width:100%;font-size:.9rem} th,td{border-bottom:1px solid var(--line);padding:.45rem;text-align:left;vertical-align:middle}
-.tag{font-size:.75rem;padding:.05rem .45rem;border-radius:.6rem;background:#cfe2ff;color:#084298} .tag.off{background:#f8d7da;color:#721c24}
-form.inline{display:inline;margin:0} form.inline input{width:9rem;padding:.25rem}
-details summary{cursor:pointer;color:var(--acc)}
-</style>"""
+# The one look: static/ beside this file, served to signed-in players under /static/.
+STATIC_DIR = os.path.join(os.path.dirname(os.path.realpath(__file__)), "static")
+STATIC = {"portal.css": "text/css; charset=utf-8", "portal.js": "text/javascript; charset=utf-8",
+          "font.css": "text/css; charset=utf-8", "OFL.txt": "text/plain; charset=utf-8"}
+NAV = [("/", "Home", ""), ("/art", "Card art", "Card art"), ("/custom", "Custom cards", "Custom cards"),
+       ("/proxies", "Proxies", "Proxy printing"), ("/card-maker", "Card maker", "AI card maker"), ("/web/", "Play", "")]
+
+
+def _asset(name: str) -> str:
+    """The file's URL, changing with its content so browsers may keep it."""
+    with open(os.path.join(STATIC_DIR, name), "rb") as f:
+        return f"/static/{name}?v={hashlib.sha256(f.read()).hexdigest()[:10]}"
 
 
 def page(title: str, body: str) -> str:
+    current = next((href for href, _, t in NAV if t == title), "/" if title == "ultra-mtg" else "")
+    nav = "".join(f"<a href={href}{' aria-current=page' if href == current else ''}>{label}</a>" for href, label, _ in NAV)
+    # same-origin: other sites learn nothing from the Referer, and our own POSTs keep a real Origin.
     return ("<!doctype html><html lang=en><head><meta charset=utf-8>"
-            "<meta name=viewport content='width=device-width,initial-scale=1'>"
-            f"<title>{html.escape(title)}</title>{STYLE}</head><body>{body}</body></html>")
+            "<meta name=viewport content='width=device-width,initial-scale=1'><meta name=referrer content=same-origin>"
+            f"<title>{html.escape(title)}</title><link rel=icon href='data:,'>"
+            f"<link rel=stylesheet href='{_asset('font.css')}'><link rel=stylesheet href='{_asset('portal.css')}'>"
+            f"<script src='{_asset('portal.js')}' defer></script></head><body><a class=skip href=#main>Skip to content</a>"
+            f"<header class=top><div><a class=brand href=/>ultra-mtg</a><nav aria-label=Main>{nav}</nav></div></header>"
+            f"<main id=main>{body}</main></body></html>")
 
 
 def note(kind: str, text: str) -> str:
-    return f"<div class='msg {kind}'>{html.escape(text)}</div>" if text else ""
+    return f"<div class='msg {kind}' id=say role=status>{html.escape(text)}</div>" if text else ""
 
 
 def pw_fields(confirm: bool = True) -> str:
@@ -320,32 +321,38 @@ class Portal:
         c = self.cfg
         name = self.store.link_of(who)
         e = html.escape
+        room = c.get("roomName")
         if name:
-            acct = (f"<p>Your Cockatrice account is <b>{e(name)}</b>. <a href=/web/><b>Play in your browser</b></a> "
-                    "(signs you in; if you close the tab mid-game, open it again to go back to the game).</p>"
-                    f"<p class=muted>In Cockatrice: <i>Connect</i>, host <code>{e(c['playHost'])}</code>, port <code>443</code> "
-                    f"(websocket), or <code>{e(c['lanHost'])}:4747</code> at home. Log in as <code>{e(name)}</code>.</p>"
+            acct = ("<h2>Play</h2>" + (f"<p>Games are in the <b>{e(room)}</b> room.</p>" if room else "") +
+                    "<div class=actions><a class=button href=/web/>Play in your browser</a>"
+                    + ("<a class='button plain' href=/ai/>Play against the AI</a>" if c.get("aiUrl") else "") + "</div>"
+                    f"<p class='muted small'>Signs you in as <b>{e(name)}</b>. If you close the tab mid-game, open it again "
+                    "to get back to your game. Against the AI, your saved server decks are copied over first.</p>"
+                    "<details><summary>Play from the desktop app instead</summary>"
+                    "<p>In Cockatrice choose <i>Connect</i>, use port <code>443</code> (websocket) and log in as "
+                    f"<code>{e(name)}</code>. The host:</p><div class=copy data-copy><code>{e(c['playHost'])}</code></div>"
+                    f"<p class='muted small'>At home, <code>{e(c['lanHost'])}:4747</code> works too.</p></details>"
                     "<details><summary>Change your Cockatrice password</summary>"
                     "<form method=post action=/account/password>" + pw_fields() + "<button>Change password</button></form></details>")
         else:
             suggested = who if valid_name(who) else ""
-            acct = ("<p>You don't have a Cockatrice account linked yet.</p>"
-                    "<form method=post action=/account/create><h2>Create one</h2>"
-                    f"<label>Cockatrice name ({MIN_NAME}&ndash;{MAX_NAME} letters, digits, _ . -)</label>"
-                    f"<input type=text name=name value='{e(suggested)}' required>" + pw_fields() +
+            acct = ("<h2>Make your Cockatrice account</h2><p>You need one before you can sit down at a table.</p>"
+                    "<form method=post action=/account/create>"
+                    f"<label>Cockatrice name ({MIN_NAME}&ndash;{MAX_NAME} letters, digits, _ . -)"
+                    f"<input type=text name=name value='{e(suggested)}' autocomplete=username required></label>" + pw_fields() +
                     "<button>Create account</button></form>"
                     "<details><summary>I already have a Cockatrice account on this server</summary>"
                     "<form method=post action=/account/link>"
-                    "<label>Cockatrice name</label><input type=text name=name required>"
-                    "<label>Its current password</label><input type=password name=password autocomplete=current-password required>"
+                    "<label>Cockatrice name<input type=text name=name required></label>"
+                    "<label>Its current password<input type=password name=password autocomplete=current-password required></label>"
                     "<button>Link it</button></form></details>")
-        feed = self.feed_card()
-        settings = self.settings_card(who)
-        apps = self.apps_table()
-        admin = "<p><a href=/admin>User admin</a></p>" if is_admin else ""
+        admin = "<p><a href=/admin>Manage accounts</a></p>" if is_admin else ""
         return page(c["title"],
-                    f"<p class=muted>Signed in as <b>{e(display or who)}</b> &middot; <a href='{e(c['logoutUrl'])}'>Sign out</a></p>"
-                    f"<h1>{e(c['title'])}</h1>{msg}{apps}<div class=card><h2>Cockatrice</h2>{acct}</div>{ai.card(c)}{settings}{art.hub_card(self.store, c, who)}{proxies.hub_card()}{feed}{self.custom.hub_card()}{self.maker.hub_card()}" + admin)
+                    f"<h1>Hi {e(display or who)}, pull up a chair.</h1>"
+                    f"<p class=lead>Signed in as {e(who)}. <a href='{e(c['logoutUrl'])}'>Sign out</a></p>{msg}"
+                    f"<div class=work><div class=stack><section class='card play'>{acct}</section>{self.apps_table()}"
+                    f"{art.hub_card(self.store, c, who)}{self.feed_card()}</div>"
+                    f"<div class=stack>{self.settings_card(who)}{admin}</div></div>")
 
     def apps_table(self) -> str:
         e, c = html.escape, self.cfg
@@ -361,8 +368,8 @@ class Portal:
             rows += f"<tr><td>{name}</td><td class=muted>{e(a.get('description', ''))}</td><td>{status}</td><td>{ticket}</td></tr>"
         if not rows:
             return ""
-        return ("<div class=card><h2>Apps</h2><table><tr><th>App</th><th>What it's for</th><th>Status</th><th>Ticket</th></tr>"
-                f"{rows}</table></div>")
+        return ("<section class=card><h2>What you can do</h2><table class=apps><tr><th>App</th><th>What it's for</th><th>Status</th><th>Ticket</th></tr>"
+                f"{rows}</table></section>")
 
     def web_session(self, who: str) -> dict:
         """What the Webatrice build reads at start: this server, and the player's login if they have an account.
@@ -377,15 +384,15 @@ class Portal:
 
     def settings_card(self, who: str) -> str:
         e, saved, fields = html.escape, self.store.settings_of(who), ""
-        for k, label, app, _pattern, help_, link in SETTINGS:
+        for k, label, _app, _pattern, help_, link in SETTINGS:
             v = saved.get(k, "")
             now = f" Now: <a href='{e(link.format(v=urllib.parse.quote(v)))}'>{e(v)}</a>." if v else ""
-            fields += (f"<label>{e(label)} <span class=muted>(for {e(app)})</span></label>"
-                       f"<input type=text name={k} value='{e(v)}'><p class=muted>{e(help_)}{now}</p>")
-        return ("<div class=card><h2>Settings</h2><p class=muted>What the apps need from you. "
-                "<a href='https://moxfield.com'>Moxfield</a> is where your decks live; leave a field empty to clear it.</p>"
-                f"<form method=post action=/settings>{fields}<button>Save settings</button></form>"
-                + (self.moxfield.card(who) if self.moxfield else "") + "</div>")
+            fields += (f"<label>{e(label)}<input type=text name={k} value='{e(v)}' autocomplete=off></label>"
+                       f"<p class='muted small'>{e(help_)}{now}</p>")
+        return ("<section class=card><h2>Your decks</h2>"
+                + (self.moxfield.card(who) if self.moxfield else "") +
+                f"<form method=post action=/settings>{fields}<button class=plain>Save username</button></form>"
+                "<p class='muted small'>Leave it empty to stop syncing.</p></section>")
 
     def settings_post(self, who: str, form: dict) -> tuple:
         for k, label, _app, pattern, *_ in SETTINGS:
@@ -405,12 +412,11 @@ class Portal:
             status = f"MTGJSON {e(str(m['version']))}, updated {e(time.strftime('%Y-%m-%d', time.gmtime(m['updated'])))}."
         except (OSError, ValueError, KeyError):
             status = "Not downloaded yet; it refreshes daily."
-        return ("<div class=card><h2>Card database</h2>"
-                f"<p class=muted>{status} New sets appear here within a day of MTGJSON.</p>"
+        return ("<section class=card><h2>New sets in desktop Cockatrice</h2>"
                 "<p>Once, in Cockatrice: <i>Help &rarr; Check for Card Updates...</i>, then put this in <i>Download URL</i>:</p>"
-                f"<p><code>{e(url)}</code></p>"
-                "<p class=muted>Cockatrice remembers it. Under <i>Settings &rarr; General</i>, set <i>Check for card database "
-                "updates on startup</i> to update automatically and <i>every</i> to 1 day.</p></div>")
+                f"<div class=copy data-copy><code>{e(url)}</code></div>"
+                f"<p class='muted small'>{status} New sets appear within a day of MTGJSON. Under <i>Settings &rarr; General</i>, "
+                "set <i>Check for card database updates on startup</i> to update by itself, every 1 day.</p></section>")
 
     def account_post(self, path: str, who: str, email: str, form: dict) -> tuple:
         name = form.get("name", "").strip()
@@ -453,22 +459,23 @@ class Portal:
         for name, adm, active, reg, owner in self.store.users():
             n = e(name)
 
-            def btn(action, label):
+            def btn(action, label, ask=""):
+                ask = f' data-confirm="{ask} {n}?"' if ask else ""
                 return (f"<form class=inline method=post action=/admin><input type=hidden name=action value={action}>"
-                        f"<input type=hidden name=name value='{n}'><button class=plain>{label}</button></form> ")
+                        f"<input type=hidden name=name value='{n}'><button class=plain{ask}>{label}</button></form> ")
             tags = ("<span class=tag>admin</span> " if adm else "") + ("" if active else "<span class='tag off'>banned</span>")
             rows += (f"<tr><td>{n}</td><td>{e(owner or '')}</td><td>{tags}</td><td>{e(str(reg))}</td><td>"
                      + (btn("demote", "unadmin") if adm else btn("promote", "make admin"))
-                     + (btn("unban", "unban") if not active else btn("ban", "ban"))
-                     + btn("delete", "delete")
+                     + (btn("unban", "unban") if not active else btn("ban", "ban", "Ban"))
+                     + btn("delete", "delete", "Delete the account")
                      + f"<form class=inline method=post action=/admin><input type=hidden name=action value=setpw>"
-                       f"<input type=hidden name=name value='{n}'><input type=password name=password placeholder='new password' "
+                       f"<input type=hidden name=name value='{n}'><input type=password name=password placeholder='new password' aria-label='New password for {n}' "
                        f"autocomplete=new-password required> <button class=plain>set password</button></form></td></tr>")
         return page("Cockatrice admin",
-                    f"<p class=muted><a href=/>&larr; Portal</a> &middot; signed in as <b>{e(who)}</b></p>"
-                    f"<h1>Cockatrice accounts</h1>{msg}<div class=card><table>"
-                    "<tr><th>Cockatrice</th><th>Authentik</th><th></th><th>Registered</th><th>Actions</th></tr>"
-                    f"{rows}</table></div>")
+                    f"<h1>Cockatrice accounts</h1><p class=lead>Signed in as {e(who)}.</p>{msg}"
+                    "<section class='card wide'><div data-filter='.wide tr+tr' data-placeholder='Find a player'></div><table>"
+                    "<tr><th>Cockatrice</th><th>Authentik</th><th>Flags</th><th>Registered</th><th>Actions</th></tr>"
+                    f"{rows}</table></section>")
 
     def admin_post(self, form: dict) -> tuple:
         action, name = form.get("action", ""), form.get("name", "").strip()
@@ -533,6 +540,11 @@ def make_handler(portal: Portal):
             self.end_headers()
             self.wfile.write(b)
 
+        def _static(self, name: str) -> None:
+            if name not in STATIC or not self._file(os.path.join(STATIC_DIR, name), STATIC[name],
+                                                    "private, max-age=31536000, immutable"):
+                self._send(404, page("Not found", "<p><a href=/>Portal</a></p>"))
+
         def _file(self, path: str, ctype: str, cache: str) -> bool:
             try:
                 f = open(path, "rb")
@@ -590,6 +602,8 @@ def make_handler(portal: Portal):
                         return self._send(403, page("Forbidden", "<p>Admins only.</p>"))
                     msg = note(*portal.admin_post(form)) if post else ""
                     return self._send(200, portal.admin(who, msg))
+                if path.startswith("/static/") and not post:
+                    return self._static(path.removeprefix("/static/"))
                 if path == "/proxies":
                     return proxies.route(self, portal.store, portal.custom, who, post, form, page, fetch_deck)
                 if path == "/custom":

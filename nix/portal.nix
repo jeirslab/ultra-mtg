@@ -6,6 +6,7 @@ let
 in
 runCommand "ultra-mtg-portal" { nativeBuildInputs = [ makeWrapper ]; meta.mainProgram = "ultra-mtg-portal"; } ''
   mkdir -p $out/share/ultra-mtg $out/bin
+  cp -r ${../portal/static} $out/share/ultra-mtg/static
   cp ${../portal/portal.py} $out/share/ultra-mtg/portal.py
   cp ${../portal/custom_cards.py} $out/share/ultra-mtg/custom_cards.py
   cp ${../portal/card_maker.py} $out/share/ultra-mtg/card_maker.py

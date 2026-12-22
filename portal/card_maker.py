@@ -291,28 +291,25 @@ class CardMaker:
         except (MakerError, custom_cards.CardError) as ex:
             return "err", str(ex)
 
-    def hub_card(self) -> str:
-        if not self.cfg:
-            return ""
-        return (f"<div class=card><h2>AI card maker</h2><p>{self.status_tag()}</p>"
-                "<p class=muted>Describe a silly card, get it written and drawn.</p>"
-                "<p><a href=/card-maker>Make a card</a></p></div>")
-
     def page(self, who: str) -> str:
-        e, draft, preview = html.escape, self.drafts.get(who), ""
-        status = ""
+        e, draft = html.escape, self.drafts.get(who)
+        on, status = True, ""
         if self.cfg:
-            status = f"<p>{self.status_tag()}" + ("" if self.available() else
-                                                  " The AI is off right now. Ask an admin to start it.") + "</p>"
+            on = self.available()
+            status = f"<p>Card maker: {self.status_tag()}" + ("" if on else
+                                                            ". The AI is off right now. Ask an admin to start it.") + "</p>"
+        preview = "<p class=muted>Your card appears here. Nothing is shared until you save it.</p>"
         if draft:
             data = base64.b64encode(draft["image"]).decode()
-            preview = (f"<div class=card><img src='data:image/jpeg;base64,{data}' width=372 alt='{e(draft['card']['name'])}'>"
+            preview = (f"<img class=made src='data:image/jpeg;base64,{data}' alt='{e(draft['card']['name'])}'>"
                        "<form method=post action=/card-maker><input type=hidden name=action value=save>"
-                       f"<input type=hidden name=draft value={draft['id']}><label>Name</label>"
-                       f"<input type=text name=name maxlength={CAPS['name']} value='{e(draft['card']['name'])}'><br>"
-                       "<button>Save to the shared set</button></form></div>")
-        return ("<p class=muted><a href=/>&larr; Portal</a> &middot; <a href=/custom>Custom cards</a></p><h1>AI card maker</h1>"
-                f"{status}<div class=card><form method=post action=/card-maker><label>What should the card be?</label>"
-                f"<textarea name=prompt rows=3 cols=50 maxlength={MAX_PROMPT} required>{e(draft['prompt'] if draft else '')}"
-                "</textarea><br><button>Make it</button></form>"
-                "<p class=muted>Takes a minute or two; leave the page open.</p></div>" + preview)
+                       f"<input type=hidden name=draft value={draft['id']}><label>Name"
+                       f"<input type=text name=name maxlength={CAPS['name']} value='{e(draft['card']['name'])}'></label>"
+                       "<button>Save to the shared set</button></form>")
+        return ("<h1>AI card maker</h1><p class=lead>Describe a silly card and get it written and drawn.</p>"
+                f"<div class='work even' id=maker><section class=card>{status}<form method=post action=/card-maker data-slow>"
+                f"<label for=prompt>What should the card be?</label><textarea id=prompt name=prompt rows=4 maxlength={MAX_PROMPT} "
+                "placeholder='A goose who is very disappointed in your mana base' required>"
+                f"{e(draft['prompt'] if draft else '')}</textarea><button{'' if on else ' disabled'}>Make it</button></form>"
+                "<p class='muted small'>Takes a minute or two; leave the page open.</p></section>"
+                f"<section class=card id=draft><h2>Preview</h2>{preview}</section></div>")

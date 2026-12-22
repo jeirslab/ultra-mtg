@@ -292,8 +292,9 @@ class Hub:
         if not username:
             return ""
         line = f"Last sync {last[1]:%Y-%m-%d %H:%M} UTC: {last[0]}" if last else "Not synced yet; it also runs daily."
-        return ("<form method=post action=/moxfield/sync><button>Sync now</button></form>"
-                f"<p class=muted>{html.escape(line)} Decks appear in the <i>{FOLDER}</i> folder of your server decks.</p>")
+        return (f"<p data-sync role=status>{html.escape(line)}</p>"
+                "<form method=post action=/moxfield/sync><button>Sync now</button></form>"
+                f"<p class='muted small'>Your decks land in the <i>{FOLDER}</i> folder of your server decks.</p>")
 
     def post(self, who: str) -> tuple:
         with self.guard:

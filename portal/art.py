@@ -262,50 +262,55 @@ def hub_card(store, cfg: dict, who: str) -> str:
     q = getattr(store, "_q", None)
     if not q:
         return ""
-    return ("<div class=card><h2>Card art</h2><p><a href=/art><b>Pick the art you see</b></a>. Webatrice uses your "
-            "picks by itself (reload it once).</p><p>In Cockatrice, once: <i>Settings &rarr; Card Sources &rarr; "
-            "Add URL</i>, paste this and move it to the top:</p>"
-            f"<p><code>{html.escape(template_url(q, cfg, who))}</code></p>"
-            "<p class=muted>Keep it to yourself: it is your own link. After changing a pick, desktop Cockatrice shows "
-            "it within an hour of a restart (or at once after <i>Delete downloaded images</i>).</p></div>")
+    return ("<section class=card><h2>Your art in desktop Cockatrice</h2><p>Webatrice uses your "
+            "<a href=/art>art picks</a> by itself (reload it once). In Cockatrice, once: <i>Settings &rarr; Card Sources "
+            "&rarr; Add URL</i>, paste this and move it to the top:</p>"
+            f"<div class=copy data-copy><code>{html.escape(template_url(q, cfg, who))}</code></div>"
+            "<p class='muted small'>Keep it to yourself: it is your own link. After changing a pick, desktop Cockatrice shows "
+            "it within an hour of a restart (or at once after <i>Delete downloaded images</i>).</p></section>")
 
 
 def picker(q, cfg: dict, who: str, text: str, source: str, pageno: int, msg: str) -> str:
     e, names = html.escape, sources(cfg)
     source = source if source in names else next(iter(names), "")
-    out = ("<p class=muted><a href=/>&larr; Portal</a></p><h1>Card art</h1>" + msg +
-           "<div class=card><form method=get action=/art><label>Card name</label>"
-           f"<input type=text name=card value='{e(text)}' required> ")
+    out = ("<h1>Card art</h1><p class=lead>Pick the printing you see for a card. Only your screen changes.</p>" + msg +
+           "<form class='card row' method=get action=/art><label class=grow>Card name"
+           f"<input type=text name=card value='{e(text)}' data-autocomplete required></label>")
     if len(names) > 1:
-        out += "<select name=source>" + "".join(
-            f"<option{' selected' if n == source else ''}>{e(n)}</option>" for n in names) + "</select> "
-    out += "<button>Search</button></form></div>"
+        out += "<label>Source<select name=source>" + "".join(
+            f"<option{' selected' if n == source else ''}>{e(n)}</option>" for n in names) + "</select></label>"
+    out += "<button>Search</button></form>"
+    found = ""
     if text and source:
         try:
             name, arts, more = names[source].search(text, pageno)
             mine = q("ultra_mtg", "SELECT art_id FROM art_choice WHERE authentik_user=%s AND card=%s", (who, name))[1]
             current = mine[0][0] if mine else None
             tiles = "".join(
-                "<form method=post action=/art style='width:146px;margin:0'>"
+                f"<li{' class=current' if a.id == current else ''}><form method=post action=/art>"
                 f"<input type=hidden name=source value='{e(source)}'><input type=hidden name=id value='{e(a.id)}'>"
-                f"<img src='{e(a.thumb)}' alt='{e(a.label)}' loading=lazy width=146 height=204 style='border-radius:7px'>"
-                f"<div class=muted>{e(a.label)}</div>"
-                + ("<span class=tag>yours</span>" if a.id == current else "<button>Use this</button>") + "</form>"
+                f"<img src='{e(a.thumb)}' alt='{e(a.label)}' loading=lazy width=146 height=204>"
+                f"<p>{e(a.label)}</p><button class='use plain'>Use this</button><span class=yours>Your pick</span></form></li>"
                 for a in arts)
             nav = " ".join(
-                f"<a href='/art?{e(urllib.parse.urlencode({'card': name, 'source': source, 'page': n}))}'>{label}</a>"
-                for n, label, show in ((pageno - 1, "&larr; Newer", pageno > 1), (pageno + 1, "Older &rarr;", more)) if show)
-            out += (f"<div class=card><h2>{e(name)}</h2><div style='display:flex;flex-wrap:wrap;gap:1rem'>"
-                    f"{tiles or 'No images.'}</div><p>{nav}</p></div>")
+                f"<a class='button plain' href='/art?{e(urllib.parse.urlencode({'card': name, 'source': source, 'page': n}))}'>{label}</a>"
+                for n, label, show in ((pageno - 1, "Newer printings", pageno > 1), (pageno + 1, "Older printings", more)) if show)
+            found = (f"<div class=work><section class=card><h2>{e(name)}</h2>"
+                     "<div data-filter='[data-prints] li' data-placeholder='Filter by set, borderless, full art'></div>"
+                     + (f"<ul class=tiles data-prints>{tiles}</ul>" if tiles else "<p>No images for this card.</p>")
+                     + f"<div class=actions>{nav}</div></section><aside class='card sticky preview side' aria-label=Preview></aside></div>")
         except ValueError as ex:
-            out += f"<div class='msg err'>{e(str(ex))}</div>"
-    rows = "".join(
-        f"<tr><td><a href='/art?{e(urllib.parse.urlencode({'card': card, 'source': src}))}'>{e(card)}</a></td><td>"
-        "<form class=inline method=post action=/art>"
-        f"<input type=hidden name=forget value='{e(card)}'><button class=plain>use default</button></form></td></tr>"
-        for card, src in q("ultra_mtg", "SELECT DISTINCT card, source FROM art_choice WHERE authentik_user=%s ORDER BY card", (who,))[1])
-    out += f"<div class=card><h2>Your picks</h2><table>{rows}</table></div>" if rows else ""
-    return out
+            found = f"<div class='msg err' role=status>{e(str(ex))}</div>"
+    rows = ""
+    for card, src, url in q("ultra_mtg", "SELECT card, source, MIN(url) FROM art_choice WHERE authentik_user=%s"
+                            " GROUP BY card, source ORDER BY card", (who,))[1]:
+        link = e("/art?" + urllib.parse.urlencode({"card": card, "source": src}))
+        rows += (f"<li><img class=pic src='{e(url.replace('/large/', '/small/'))}' alt='' loading=lazy>"
+                 f"<a href='{link}'>{e(card)}</a><form method=post action=/art>"
+                 f"<input type=hidden name=forget value='{e(card)}'><button class=plain>Use default</button></form></li>")
+    picks = (f"<h2>Your picks</h2><ul class=picks>{rows}</ul>" if rows else
+             "<h2>No picks yet</h2><p class=muted>Search a card above and choose the printing you like.</p>")
+    return out + found + f"<section class='card gap' id=picks>{picks}</section>"
 
 
 def _send(h, code: int, body: bytes, ctype: str, cache: str = "no-store") -> None:
@@ -360,7 +365,7 @@ def signed_in(h, store, cfg: dict, who: str, path: str, post: bool, form: dict, 
         q, msg, text, source = store._q, "", query.get("card", "")[:150], query.get("source", "")
         if post and form.get("forget"):
             forget(q, who, form["forget"])
-            msg = "<div class='msg ok'>Back to the default art.</div>"
+            msg = "<div class='msg ok' id=say role=status>Back to the default art.</div>"
         elif post:
             source = form.get("source", "")
             try:
@@ -369,9 +374,9 @@ def signed_in(h, store, cfg: dict, who: str, path: str, post: bool, form: dict, 
                 picked = sources(cfg)[source].pick(form.get("id", ""))
                 save(q, who, source, form["id"], picked)
                 text = picked.card
-                msg = f"<div class='msg ok'>Saved your art for {html.escape(picked.card)}.</div>"
+                msg = f"<div class='msg ok' id=say role=status>Saved your art for {html.escape(picked.card)}.</div>"
             except ValueError as ex:
-                msg = f"<div class='msg err'>{html.escape(str(ex))}</div>"
+                msg = f"<div class='msg err' id=say role=status>{html.escape(str(ex))}</div>"
         n = query.get("page", "1")
         pageno = min(int(n), 100) if n.isdecimal() and int(n) > 0 else 1
         _send(h, 200, page("Card art", picker(q, cfg, who, text, source, pageno, msg)).encode(), "text/html; charset=utf-8")

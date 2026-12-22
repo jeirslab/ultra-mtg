@@ -97,7 +97,6 @@ class Maker(Base):
         self.m.cfg = {**self.m.cfg, "comfyUrl": "http://127.0.0.1:1"}
         self.assertIn("art machine is off", self.m.post("a", {"prompt": "goose"})[1])
         self.assertEqual(Fake.seen, [])  # the LLM is not woken for nothing
-        self.assertEqual(cm.CardMaker(self.c, {}).hub_card(), "")
 
     def test_available(self):
         app = portal.Portal(SqliteStore(), {**self.cfg, "apps": [{"name": "Maker", "status": "live", "url": "https://x/card-maker"}, {"name": "no link", "status": "live", "url": None}]})

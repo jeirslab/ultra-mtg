@@ -64,6 +64,7 @@ let
   portalConfig = pkgs.writeText "ultra-mtg-portal.json" (builtins.toJSON (cfg.portal.extraConfig // {
     inherit (cfg.portal) title port adminGroups apps logoutUrl host ticketUrl artSources;
     inherit feedDir;
+    inherit (cfg) roomName;
     customDir = "/var/lib/ultra-mtg-custom";
     customMaxPerUser = cfg.customCards.maxPerUser;
     cardMaker = if cfg.cardMaker.enable then { inherit (cfg.cardMaker) llmUrl llmModel comfyUrl; } else null;

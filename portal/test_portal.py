@@ -195,6 +195,11 @@ class Http(unittest.TestCase):
              "Content-Type": "application/x-www-form-urlencoded"}
         self.assertEqual(self.req("POST", "/account/password", h, "password=x"), 403)           # cross-site
         self.assertEqual(self.req("GET", "/healthz", {}), 200)
+        me = {"X-Authentik-Username": "eve"}
+        for name in portal.STATIC:
+            self.assertEqual(self.req("GET", "/static/" + name, me), 200)
+        self.assertEqual(self.req("GET", "/static/../portal.py", me), 404)                       # only the look's files
+        self.assertEqual(self.req("GET", "/static/portal.css", {}), 403)
 
     def test_web(self):
         me = {"X-Authentik-Username": "eve"}

@@ -272,50 +272,50 @@ class CustomCards:
 
     # ── pages ───────────────────────────────────────────────────────────────
 
-    def hub_card(self) -> str:
-        if not self.dir:
-            return ""
-        return ("<div class=card><h2>Custom cards</h2><p class=muted>Upload your own cards and sets for everyone.</p>"
-                "<p><a href=/custom>Custom cards</a></p></div>")
-
     def page(self, who: str, is_admin: bool) -> str:
-        e, rows = html.escape, ""
+        e, tiles = html.escape, ""
         for c in self.list_cards(include_hidden=True):
             mine = c["owner"] == who
             if c["hidden"] and not (mine or is_admin):
                 continue
 
-            def btn(action, label):
-                return (f"<form class=inline method=post action=/custom><input type=hidden name=action value={action}>"
-                        f"<input type=hidden name=id value={c['id']}><button class=plain>{label}</button></form> ")
-            img = ("<span class='tag off'>hidden</span>" if c["hidden"] else
-                   f"<img src='/feed/custom/pics/{c['id']}.{c['ext']}' width=80 loading=lazy alt=''>")
-            actions = (btn("delete", "delete") if mine or is_admin else "") + \
-                (btn("unhide", "unhide") if c["hidden"] else btn("hide", "hide")) * is_admin
-            rows += (f"<tr><td>{img}</td><td><b>{e(c['name'])}</b> {e(c['mana_cost'])}<br>{e(c['type_line'])} {e(c['pt'])}"
-                     f"<br><span class=muted>{e(c['text'])}</span></td><td>{e(c['set_code'])}</td>"
-                     f"<td>{e(c['owner'])}</td><td>{actions}</td></tr>")
-        inputs = "".join(f"<label>{label}</label><input type=text name={k} maxlength={LIMITS.get(k, 5)}{req}>"
+            def btn(action, label, ask=""):
+                ask = f" data-confirm='{ask}'" if ask else ""
+                return (f"<form method=post action=/custom><input type=hidden name=action value={action}>"
+                        f"<input type=hidden name=id value={c['id']}><button class=plain{ask}>{label}</button></form>")
+            img = ("<div class=noimg>Hidden</div>" if c["hidden"] else
+                   f"<img class=pic src='/feed/custom/pics/{c['id']}.{c['ext']}' loading=lazy alt=''>")
+            actions = (btn("delete", "Delete", "Delete this card for everyone?") if mine or is_admin else "") + \
+                (btn("unhide", "Unhide") if c["hidden"] else btn("hide", "Hide")) * is_admin
+            tiles += (f"<li>{img}<h3>{e(c['name'])} {e(c['mana_cost'])}</h3><p>{e(c['type_line'])} {e(c['pt'])}<br>"
+                      f"{e(c['text'])}<br>{e(c['set_code'])}, by {e(c['owner'])}</p><div class=actions>{actions}</div></li>")
+        inputs = "".join(f"<label>{label}<input type=text name={k} maxlength={LIMITS.get(k, 5)}{req}></label>"
                          for k, label, req in (("name", "Name", " required"), ("mana_cost", "Mana cost, like 2WW", ""),
                                                ("type_line", "Type, like Creature — Elf", ""),
                                                ("pt", "Power/toughness, like 2/3", ""),
                                                ("set_code", f"Set code (empty: {DEFAULT_SET})", "")))
-        file_form = "<form method=post action=/custom enctype=multipart/form-data>"
-        return (f"<p class=muted><a href=/>&larr; Portal</a></p><h1>Custom cards</h1>"
-                "<div class=card><p>Cockatrice gets these with its card update: once, set the <i>token</i> Download URL "
-                f"in that wizard to <code>{e(self.base.replace('custom/pics/', 'tokens.xml'))}</code>. "
-                "Webatrice loads them by itself.</p></div>"
-                f"<div class=card><h2>Add a card</h2>{file_form}<input type=hidden name=action value=add>{inputs}"
-                "<label>Rules text</label><textarea name=text rows=4 cols=40 maxlength=2000></textarea>"
-                f"<label>Card image (PNG or JPEG, up to {MAX_IMAGE >> 20} MiB)</label>"
-                "<input type=file name=image accept='image/png,image/jpeg' required><br><button>Upload card</button></form></div>"
-                f"<div class=card><h2>Add a set</h2>{file_form}<input type=hidden name=action value=zip>"
-                "<label>A zip with one Cockatrice .xml and an image per card, named like the card "
-                f"(up to {MAX_UPLOAD >> 20} MiB)</label><input type=file name=zip accept=.zip required>"
-                "<label>Set code (empty: the XML's)</label><input type=text name=set_code maxlength=5>"
-                "<br><button>Upload set</button></form></div>"
-                "<div class=card><table><tr><th></th><th>Card</th><th>Set</th><th>By</th><th></th></tr>"
-                f"{rows}</table></div>")
+        file_form = "method=post action=/custom enctype=multipart/form-data"
+        gallery = (f"<div data-filter='.pics li' data-placeholder='Find a card'></div><ul class='tiles pics'>{tiles}</ul>"
+                   if tiles else "<p class=muted>No custom cards yet. Yours can be the first.</p>")
+        return ("<h1>Custom cards</h1><p class=lead>Upload your own cards and sets; everyone at the table gets them. "
+                "Or <a href=/card-maker>let the card maker draw one</a>.</p>"
+                f"<div class=work><section class=card><h2>Add a card</h2><form {file_form} data-card>"
+                "<input type=hidden name=action value=add>"
+                f"<label>Card image (PNG or JPEG, up to {MAX_IMAGE >> 20} MiB)"
+                f"<input type=file name=image accept='image/png,image/jpeg' data-max={MAX_IMAGE} required></label>{inputs}"
+                "<label>Rules text<textarea name=text rows=4 maxlength=2000></textarea></label>"
+                "<button>Upload card</button></form>"
+                f"<details><summary>Add a whole set from a zip</summary><form {file_form}><input type=hidden name=action value=zip>"
+                f"<label>A zip with one Cockatrice .xml and an image per card, named like the card (up to {MAX_UPLOAD >> 20} MiB)"
+                f"<input type=file name=zip accept=.zip data-max={MAX_UPLOAD - 4096} required></label>"
+                "<label>Set code (empty: the XML's)<input type=text name=set_code maxlength=5></label>"
+                "<button>Upload set</button></form></details></section>"
+                "<aside class='card sticky' id=card-preview aria-label='Card preview'><noscript><p>Your card shows up in the "
+                "list below after the upload.</p></noscript></aside></div>"
+                f"<section class='card gap'><h2>The shared cards</h2>{gallery}</section>"
+                "<section class='card gap'><h2>Get them in desktop Cockatrice</h2><p>Once: in the card "
+                "update, set the <i>token</i> Download URL to this. Webatrice loads them by itself.</p>"
+                f"<div class=copy data-copy><code>{e(self.base.replace('custom/pics/', 'tokens.xml'))}</code></div></section>")
 
     def post(self, who: str, is_admin: bool, form: dict) -> tuple:
         action = form.get("action", "")
