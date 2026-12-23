@@ -197,6 +197,8 @@ in
       after = [ "network.target" "mysql.service" ];
       requires = [ "mysql.service" ];
       wantedBy = [ "multi-user.target" ];
+      # One public event log per game, <game id>.jsonl (match-log.patch); the plugin's board history reads it.
+      environment.ULTRA_MTG_MATCH_LOG_DIR = "/var/lib/servatrice/matches";
       serviceConfig = {
         User = "servatrice";
         Group = "servatrice";

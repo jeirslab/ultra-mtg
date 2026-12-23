@@ -25,7 +25,8 @@
           export ULTRA_MTG_FONTS=${pkgs.dejavu_fonts}/share/fonts/truetype
           cp -r ${./portal}/. . && ${pkgs.python3.withPackages (ps: [ ps.pillow ps.reportlab ])}/bin/python3 -m unittest -v test_portal test_feed test_custom_cards test_proxies test_friends test_card_maker test_moxfield test_ai test_plugin && touch $out
         '';
-        command-zone = pkgs.callPackage ./nix/command-zone.nix { inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) servatrice; };
+        command-zone = pkgs.callPackage ./nix/protocol-test.nix { inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) servatrice; test = "command_zone"; };
+        match-log = pkgs.callPackage ./nix/protocol-test.nix { inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) servatrice; test = "match_log"; };
         mtg-mcp = pkgs.runCommand "ultra-mtg-mcp-tests" { } ''
           cp ${./portal}/*mtg_mcp.py . && HOME=$TMPDIR SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt ${self.packages.${pkgs.stdenv.hostPlatform.system}.mtg-mcp.py}/bin/python3 -m unittest -v test_mtg_mcp && touch $out
         '';

@@ -1,0 +1,112 @@
+diff --git a/libcockatrice_network/libcockatrice/network/server/remote/game/server_game.cpp b/libcockatrice_network/libcockatrice/network/server/remote/game/server_game.cpp
+index 12df3e9..6071ab1 100644
+--- a/libcockatrice_network/libcockatrice/network/server/remote/game/server_game.cpp
++++ b/libcockatrice_network/libcockatrice/network/server/remote/game/server_game.cpp
+@@ -31,10 +31,14 @@
+ #include "server_player.h"
+ #include "server_spectator.h"
+ 
++#include <QDateTime>
+ #include <QDebug>
++#include <QDir>
++#include <QFile>
+ #include <QRegularExpression>
+ #include <QTimer>
+ #include <google/protobuf/descriptor.h>
++#include <google/protobuf/util/json_util.h>
+ #include <libcockatrice/deck_list/deck_list.h>
+ #include <libcockatrice/protocol/pb/context_connection_state_changed.pb.h>
+ #include <libcockatrice/protocol/pb/context_ping_changed.pb.h>
+@@ -318,6 +322,11 @@ void Server_Game::sendGameStateToPlayers()
+     // call for each one.
+     Event_GameStateChanged spectatorNormalEvent;
+     createGameStateChangedEvent(&spectatorNormalEvent, nullptr, false, false);
++    {
++        GameEventContainer *publicCont = prepareGameEvent(spectatorNormalEvent, -1);
++        logPublicEvent(*publicCont);
++        delete publicCont;
++    }
+ 
+     // send game state info to clients according to their role in the game
+     for (auto *participant : participants.values()) {
+@@ -806,6 +815,9 @@ void Server_Game::sendGameEventContainer(GameEventContainer *cont,
+             (recipients.testFlag(GameEventStorageItem::SendToOthers) && !playerPrivate))
+             participant->sendGameEvent(*cont);
+     }
++    // What a player without private view receives is public: the match log gets exactly that.
++    if (recipients.testFlag(GameEventStorageItem::SendToOthers))
++        logPublicEvent(*cont);
+     if (recipients.testFlag(GameEventStorageItem::SendToPrivate)) {
+         cont->set_seconds_elapsed(secondsElapsed - startTimeOfThisGame);
+         cont->clear_game_id();
+@@ -815,6 +827,58 @@ void Server_Game::sendGameEventContainer(GameEventContainer *cont,
+     delete cont;
+ }
+ 
++// ultra-mtg match log: every public event container of a game, one JSON line each, appended to
++// $ULTRA_MTG_MATCH_LOG_DIR/<game id>.jsonl. Unset: no log. Never written: private versions, which only go to
++// their owner, judges and omniscient spectators.
++// {"t": ms since epoch, "game_id", "elapsed": s, "context": {"type", "v"}, "events": [{"player_id", "type", "v"}]}
++// The JSON printer leaves proto2 extensions out, and every event and context is one: they are printed by hand.
++static std::string matchLogExtensions(const google::protobuf::Message &msg)
++{
++    google::protobuf::util::JsonPrintOptions options;
++    options.preserve_proto_field_names = true;
++    std::vector<const google::protobuf::FieldDescriptor *> fields;
++    msg.GetReflection()->ListFields(msg, &fields);
++    for (const auto *field : fields) {
++        if (!field->is_extension() || field->cpp_type() != google::protobuf::FieldDescriptor::CPPTYPE_MESSAGE)
++            continue;
++        std::string json;
++        if (!google::protobuf::util::MessageToJsonString(msg.GetReflection()->GetMessage(msg, field), &json, options)
++                 .ok())
++            json = "null";
++        return "\"type\":\"" + std::string(field->message_type()->name()) + "\",\"v\":" + json;
++    }
++    return "\"type\":null";
++}
++
++void Server_Game::logPublicEvent(const GameEventContainer &cont)
++{
++    static const QString dir = qEnvironmentVariable("ULTRA_MTG_MATCH_LOG_DIR");
++    if (dir.isEmpty() || cont.event_list_size() == 0)
++        return;
++    std::string line = "{\"t\":" + std::to_string(QDateTime::currentMSecsSinceEpoch()) +
++                       ",\"game_id\":" + std::to_string(gameId) + ",\"elapsed\":" + std::to_string(secondsElapsed);
++    if (cont.has_forced_by_judge())
++        line += ",\"forced_by_judge\":" + std::to_string(cont.forced_by_judge());
++    if (cont.has_context())
++        line += ",\"context\":{" + matchLogExtensions(cont.context()) + "}";
++    line += ",\"events\":[";
++    for (int i = 0; i < cont.event_list_size(); ++i) {
++        const GameEvent &event = cont.event_list(i);
++        line += i ? ",{" : "{";
++        if (event.has_player_id())
++            line += "\"player_id\":" + std::to_string(event.player_id()) + ",";
++        line += matchLogExtensions(event) + "}";
++    }
++    line += "]}\n";
++    QDir().mkpath(dir);
++    QFile file(dir + "/" + QString::number(gameId) + ".jsonl");
++    if (!file.open(QIODevice::Append | QIODevice::Text)) {
++        qWarning() << "match log: cannot open" << file.fileName();
++        return;
++    }
++    file.write(line.data(), static_cast<qint64>(line.size()));
++}
++
+ GameEventContainer *
+ Server_Game::prepareGameEvent(const ::google::protobuf::Message &gameEvent, int playerId, GameEventContext *context)
+ {
+diff --git a/libcockatrice_network/libcockatrice/network/server/remote/game/server_game.h b/libcockatrice_network/libcockatrice/network/server/remote/game/server_game.h
+index 18a04d3..7df88fa 100644
+--- a/libcockatrice_network/libcockatrice/network/server/remote/game/server_game.h
++++ b/libcockatrice_network/libcockatrice/network/server/remote/game/server_game.h
+@@ -215,6 +215,7 @@ public:
+     GameEventContext prepareGameEventContext(const ::google::protobuf::Message &gameEventContext);
+ 
+     void sendGameStateToPlayers();
++    void logPublicEvent(const GameEventContainer &cont);
+     QList<QPair<int, Event_CreateToken>> commandZoneEvents();
+     void sendGameEventContainer(GameEventContainer *cont,
+                                 GameEventStorageItem::EventRecipients recipients = GameEventStorageItem::SendToPrivate |

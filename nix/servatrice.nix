@@ -2,8 +2,9 @@
 { cockatrice }:
 cockatrice.overrideAttrs (o: {
   pname = "servatrice";
-  # The Commander command zone (a server-side zone "command"; see the patch).
-  patches = (o.patches or [ ]) ++ [ ./command-zone.patch ./commander-life.patch ];
+  # The Commander command zone (a server-side zone "command"; see the patch), and the public match log
+  # ($ULTRA_MTG_MATCH_LOG_DIR/<game id>.jsonl, see match-log.patch).
+  patches = (o.patches or [ ]) ++ [ ./command-zone.patch ./commander-life.patch ./match-log.patch ];
   cmakeFlags = (o.cmakeFlags or [ ]) ++ [
     "-DWITH_SERVER=1"
     "-DWITH_CLIENT=0"

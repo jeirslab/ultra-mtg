@@ -114,14 +114,20 @@ def zones(state, player_id):
     return {z.name: z for z in player.zone_list}, {c.name: c for c in player.counter_list}
 
 
-def main():
+def start(env=None):
+    """servatrice on PORT with no database; returns the process and its folder."""
     tmp = pathlib.Path(tempfile.mkdtemp())
     (tmp / "s.ini").write_text(
         f"[server]\nname=t\nid=1\nhost=127.0.0.1\nport={PORT - 1}\nwebsocket_host=any\nwebsocket_port={PORT}\n"
         "number_pools=1\nwebsocket_number_pools=1\nwritelog=0\n[authentication]\nmethod=none\n[database]\ntype=none\n"
         "[rooms]\nmethod=config\nroomlist\\size=1\nroomlist\\1\\name=r\nroomlist\\1\\permissionlevel=none\n"
         "roomlist\\1\\privilegelevel=none\nroomlist\\1\\autojoin=true\n[security]\nmax_users_per_address=20\n")
-    server = subprocess.Popen([servatrice, "--config", str(tmp / "s.ini")], cwd=tmp, stdout=subprocess.DEVNULL)
+    return subprocess.Popen([servatrice, "--config", str(tmp / "s.ini")], cwd=tmp, stdout=subprocess.DEVNULL,
+                            env=env), tmp
+
+
+def main():
+    server, _ = start()
     try:
         alice, bob = Client("alice"), Client("bob")
         alice.room("Command_CreateGame", description="g", max_players=2, spectators_allowed=True,
@@ -176,4 +182,5 @@ def main():
         server.wait(10)
 
 
-main()
+if __name__ == "__main__":
+    main()
