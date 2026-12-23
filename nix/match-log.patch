@@ -1,5 +1,5 @@
 diff --git a/libcockatrice_network/libcockatrice/network/server/remote/game/server_game.cpp b/libcockatrice_network/libcockatrice/network/server/remote/game/server_game.cpp
-index 12df3e9..6071ab1 100644
+index 12df3e9..b63c877 100644
 --- a/libcockatrice_network/libcockatrice/network/server/remote/game/server_game.cpp
 +++ b/libcockatrice_network/libcockatrice/network/server/remote/game/server_game.cpp
 @@ -31,10 +31,14 @@
@@ -39,7 +39,7 @@ index 12df3e9..6071ab1 100644
      if (recipients.testFlag(GameEventStorageItem::SendToPrivate)) {
          cont->set_seconds_elapsed(secondsElapsed - startTimeOfThisGame);
          cont->clear_game_id();
-@@ -815,6 +827,58 @@ void Server_Game::sendGameEventContainer(GameEventContainer *cont,
+@@ -815,6 +827,61 @@ void Server_Game::sendGameEventContainer(GameEventContainer *cont,
      delete cont;
  }
  
@@ -70,6 +70,9 @@ index 12df3e9..6071ab1 100644
 +{
 +    static const QString dir = qEnvironmentVariable("ULTRA_MTG_MATCH_LOG_DIR");
 +    if (dir.isEmpty() || cont.event_list_size() == 0)
++        return;
++    // Pings come once a second per player and were 80% of a real game's log; disconnects are still logged.
++    if (cont.has_context() && cont.context().HasExtension(Context_PingChanged::ext))
 +        return;
 +    std::string line = "{\"t\":" + std::to_string(QDateTime::currentMSecsSinceEpoch()) +
 +                       ",\"game_id\":" + std::to_string(gameId) + ",\"elapsed\":" + std::to_string(secondsElapsed);

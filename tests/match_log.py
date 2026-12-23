@@ -57,6 +57,8 @@ def main():
         for t in ("Event_Join", "Event_GameStateChanged", "Event_DrawCards", "Event_MoveCard", "Event_CreateArrow",
                   "Event_GameSay"):
             assert t in types, f"{t} missing from {types}"
+        contexts = {line["context"]["type"] for line in lines if "context" in line}
+        assert "Context_PingChanged" not in contexts, contexts
         draws = [e["v"] for line in lines for e in line["events"] if e["type"] == "Event_DrawCards"]
         assert all(d.get("number") == 7 and not d.get("cards") for d in draws), draws
         for needle in ("nice one", played.name, "card_count", "alice", "bob"):
