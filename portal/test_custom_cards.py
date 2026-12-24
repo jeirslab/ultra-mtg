@@ -252,6 +252,21 @@ class Api(Http):
         self.assertEqual(self.api("GET", "cards/" + old["id"], "b")[0], 404)
         self.assertEqual([c["name"] for c in self.api("GET", "cards/mine", "old")[1]["cards"]], ["Upload"])
 
+    def test_named_set_reaches_the_feed(self):
+        ok = self.api("POST", "catalog/sets", body={"code": "jnk", "name": "Junkie & Friends"})
+        self.assertEqual((ok[0], ok[1]["code"], ok[1]["name"]), (200, "JNK", "Junkie & Friends"))
+        cat = self.api("GET", "catalog")[1]
+        self.assertEqual((cat["setNames"], cat["mine"]["sets"]), ({"JNK": "Junkie & Friends"}, ["JNK"]))
+        self.assertEqual(self.api("POST", "catalog/sets", "b", body={"code": "JNK", "name": "Mine"})[0], 403)
+        self.assertEqual(self.api("POST", "catalog/sets", "b", body={"code": "JNK"})[1]["name"], "Junkie & Friends")
+        self.assertEqual(self.api("POST", "catalog/sets", "b", body={"code": "JNK", "name": "Fixed"}, admin=True)[0], 200)
+        self.assertEqual(self.api("POST", "catalog/sets", body={"code": "JNK", "name": "Mine again"})[0], 200)
+        self.assertEqual(self.api("POST", "catalog/sets", body={"code": "CSTM", "name": "No"})[0], 403)
+        self.assertEqual(self.api("POST", "catalog/sets", body={"code": "toolong"})[0], 400)
+        self.assertEqual(self.save({**self.CARD, "set": "JNK"})[1]["card"]["set"], "JNK")
+        feed = ET.fromstring(self.req("GET", "/feed/custom/cards.xml")[1])
+        self.assertEqual((feed.findtext("sets/set/name"), feed.findtext("sets/set/longname")), ("JNK", "Mine again"))
+
     def test_art_catalog_and_entries(self):
         status, out = self.api("POST", "cards/art", files={"image": JPG})
         self.assertEqual(status, 200, out)
@@ -270,6 +285,12 @@ class Api(Http):
         self.assertEqual(self.api("GET", "catalog", "b")[1]["mine"]["types"], [])
         self.assertEqual(self.api("POST", "catalog/custom", body={"kind": "sets", "value": "DSK"})[0], 400)
         self.assertEqual(self.save({**self.CARD, "set": "DSK"})[0], 400)  # a real set, now that the list is in
+        self.assertEqual(self.api("DELETE", "catalog/custom", "b", body={"kind": "types", "value": "Potluck"})[0], 200)
+        self.assertIn("Potluck", self.api("GET", "catalog")[1]["mine"]["types"])         # only your own list
+        self.assertEqual(self.api("DELETE", "catalog/custom", body={"kind": "types", "value": "Potluck"})[0], 200)
+        self.assertEqual(self.api("GET", "catalog")[1]["mine"]["types"], [])
+        self.assertEqual(self.api("GET", "cards/chat")[1], {"available": False})
+        self.assertEqual(self.api("POST", "cards/chat", body={"log": [{"you": True, "text": "hi"}]})[0], 503)
         self.assertEqual(self.api("GET", "cards/maker")[1], {"available": False})
         self.assertEqual(self.api("POST", "cards/maker", body={"prompt": "x"})[0], 503)
 

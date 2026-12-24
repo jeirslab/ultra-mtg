@@ -68,6 +68,7 @@ let
     customDir = "/var/lib/ultra-mtg-custom";
     customMaxPerUser = cfg.customCards.maxPerUser;
     cardMaker = if cfg.cardMaker.enable then { inherit (cfg.cardMaker) llmUrl llmModel comfyUrl; } else null;
+    cardChat = if cfg.cardChat.enable then { inherit (cfg.cardChat) url model; } else null;
     webDir = cfg.webatrice;
     playHost = cfg.playHost;
     lanHost = cfg.lanHost;
@@ -78,7 +79,7 @@ let
   }));
 in
 {
-  imports = [ ./custom-cards.nix ./proxies.nix ./friends.nix ./card-maker.nix (import ./moxfield.nix self) (import ./ai.nix self) (import ./mtg-mcp.nix self) ];
+  imports = [ ./custom-cards.nix ./proxies.nix ./friends.nix ./card-maker.nix ./card-chat.nix (import ./moxfield.nix self) (import ./ai.nix self) (import ./mtg-mcp.nix self) ];
 
   options.services.ultra-mtg = {
     enable = lib.mkEnableOption "the ultra-mtg Cockatrice server and portal";

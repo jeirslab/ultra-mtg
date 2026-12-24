@@ -74,6 +74,10 @@ def migrate(store):
              "CREATE TABLE IF NOT EXISTS custom_entries ("
              " owner VARCHAR(150) NOT NULL, kind VARCHAR(10) NOT NULL, value VARCHAR(40) NOT NULL,"
              " PRIMARY KEY (owner, kind, value))")
+    # A set belongs to the whole group; whoever names it first can rename it.
+    store._q("ultra_mtg",
+             "CREATE TABLE IF NOT EXISTS custom_sets ("
+             " code VARCHAR(5) PRIMARY KEY, name VARCHAR(60) NOT NULL, owner VARCHAR(150) NOT NULL)")
 
 
 def image_type(data: bytes) -> str:
@@ -139,6 +143,9 @@ class CustomCards:
 
     def list_cards(self, include_hidden=False):
         return self._rows(("" if include_hidden else "WHERE hidden=0 ") + "ORDER BY set_code, name")
+
+    def set_names(self) -> dict:
+        return dict(self.store._q("ultra_mtg", "SELECT code, name FROM custom_sets")[1])
 
     def get_card(self, card_id):
         rows = self._rows("WHERE id=%s", (card_id,))
@@ -241,8 +248,8 @@ class CustomCards:
     # ── feed ────────────────────────────────────────────────────────────────
 
     def _xml_parts(self) -> tuple:
-        cards = self.list_cards()
-        sets = "".join(f"<set><name>{s}</name><longname>Custom: {s}</longname><settype>Custom</settype></set>\n"
+        cards, names = self.list_cards(), self.set_names()
+        sets = "".join(f"<set><name>{s}</name><longname>{escape(names.get(s) or 'Custom: ' + s)}</longname><settype>Custom</settype></set>\n"
                        for s in sorted({c["set_code"] for c in cards}))
         body = ""
         for c in cards:

@@ -44,6 +44,7 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # python -I leaves the script's folder out
 import ai  # noqa: E402
 import api  # noqa: E402
+import card_chat  # noqa: E402
 import card_maker  # noqa: E402
 import custom_cards  # noqa: E402
 import friends  # noqa: E402
@@ -169,7 +170,8 @@ def fetch_deck(link: str, open_=_DECK_OPENER.open) -> dict:
         if len(body) > DECK_MAX_BYTES:
             raise ValueError("That deck is too large to import.")
         deck = json.loads(body)
-        return {"name": str(deck.get("name") or "")[:80], "text": deck_text(site, deck)}
+        return {"name": str(deck.get("name") or "")[:80], "text": deck_text(site, deck),
+                "format": str(deck.get("format") or ""), "updated": str(deck.get("lastUpdatedAtUtc") or "")[:40]}
     except urllib.error.HTTPError as ex:
         print(f"portal: deck import: {url}: HTTP {ex.code}", file=sys.stderr, flush=True)
         why = "no public deck at that link" if ex.code in (403, 404) else f"it answered {ex.code}"
@@ -328,6 +330,7 @@ class Portal:
         self.admin_groups = set(cfg.get("adminGroups", []))
         self.custom = custom_cards.CustomCards(store, cfg)
         self.maker = card_maker.CardMaker(self.custom, cfg)
+        self.chat = card_chat.CardChat(cfg)
 
     lookup = staticmethod(proxies.collection)  # Scryfall's cards for the deck page
     deck_link = staticmethod(fetch_deck)  # a Moxfield or Archidekt link, for the proxy sheets

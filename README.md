@@ -50,6 +50,7 @@ same player.
 | `portal/static/app/` | The app at `/`: hash-routed plain JS. `sample.js` holds what is not wired up yet |
 | `portal/custom_cards.py` | Players' own cards and sets: upload at `/custom`, published in `/feed/tokens.xml` and `/feed/custom/` |
 | `portal/proxies.py` | `/proxies`: a deck as a print-ready PDF (3x3, 63x88 mm) or an MPC Autofill order (LAB-13) |
+| `portal/card_chat.py` | The card editor's chat with Claude (`services.ultra-mtg.cardChat`): an OpenAI-compatible endpoint suggests cards |
 | `portal/card_maker.py` | AI card maker at `/card-maker` (`services.ultra-mtg.cardMaker`): LLM text, ComfyUI art, our own frame; saved as set `AICM` |
 | `portal/moxfield.py`, `nix/moxfield.nix` | Moxfield deck sync: the app's button and daily unit |
 | `portal/ai.py`, `nix/ai.nix`, `nix/grimorio.nix` | Play against the AI (LAB-11): Grimório + Forge (`services.ultra-mtg.ai`); Grimório is PolyForm Noncommercial |

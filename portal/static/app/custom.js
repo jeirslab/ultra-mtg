@@ -1,4 +1,4 @@
-// Custom cards: editor, collection, community, over portal/cards_api.py. (The chat card maker is still a preview.)
+// Custom cards: editor, collection, community, over portal/cards_api.py, and the card maker chat (portal/card_chat.py).
 /* ── Scryfall's catalogs and the player's own entries (/api/catalog) ── */
 let CAT = null, mine = { types: [], subtypes: [], sets: [], keywords: [] };   // "saved to your account"
 async function loadCatalog() {
@@ -43,7 +43,7 @@ function picker({ title, kind, options, selected, multi, done }) {
     <input type="text" role="combobox" aria-expanded="true" aria-controls="opts" aria-labelledby="pt" placeholder="Type to search or add your own" autocomplete="off" maxlength="40">
     <ul class="opts" id="opts" role="listbox" aria-multiselectable="${!!multi}" aria-label="${esc(title)}"></ul>
     <p class="small muted">Custom entries are saved to your account for next time.</p>
-    <div class="actions"><button type="button" data-done>Done</button></div>`;
+    <div class="actions"><button type="button" data-done>Done</button>${multi ? `<button type="button" class="plain" data-clear>Clear all</button>` : ""}</div>`;
   const q = $("input", dlg), ul = $("ul", dlg);
   const all = () => {
     const list = [...options.map(o => Array.isArray(o) ? o : [o, ""]), ...mine[kind].map(o => [o, "yours"]), ...[...chosen].filter(Boolean).map(o => [o, ""])];
@@ -54,7 +54,7 @@ function picker({ title, kind, options, selected, multi, done }) {
     shown = all().filter(([v, d]) => (v + " " + d).toLowerCase().includes(s)).sort((a, b) => b[0].toLowerCase().startsWith(s) - a[0].toLowerCase().startsWith(s));
     if (s && !all().some(([v]) => v.toLowerCase() === s)) shown.push([q.value.trim(), "add as custom", true]);
     at = Math.min(at, Math.max(shown.length - 1, 0));
-    ul.innerHTML = shown.map(([v, d], i) => `<li role="option" id="o${i}" data-i="${i}" class="${i === at ? "at" : ""}" aria-selected="${chosen.has(v)}"><span>${chosen.has(v) ? "\u2713 " : ""}${esc(v)}</span><span class="muted small">${esc(d)}</span></li>`).join("");
+    ul.innerHTML = shown.map(([v, d], i) => `<li role="option" id="o${i}" data-i="${i}" class="${i === at ? "at" : ""}" aria-selected="${chosen.has(v)}"><span>${chosen.has(v) ? "\u2713 " : ""}${esc(v)}</span><span class="muted small">${esc(d)}${d === "yours" ? ` <button type="button" class="small ghost" data-forget="${i}" tabindex="-1" aria-label="Delete ${esc(v)} from your list">Delete</button>` : ""}</span></li>`).join("");
     q.setAttribute("aria-activedescendant", shown.length ? "o" + at : "");
     $("#o" + at, ul)?.scrollIntoView({ block: "nearest" });
   };
@@ -76,15 +76,49 @@ function picker({ title, kind, options, selected, multi, done }) {
     else return;
     e.preventDefault(); draw();
   };
-  ul.onclick = e => { const li = e.target.closest("li"); if (li) pick(+li.dataset.i); };
+  const forget = async i => {
+    const v = shown[i][0];
+    try { toast((await api("catalog/custom", "DELETE", { kind, value: v })).message); } catch (ex) { return toast(ex.message); }
+    mine[kind] = mine[kind].filter(x => x !== v); chosen.delete(v); draw();
+  };
+  ul.onclick = e => { const f = e.target.closest("[data-forget]"); if (f) return forget(+f.dataset.forget); const li = e.target.closest("li"); if (li) pick(+li.dataset.i); };
   $("[data-done]", dlg).onclick = finish;
+  if (multi) $("[data-clear]", dlg).onclick = () => { chosen.clear(); draw(); q.focus(); };
   draw(); dlg.showModal(); q.focus();
+}
+
+/* ── set: a code and, for a set of your own, the name everyone sees ── */
+function setPicker(now, done) {
+  const sets = [...new Map([...mine.sets.map(s => [s, 0]), ...CAT.customSets])].sort();
+  dlg.className = "";
+  dlg.innerHTML = `<h2>Set</h2><form><label for="sc">Set code (2 to 5 letters or digits)</label><input type="text" id="sc" value="${esc(now)}" maxlength="5" autocomplete="off" required>
+    <label for="sn">Set name</label><input type="text" id="sn" maxlength="60" autocomplete="off" placeholder="What the group calls this set">
+    <p class="small muted">Pick a set below, or type a new code and name it.</p>
+    <ul class="opts" aria-label="Custom sets">${sets.map(([s, n]) => `<li data-set="${esc(s)}"><button type="button" class="small ghost">${esc(s)}</button><span class="muted small">${esc([CAT.setNames[s], `${n} cards`].filter(Boolean).join(", "))}</span></li>`).join("")}</ul>
+    <div class="actions"><button>Use this set</button><button type="button" class="plain" data-close>Cancel</button></div></form>`;
+  const code = $("#sc", dlg), name = $("#sn", dlg);
+  const known = () => { name.value = CAT.setNames[code.value.trim().toUpperCase()] || ""; };
+  code.onchange = () => { if (!name.value || Object.values(CAT.setNames).includes(name.value)) known(); };
+  dlg.onclick = e => {
+    if (e.target.closest("[data-close]")) return dlg.close();
+    const li = e.target.closest("[data-set]"); if (li) { code.value = li.dataset.set; known(); }
+  };
+  $("form", dlg).onsubmit = async e => {
+    e.preventDefault();
+    try {
+      const r = await api("catalog/sets", "POST", { code: code.value, name: name.value });
+      if (r.name) CAT.setNames[r.code] = r.name;
+      if (!sets.some(([s]) => s === r.code)) mine.sets.push(r.code);
+      dlg.close(); toast(r.message); done(r.code);
+    } catch (ex) { toast(ex.message); }
+  };
+  known(); dlg.showModal(); code.select();
 }
 
 /* ── editor ── */
 const blank = () => ({ name: "", cost: "", types: ["Creature"], subs: [], keywords: [], reminders: false, text: "", flavor: "", set: CAT?.defaultSet || "CSTM", pt: "", border: "black", holo: false, art: "", zoom: 1, x: 0, y: 0 });
-let draft = null, locked = null, more = false, ai = null, maker = false, saving = false;
-const log = [];
+let draft = null, locked = null, more = false, chatOn = false, talking = false, maker = false, saving = false;
+const log = [];                                                 // {you, text} and Claude's {text, cards}; gone on reload
 // A card onto the editor. A renamed official card is locked but for its name and flavour (the server enforces it).
 const load = c => { draft = { ...blank(), ...structuredClone(c) }; delete draft.type; delete draft.uploaded; locked = c.variantOf ? { name: c.variantOf } : null; location.hash === "#/custom" ? route() : location.hash = "#/custom"; };
 const loadOfficial = o => {
@@ -165,23 +199,16 @@ function underHTML() {
     <div class="actions"><button type="button" data-save>Save card</button><button type="button" class="plain" data-new>New blank card</button><button type="button" class="plain" data-official>Load an official card</button></div>`;
 }
 
-const IDEAS = [2, 4, 9, 10, 6, 11];
 function chatHTML() {
-  if (!ai) return `<h2>Card maker</h2>${maker ? `<p>Describe a card and the house card maker writes and draws it. Takes a minute or two.</p>
-    <form data-house><input type="text" name="prompt" aria-label="Describe your card" placeholder="A goblin who is always late..." maxlength="300" required><button>Make a card</button></form>` : ""}
-    <p class="preview-note">Preview: connecting your own AI is not built yet. Its replies are made up.</p><p>Connect your own AI and ask it for card ideas. It can read your collection and add cards to it.</p>
-    <div class="actions">${["Grok", "ChatGPT", "Claude"].map(n => `<button type="button" class="plain" data-connect="${n}">Connect ${n}</button>`).join("")}</div>
-    ${maker ? "" : `<p class="small muted">No account? The house image maker stays as a fallback when it is switched on.</p>`}`;
-  return `<div class="row" style="justify-content:space-between"><h2 style="margin:0">Card maker</h2><span class="small"><span class="tag">${ai} connected</span> <button type="button" class="small ghost" data-disconnect>Disconnect</button></span></div>
-    <div class="log" aria-live="polite">${log.map(m => `<p class="${m.you ? "you" : ""}">${esc(m.text)}</p>${m.ideas ? `<div class="ideas">${m.ideas.map(i => `<button type="button" class="open" data-idea="${i}" aria-label="Open ${esc(oneLine(D.custom[i]?.name || ""))} in the editor">${D.custom[i] ? cardHTML(D.custom[i]) : ""}</button>`).join("")}</div>` : ""}`).join("")}</div>
-    <div class="actions"><button type="button" class="small ghost" data-ask="Suggest a card">Suggest a card</button><button type="button" class="small ghost" data-ask="Make three cards for our playgroup">Make three</button><button type="button" class="small ghost" data-ask="Review my collection">Review my collection</button></div>
-    <form><input type="text" aria-label="Message to ${ai}" placeholder="A goblin who is always late..." maxlength="300"><button>Send</button></form>`;
-}
-function ask(text) {
-  log.push({ you: true, text });
-  if (/review/i.test(text)) log.push({ text: `Sample reply: you have ${D.custom.filter(c => c.creator === D.me).length} cards, mostly green, white and blue. No red yet. Want a red one?` });
-  else if (/three|several|many/i.test(text)) log.push({ text: "Sample reply: here are three. Pick one to open it on the card.", ideas: IDEAS.slice(0, 3) });
-  else log.push({ text: "Sample reply: how about this one? Open it to tweak it.", ideas: [IDEAS[log.length % IDEAS.length]] });
+  const house = maker ? `<p>Describe a card and the house card maker writes and draws it. Takes a minute or two.</p>
+    <form data-house><input type="text" name="prompt" aria-label="Describe your card" placeholder="A goblin who is always late..." maxlength="300" required><button>Make a card</button></form>` : "";
+  if (!chatOn) return `<h2>Card maker</h2>${house || `<p class="muted">The card maker is switched off right now.</p>`}`;
+  const off = talking ? "disabled" : "";
+  return `<h2 style="margin:0">Card maker</h2><p class="small muted" style="margin:0">Claude writes the card, you pick the art. Your messages and your own cards are sent to Claude.</p>
+    <div class="log" aria-live="polite">${log.map((m, n) => `<p class="${m.you ? "you" : ""}">${esc(m.text)}</p>${m.cards?.length ? `<div class="ideas">${m.cards.map((c, i) => `<button type="button" class="open" data-idea="${n}.${i}" aria-label="Open ${esc(oneLine(c.name))} in the editor">${cardHTML({ ...blank(), ...c })}</button>`).join("")}</div>` : ""}`).join("")}${talking ? `<p class="muted">Claude is thinking&hellip;</p>` : ""}</div>
+    <div class="actions">${["Suggest a card", "Make three cards for our playgroup", "Improve the card I'm editing", "Review my collection"].map(t => `<button type="button" class="small ghost" data-ask="${esc(t)}" ${off}>${esc(t)}</button>`).join("")}</div>
+    <form><input type="text" aria-label="Message to Claude" placeholder="A goblin who is always late..." maxlength="1000" autocomplete="off"><button ${off}>Send</button></form>
+    ${log.length ? `<button type="button" class="small ghost" data-forget-chat ${off}>Start over</button>` : ""}${house}`;
 }
 
 // Phone photos are far over the upload cap, so large pictures are scaled down here first.
@@ -257,9 +284,10 @@ async function viewEditor() {
     if ("sample" in d) return void fetch("https://api.scryfall.com/cards/random?q=" + encodeURIComponent("game:paper -is:digital"), { referrerPolicy: "no-referrer" }).then(r => r.json())
       .then(o => { const f = o.card_faces?.[0] || o; Object.assign(draft, { art: (o.image_uris || f.image_uris).art_crop, artist: f.artist || "", zoom: 1, x: 0, y: 0 }); draw(".art-pan"); })
       .catch(() => toast("Scryfall did not answer."));
+    if (d.pick === "sets") return setPicker(draft.set, v => { draft.set = v; draw('[data-pick="sets"]'); });
     if (d.pick) {
       const [title, options, key, multi] = { types: ["Card types", typeOptions(), "types", true], subtypes: ["Subtypes", subtypeOptions(draft.types), "subs", true],
-        sets: ["Set code", CAT.customSets.map(([s, n]) => [s, `${n} cards`]), "set", false], keywords: ["Keyword abilities", CAT.keywords.length ? CAT.keywords : Object.keys(D.keywords), "keywords", true] }[d.pick];
+        keywords: ["Keyword abilities", CAT.keywords.length ? CAT.keywords : Object.keys(D.keywords), "keywords", true] }[d.pick];
       return picker({ title, kind: d.pick, options, multi, selected: multi ? draft[key] : [draft[key]], done: v => { draft[key] = multi ? v : v[0]; if (key === "types") v.sort((a, b) => CAT.supertypes.includes(b) - CAT.supertypes.includes(a)); delete draft.type; draw(`[data-pick="${d.pick}"]`); } });
     }
     if (d.framePick !== undefined) { draft.frame = d.framePick; delete draft.frameImg; return draw(`[data-frame-pick="${d.framePick}"]`); }
@@ -271,10 +299,14 @@ async function viewEditor() {
       if (!draft.name.trim()) { $("textarea.mc-name", box).focus(); return toast("Name the card first"); }
       return save();
     }
-    if (d.connect) { ai = d.connect; log.length = 0; log.push({ text: `${ai} connected (pretend). What shall we make?` }); return drawChat(); }
-    if ("disconnect" in d) { ai = null; return drawChat(); }
-    if (d.ask) { ask(d.ask); return drawChat(); }
-    if (d.idea) { load({ ...D.custom[d.idea], id: undefined }); return toast("Loaded on the card as a new draft"); }
+    if ("forgetChat" in d) { log.length = 0; return drawChat(); }
+    if (d.ask) return ask(d.ask);
+    if (d.idea) {
+      const [n, i] = d.idea.split("."), idea = log[n].cards[i];
+      if ((draft.name.trim() || draft.text.trim()) && !confirm(`Replace the card in the editor with ${oneLine(idea.name)}?`)) return;
+      draft = { ...blank(), ...structuredClone(idea), set: draft.set || blank().set }; locked = null; draw("textarea.mc-name");
+      return toast("On the card. Add art, change what you like, then save.");
+    }
   };
   const save = async () => {
     if (saving) return;
@@ -291,9 +323,19 @@ async function viewEditor() {
     } catch (ex) { toast(ex.message); }
     finally { saving = false; }
   };
+  const ask = async text => {
+    if (talking) return;
+    talking = true; log.push({ you: true, text }); drawChat();
+    try {
+      const { name, cost, types, subs, keywords, text: rules, pt, flavor } = draft;
+      log.push(await api("cards/chat", "POST", { log, draft: { name, cost, types, subs, keywords, text: rules, pt, flavor } }));
+    } catch (ex) { log.pop(); toast(ex.message); talking = false; if (at === turn) { drawChat(); const i = $("form:not([data-house]) input", chat); if (i) i.value = text; } return; }
+    talking = false;
+    if (at === turn) { drawChat(); $("form:not([data-house]) input", chat)?.focus(); }
+  };
   chat.onsubmit = async e => {
     e.preventDefault(); const v = $("input", e.target).value.trim(); if (!v) return;
-    if (!("house" in e.target.dataset)) { ask(v); drawChat(); return $("input", chat).focus(); }
+    if (!("house" in e.target.dataset)) return ask(v);
     const b = $("button", e.target); b.disabled = true; b.textContent = "Making...";
     try {
       const { card } = await api("cards/maker", "POST", { prompt: v });
@@ -303,6 +345,7 @@ async function viewEditor() {
     finally { b.disabled = false; b.textContent = "Make a card"; }
   };
   draw(); drawChat();
+  api("cards/chat").then(r => { chatOn = r.available; if (at === turn) drawChat(); }, () => {});
   api("cards/maker").then(r => { maker = r.available; if (at === turn) drawChat(); }, () => {});
 }
 

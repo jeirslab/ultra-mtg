@@ -11,6 +11,7 @@ worked answers {"message": text}. portal.py has already checked sign-in and, for
   GET  /api/avatar/<key>                      a player's picture
   PUT  /api/settings         {moxfield_user}
   POST /api/moxfield/sync
+  POST /api/moxfield/sync/<id>                one synced deck, read from Moxfield now: {message, id}
   POST /api/account/create   {name, password, confirm}
   POST /api/account/link     {name, password}
   POST /api/account/password {password, confirm}
@@ -148,6 +149,16 @@ def post_sync(r: Req) -> dict:
     return _done(*r.portal.moxfield.post(r.who))
 
 
+def post_sync_deck(r: Req, deck_id: str) -> dict:
+    if not r.portal.moxfield:
+        raise ApiError(503, "Moxfield sync is not switched on.")
+    try:
+        now, message = r.portal.moxfield.post_one(r.who, int(deck_id))
+    except ValueError as ex:
+        raise ApiError(400, str(ex)) from ex
+    return {"message": message, "id": now}
+
+
 def post_account(r: Req, action: str) -> dict:
     return _done(*r.portal.account_post("/account/" + action, r.who, r.email, _strings(r.body)))
 
@@ -257,13 +268,18 @@ ROUTES = [
     ("GET", r"avatar/([0-9a-f]{20})", get_avatar, 0),
     ("PUT", r"settings", put_settings, MAX_BODY),
     ("POST", r"moxfield/sync", post_sync, MAX_BODY),
+    ("POST", r"moxfield/sync/(\d{1,10})", post_sync_deck, MAX_BODY),
     ("POST", r"account/(create|link|password)", post_account, MAX_BODY),
     ("POST", r"avatar", post_avatar, custom_cards.MAX_IMAGE + MAX_BODY),
     ("GET", r"catalog", cards_api.get_catalog, 0),
     ("POST", r"catalog/custom", cards_api.post_entry, MAX_BODY),
+    ("DELETE", r"catalog/custom", cards_api.delete_entry, MAX_BODY),
+    ("POST", r"catalog/sets", cards_api.post_set, MAX_BODY),
     ("GET", r"cards", cards_api.get_community, 0),
     ("POST", r"cards", cards_api.post_card, custom_cards.MAX_IMAGE + MAX_BODY),
     ("GET", r"cards/mine", cards_api.get_mine, 0),
+    ("GET", r"cards/chat", cards_api.get_chat, 0),
+    ("POST", r"cards/chat", cards_api.post_chat, 4 * MAX_BODY),
     ("GET", r"cards/maker", cards_api.get_maker, 0),
     ("POST", r"cards/maker", cards_api.post_maker, MAX_BODY),
     ("POST", r"cards/art", cards_api.post_art, custom_cards.MAX_IMAGE + MAX_BODY),

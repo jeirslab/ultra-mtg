@@ -126,9 +126,9 @@ async function viewDecks(key) {
   const sync = decks.moxfieldUser
     ? `<p class="small muted">From the profile <b>${esc(decks.moxfieldUser)}</b>. <a href="#/settings">Change it</a></p>`
     : `<p class="small muted">Set your Moxfield username in <a href="#/settings">settings</a> to bring your decks in.</p>`;
-  const list = (items, extra) => items.length ? `<ul class="list">${items.map(d => `<li><span><a class="dk-name" href="#/decks/${d.id}" ${d.id === id ? 'aria-current="page"' : ""}>${esc(d.name)}</a><span class="small muted">${d.cards} cards, ${when(d.updated)}</span></span><a class="button small ghost" href="/web/#/deck/${d.id}">${extra}</a></li>`).join("")}</ul>` : `<p class="muted">None yet.</p>`;
+  const list = (items, extra) => items.length ? `<ul class="list">${items.map(d => `<li><span><a class="dk-name" href="#/decks/${d.id}" ${d.id === id ? 'aria-current="page"' : ""}>${esc(d.name)}</a><span class="small muted">${d.cards} cards, ${when(d.updated)}</span></span><span class="dk-acts">${d.source === "moxfield" ? `<button type="button" class="small ghost" data-sync-deck="${d.id}" aria-label="Sync ${esc(d.name)} from Moxfield">Sync</button>` : ""}<a class="button small ghost" href="/web/#/deck/${d.id}">${extra}</a></span></li>`).join("")}</ul>` : `<p class="muted">None yet.</p>`;
   const lists = `<div class="work even"><section class="card"><h2>Cockatrice decks</h2><p class="small muted">Saved on this server.</p>${list(decks.cockatrice, "Edit")}<p><a class="button plain" href="/web/#/decks">New deck in Webatrice</a></p></section>
-    <section class="card"><h2>Moxfield decks</h2>${sync}${list(decks.moxfield, "Edit")}${decks.moxfieldUser ? `<button type="button" class="plain" data-sync>Sync now</button>` : ""}</section></div>`;
+    <section class="card"><h2>Moxfield decks</h2>${sync}${list(decks.moxfield, "Edit")}${decks.moxfieldUser ? `<button type="button" class="plain" data-sync>Sync all</button><p class="small muted">Moxfield can take a while to list a recent edit. Sync that deck on its own to get it right away.</p>` : ""}</section></div>`;
   if (!deck) {
     main.innerHTML = `<div class="wrap"><h1>Decks</h1><p class="lead">No decks yet. Build one in Webatrice, or sync from Moxfield.</p>${lists}</div>`;
     return wireDecks();
@@ -142,7 +142,7 @@ async function viewDecks(key) {
       <p class="pills">${["Private", deck.format, deck.source === "moxfield" ? "Synced" : "This server", ...colors.map(x => COLOR[x])].filter(Boolean).map(t => `<span class="pill">${esc(t)}</span>`).join("")}</p>
       <p>${deck.count} cards.</p>
       <p class="stats"><span>Updated ${esc(when(deck.updated))}</span></p></div></header>
-    <div class="dk-bar"><div class="wrap" role="group" aria-label="Deck actions"><a class="button" href="/web/">Playtest</a><a class="button" href="/web/#/deck/${deck.id}">Open deck editor</a><a class="button" href="#/proxies/${deck.id}">Print proxies</a></div></div>
+    <div class="dk-bar"><div class="wrap" role="group" aria-label="Deck actions"><a class="button" href="/web/">Playtest</a><a class="button" href="/web/#/deck/${deck.id}">Open deck editor</a><a class="button" href="#/proxies/${deck.id}">Print proxies</a>${deck.source === "moxfield" ? `<button type="button" data-sync-deck="${deck.id}">Sync from Moxfield</button>` : ""}</div></div>
     <div class="wrap">${deck.note ? `<p class="msg err">${esc(deck.note)}</p>` : ""}<div class="head dk-head"><h2>Deck list</h2><div class="dk-opts">${opt("view", "View", [["text", "Text"], ["images", "Images"]])}${opt("group", "Group", [["type", "Type"], ["mv", "Mana value"]])}${opt("sort", "Sort", [["name", "Name"], ["mv", "Mana value"]])}</div></div>
     <div class="dk-body">${lead?.img ? `<figure><img class="pic" src="${esc(lead.img)}" alt="${esc(lead.name)}"><figcaption class="small muted">${lead.commander ? "Commander" : "Cover card"}</figcaption></figure>` : "<figure></figure>"}<div id="dk-list"></div></div>
     <p class="small muted">Editing happens in Webatrice. To build with your own assistant, see <a href="#/help/chat">Help</a>.</p>
@@ -175,7 +175,24 @@ async function viewDecks(key) {
 }
 function wireDecks() {
   wire(); const act = main.onclick;
-  main.onclick = e => { const b = e.target.closest("[data-sync]"); b ? syncMoxfield(b) : act(e); };
+  main.onclick = e => {
+    const b = e.target.closest("[data-sync], [data-sync-deck]");
+    if (!b) return act(e);
+    b.dataset.syncDeck ? syncDeck(b) : syncMoxfield(b);
+  };
+}
+// Sync one deck, then show it: it has a new id when an edited copy was kept.
+async function syncDeck(button) {
+  const mine = turn;
+  button.disabled = true;
+  try {
+    const got = await api("moxfield/sync/" + button.dataset.syncDeck, "POST", {});
+    toast(got.message);
+    if (mine !== turn) return;
+    const to = "#/decks/" + got.id;
+    if (location.hash !== to) location.hash = to; else await route();
+  } catch (ex) { toast(ex.message); }
+  button.disabled = false;
 }
 // Start a sync, then watch its status line until it changes and show the view again.
 async function syncMoxfield(button) {

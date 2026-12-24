@@ -248,6 +248,10 @@ COD = ('<?xml version="1.0"?><cockatrice_deck version="1"><deckname>Goblins</dec
 class Moxfield:
     def last(self, who): return "Last sync: fine"
     def post(self, who): return ("ok", "Sync started.") if who == "eve" else ("err", "A sync was just started; give it a minute.")
+    def post_one(self, who, file_id):
+        if (who, file_id) != ("eve", 8):
+            raise ValueError("That deck is not synced from Moxfield.")
+        return 9, "Updated from Moxfield."
 
 
 def lookup(identifiers):
@@ -324,6 +328,11 @@ class Api(unittest.TestCase):
     def test_sync(self):
         self.assertEqual(self.call("POST", "/api/moxfield/sync", {}), (200, {"message": "Sync started."}))
         self.assertEqual(self.call("POST", "/api/moxfield/sync", {}, who="bob")[0], 400)
+
+    def test_sync_one_deck(self):
+        self.assertEqual(self.call("POST", "/api/moxfield/sync/8", {}), (200, {"message": "Updated from Moxfield.", "id": 9}))
+        self.assertEqual(self.call("POST", "/api/moxfield/sync/8", {}, who="bob"),
+                         (400, {"error": "That deck is not synced from Moxfield."}))
 
     def test_account_create(self):
         body = {"name": "eve1", "password": "password1", "confirm": "password1"}

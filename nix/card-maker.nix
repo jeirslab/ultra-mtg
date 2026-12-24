@@ -24,5 +24,5 @@ in
     };
   };
   config.systemd.services.ultra-mtg-portal.serviceConfig.LoadCredential =
-    lib.mkIf (cfg.enable && cfg.llmKeyFile != null) "llm-key:${cfg.llmKeyFile}";
+    lib.mkIf (cfg.enable && cfg.llmKeyFile != null) [ "llm-key:${cfg.llmKeyFile}" ];
 }

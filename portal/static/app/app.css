@@ -34,6 +34,7 @@ input[type=number]{min-height:44px;width:100%;padding:.5rem;background:var(--sur
 .list{list-style:none;margin:0;padding:0}
 .list li{display:flex;gap:.75rem;align-items:center;justify-content:space-between;padding:.7rem 0;border-bottom:1px solid var(--line)}
 .list li:last-child{border:0}
+.dk-acts{display:flex;gap:.5rem;flex:none}
 .list b{display:block}
 .three{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(17rem,100%),1fr));gap:1.25rem;align-items:start}
 .cards{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(13rem,44%),1fr));gap:1.25rem 1rem}

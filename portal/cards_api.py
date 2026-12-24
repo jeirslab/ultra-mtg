@@ -2,6 +2,8 @@
 
   GET    /api/catalog                Scryfall's types, subtypes, keywords, sets and symbols, plus your own entries
   POST   /api/catalog/custom         {kind: types|subtypes|keywords|sets, value}: save an entry to your account
+  DELETE /api/catalog/custom         {kind, value}: forget it again; cards that use it keep it
+  POST   /api/catalog/sets           {code, name}: a custom set's name, for everyone
   GET    /api/cards?q=&text=&type=&colors=WU&mode=any|all|exact&op==|<=|>=&mv=&set=&creator=&sort=new|name|mv
   GET    /api/cards/mine             your cards, hidden ones too
   GET    /api/cards/<id>
@@ -10,6 +12,7 @@
   POST   /api/cards/<id>/hidden      {hidden: bool}, admins
   POST   /api/cards/art              multipart "image" -> {url}; GET /api/cards/art/<name>
   GET    /api/cards/maker            {available}; POST {prompt}: the house card maker writes and draws one
+  GET    /api/cards/chat             {available}; POST {log, draft} -> {text, cards}: ask Claude (card_chat.py)
 
 Errors are custom_cards.CardError(message, status).
 """
@@ -125,7 +128,32 @@ def get_catalog(r) -> dict:
     for card in c.list_cards():
         counts[card["set_code"]] = counts.get(card["set_code"], 0) + 1
     counts.setdefault(cc.DEFAULT_SET, 0)
-    return {**out, "mine": mine, "customSets": sorted(counts.items()), "defaultSet": cc.DEFAULT_SET}
+    return {**out, "mine": mine, "customSets": sorted(counts.items()), "setNames": c.set_names(),
+            "defaultSet": cc.DEFAULT_SET}
+
+
+def delete_entry(r) -> dict:
+    kind, value = r.body.get("kind"), str(r.body.get("value") or "")
+    _custom(r).store._q("ultra_mtg", "DELETE FROM custom_entries WHERE owner=%s AND kind=%s AND value=%s", (r.who, kind, value))
+    return {"message": f'"{value}" removed from your list'}
+
+
+def post_set(r) -> dict:
+    """Save a set code to the player's list and, when given, its name for the whole group."""
+    c, name = _custom(r), " ".join(cc._clean(r.body.get("name")).split())
+    if len(name) > 60:
+        raise cc.CardError("A set name is at most 60 characters.")
+    code = cc._clean(r.body.get("code")).upper()
+    if code != cc.DEFAULT_SET:
+        code = post_entry(r._replace(body={"kind": "sets", "value": code}))["value"]
+    have = c.store._q("ultra_mtg", "SELECT name, owner FROM custom_sets WHERE code=%s", (code,))[1]
+    if name and (not have or have[0][0] != name):
+        if not r.is_admin and (code == cc.DEFAULT_SET or (have and have[0][1] != r.who)):
+            raise cc.CardError(f"Only whoever named {code}, or an admin, can rename it.", 403)
+        c.store._q("ultra_mtg", "REPLACE INTO custom_sets (code, name, owner) VALUES (%s,%s,%s)",
+                   (code, name, have[0][1] if have else r.who))
+    name = name or (have[0][0] if have else "")
+    return {"code": code, "name": name, "message": f"Set {code}{': ' + name if name else ''} saved"}
 
 
 def post_entry(r) -> dict:
@@ -436,6 +464,15 @@ def get_art(r, name: str):
 def get_maker(r) -> dict:
     maker = r.portal.maker
     return {"available": bool(maker.cfg and r.portal.custom.dir) and maker.available()}
+
+
+def get_chat(r) -> dict:
+    return {"available": bool(r.portal.chat.cfg and r.portal.custom.dir)}
+
+
+def post_chat(r) -> dict:
+    mine = [view(x, r.who) for x in rows(_custom(r), "WHERE owner=%s ORDER BY created_at DESC, name", (r.who,))]
+    return r.portal.chat.reply(r.who, r.body.get("log"), r.body.get("draft"), mine)
 
 
 def post_maker(r) -> dict:

@@ -5,6 +5,8 @@ own decks are never touched, and a synced deck they have edited is kept: a newer
 to it, and it stays if the deck leaves Moxfield.
 
 Runs from the app's "Sync now" button (a thread in the portal) and daily as `python moxfield.py <config.json>`.
+Those find changed decks by the dates in Moxfield's search, which can lag behind an edit. A deck's own "Sync"
+button (sync_one) reads that deck directly instead.
 The API is unofficial: one request a second, and the run stops after a few failures in a row.
 """
 import hashlib
@@ -26,6 +28,7 @@ DELAY = 1.0            # seconds between Moxfield requests
 MAX_FAILURES = 3       # in a row
 MAX_COD_BYTES = 65535  # cockatrice_decklist_files.content is TEXT
 COOLDOWN = 60          # seconds between two presses of the button
+DECK_COOLDOWN = 5      # the same for one deck's button
 
 
 def migrate(store) -> None:
@@ -119,6 +122,28 @@ def cod(text: str, name: str, fmt: str, updated: str) -> str:
                 ET.SubElement(z, "card", attrs)
     ET.indent(root, "    ")
     return '<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(root, encoding="unicode") + "\n"
+
+
+def card_counts(content: str) -> dict:
+    """{(zone, front face): copies} of a .cod: what two copies of a deck are compared by, whoever wrote the file."""
+    out = {}
+    for zone in ET.fromstring(content.encode("utf-8")).iter("zone"):
+        for c in zone.iter("card"):
+            key = ("side" if zone.get("name") == "side" else "main", (c.get("name") or "").split(" // ")[0])
+            out[key] = out.get(key, 0) + int(c.get("number") or 1)
+    return out
+
+
+def same_cards(a: str, b: str) -> bool:
+    try:
+        return card_counts(a) == card_counts(b)
+    except (ET.ParseError, ValueError):
+        return False
+
+
+def is_newer(listed: str, synced: str) -> bool:
+    """Whether Moxfield's search knows a later edit than the one synced (ISO dates, fractions of any length)."""
+    return listed.rstrip("Z") > synced.rstrip("Z")
 
 
 def sha(content: str) -> str:
@@ -216,6 +241,45 @@ def sync(db, who, list_=list_decks, fetch=portal.fetch_deck, sleep=time.sleep):
     return message
 
 
+def _store(db, who, uid, public_id, fetch) -> tuple:
+    """Bring one deck in; (file id, what happened): same, updated, added, or kept (added beside an edited copy)."""
+    row = db.tracked(who).get(public_id)
+    current = db.content(uid, row[0]) if row else None
+    deck = fetch("https://moxfield.com/decks/" + public_id)
+    name = deck_name(deck["name"])
+    content = cod(deck["text"], deck["name"], deck["format"], deck["updated"])
+    if len(content.encode("utf-8")) > MAX_COD_BYTES:
+        raise ValueError("That deck is too large to sync.")
+    edited = current is not None and sha(current) != row[2]
+    if current == content or (edited and same_cards(current, content)):
+        db.track(who, public_id, row[0], deck["updated"], row[2])  # an edited copy stays marked as edited
+        return row[0], "same"
+    if current is not None and not edited:
+        file_id, did = row[0], "updated"
+        db.update(uid, file_id, name, content)
+    else:  # never synced, deleted by the player, or edited by them (their copy stays)
+        file_id, did = db.insert(uid, db.folder(uid), name, content), "kept" if edited else "added"
+    db.track(who, public_id, file_id, deck["updated"], sha(content))
+    return file_id, did
+
+
+ONE_DECK = {"same": "Already up to date with Moxfield.", "updated": "Updated from Moxfield.",
+            "added": "Added from Moxfield.",
+            "kept": "Added the Moxfield version. The copy you edited here is kept under Cockatrice decks."}
+
+
+def sync_one(db, who, file_id, fetch=portal.fetch_deck) -> tuple:
+    """Sync the deck behind one of the player's synced files; (file id now, message)."""
+    if not db.lock(who):
+        raise ValueError("A sync is already running; give it a minute.")
+    uid = db.player(who)[1]
+    public_id = next((pid for pid, row in db.tracked(who).items() if row[0] == file_id), None)
+    if uid is None or public_id is None:
+        raise ValueError("That deck is not synced from Moxfield.")
+    now, did = _store(db, who, uid, public_id, fetch)
+    return now, ONE_DECK[did]
+
+
 def _sync(db, who, list_, fetch, sleep) -> str:
     username, uid = db.player(who)
     if not username:
@@ -226,19 +290,16 @@ def _sync(db, who, list_, fetch, sleep) -> str:
     if not decks:
         # Also what a mistyped username looks like, so nothing is removed.
         return f"No public decks found for {username} on Moxfield."
-    folder, tracked = db.folder(uid), db.tracked(who)
+    tracked = db.tracked(who)
     new = changed = removed = failed = in_a_row = 0
     for d in decks:
         row = tracked.get(d["id"])
         current = db.content(uid, row[0]) if row else None
-        if current is not None and row[1] == d["updated"]:
+        if current is not None and not is_newer(d["updated"], row[1]):
             continue
         sleep(DELAY)
         try:
-            deck = fetch("https://moxfield.com/decks/" + d["id"])
-            content = cod(deck["text"], d["name"], d["format"], d["updated"])
-            if len(content.encode("utf-8")) > MAX_COD_BYTES:
-                raise ValueError("deck too large")
+            _, did = _store(db, who, uid, d["id"], fetch)
         except ValueError as ex:
             print(f"moxfield: {who}: {d['id']}: {ex}", file=sys.stderr, flush=True)
             failed, in_a_row = failed + 1, in_a_row + 1
@@ -246,12 +307,7 @@ def _sync(db, who, list_, fetch, sleep) -> str:
                 return f"Stopped after {in_a_row} failures in a row ({new} added, {changed} updated); try again later."
             continue
         in_a_row = 0
-        if current is not None and sha(current) == row[2]:
-            file_id, changed = row[0], changed + 1
-            db.update(uid, file_id, deck_name(d["name"]), content)
-        else:  # never synced, deleted by the player, or edited by them (their copy stays)
-            file_id, new = db.insert(uid, folder, deck_name(d["name"]), content), new + 1
-        db.track(who, d["id"], file_id, d["updated"], sha(content))
+        new, changed = new + (did in ("added", "kept")), changed + (did == "updated")
     if complete:
         for pid in tracked.keys() - {d["id"] for d in decks}:
             file_id, _, digest = tracked[pid]
@@ -262,6 +318,14 @@ def _sync(db, who, list_, fetch, sleep) -> str:
             db.forget(who, pid)
     return (f"{len(decks)} decks on Moxfield: {new} added, {changed} updated, {removed} removed"
             + (f", {failed} could not be read." if failed else "."))
+
+
+def run_one(store, who, file_id):
+    db = DB(store)
+    try:
+        return sync_one(db, who, file_id)
+    finally:
+        db.close()
 
 
 def run(store, who):
@@ -275,11 +339,11 @@ def run(store, who):
 # ── the app's button ────────────────────────────────────────────────────────
 
 class Hub:
-    """The "Sync now" button and what the last run did."""
+    """The "Sync now" button, each deck's "Sync", and what the last run did."""
 
-    def __init__(self, store, run_=run):
-        self.store, self.run = store, run_
-        self.started = {}  # who -> monotonic time of the last press
+    def __init__(self, store, run_=run, run_one_=run_one):
+        self.store, self.run, self.run_one = store, run_, run_one_
+        self.started = {}  # who, or (who, file id) -> monotonic time of the last press
         self.guard = threading.Lock()
 
     def last(self, who: str) -> str:
@@ -290,11 +354,22 @@ class Hub:
             db.close()
         return f"Last sync {last[1]:%Y-%m-%d %H:%M} UTC: {last[0]}" if last else "Not synced yet; it also runs daily."
 
-    def post(self, who: str) -> tuple:
+    def _press(self, key, wait: int) -> bool:
         with self.guard:
-            if time.monotonic() - self.started.get(who, -COOLDOWN) < COOLDOWN:
-                return "err", "A sync was just started; give it a minute."
-            self.started[who] = time.monotonic()
+            if time.monotonic() - self.started.get(key, float("-inf")) < wait:
+                return False
+            self.started[key] = time.monotonic()
+            return True
+
+    def post_one(self, who: str, file_id: int) -> tuple:
+        """(file id now, message); ValueError with the reason when it could not be synced."""
+        if not self._press((who, file_id), DECK_COOLDOWN):
+            raise ValueError("That deck was just synced; give it a few seconds.")
+        return self.run_one(self.store, who, file_id)
+
+    def post(self, who: str) -> tuple:
+        if not self._press(who, COOLDOWN):
+            return "err", "A sync was just started; give it a minute."
         threading.Thread(target=self.run, args=(self.store, who), daemon=True).start()
         return "ok", "Sync started."
 

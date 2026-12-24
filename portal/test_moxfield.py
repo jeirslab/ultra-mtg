@@ -70,12 +70,24 @@ class Sync(unittest.TestCase):
     def setUp(self):
         self.db = FakeDB()
         self.decks, _ = moxfield.list_decks("someplayer", moxfield_answers, nap)
-        self.complete, self.fetched = True, []
+        self.complete, self.fetched, self.live = True, [], {}
         self.mine = self.db.insert(7, 3, "my own deck", "<own/>")
 
     def fetch(self, link):
+        """The recorded cards under the listed deck's name and date, unless self.live says the deck itself is newer."""
         self.fetched.append(link)
-        return portal.fetch_deck(link, moxfield_answers)
+        pid = link.rsplit("/", 1)[1]
+        d = next((d for d in self.decks if d["id"] == pid), {"name": "Gone", "format": "", "updated": ""})
+        deck = {**portal.fetch_deck(link, moxfield_answers), **{k: d[k] for k in ("name", "format", "updated")}}
+        return {**deck, **self.live.get(pid, {})}
+
+    def newer(self, n, text="Deck\n99 Swamp\n"):
+        """Deck n was edited on Moxfield, but the search still lists its old date."""
+        self.live[self.decks[n]["id"]] = {"text": text, "updated": "2027-01-01T00:00:00Z"}
+        return self.db.rows[self.decks[n]["id"]][0]
+
+    def sync_one(self, file_id):
+        return moxfield.sync_one(self.db, "eve", file_id, self.fetch)
 
     def run_sync(self):
         return moxfield.sync(self.db, "eve", lambda u: (self.decks, self.complete), self.fetch, nap)
@@ -135,6 +147,49 @@ class Sync(unittest.TestCase):
         self.assertNotIn(second, self.db.files)
         self.assertEqual(self.db.files[self.mine], ("my own deck", "<own/>"))
 
+    def test_one_deck_does_not_wait_for_the_search(self):
+        self.run_sync()
+        file_id = self.newer(0)
+        self.assertIn("0 updated", self.run_sync())                                      # the search is behind
+        self.fetched.clear()
+        self.assertEqual(self.sync_one(file_id), (file_id, "Updated from Moxfield."))
+        self.assertEqual(len(self.fetched), 1)                                           # and only that deck
+        self.assertIn("Swamp", self.synced(0)[1])
+        self.assertIn("0 updated", self.run_sync())                                      # the old date undoes nothing
+        self.assertIn("Swamp", self.synced(0)[1])
+        self.assertEqual(self.sync_one(file_id), (file_id, "Already up to date with Moxfield."))
+
+    def test_one_edited_deck_is_kept(self):
+        self.run_sync()
+        file_id = self.newer(0)
+        self.db.files[file_id] = ("edited", "<edited/>")
+        now, message = self.sync_one(file_id)
+        self.assertNotEqual(now, file_id)
+        self.assertIn("kept", message)
+        self.assertEqual(self.db.files[file_id], ("edited", "<edited/>"))
+        self.assertIn("Swamp", self.db.files[now][1])
+
+    def test_same_edit_on_both_sides_adds_no_copy(self):
+        self.run_sync()
+        file_id = self.newer(0)
+        mine = '<cockatrice_deck><zone name="main"><card number="98" name="Swamp"/><card number="1" name="Swamp"/></zone></cockatrice_deck>'
+        self.db.files[file_id] = ("edited", mine)
+        self.assertEqual(self.sync_one(file_id), (file_id, "Already up to date with Moxfield."))
+        self.assertEqual(self.db.files[file_id], ("edited", mine))
+        self.newer(0, "Deck\n1 Island\n")                                               # still counts as edited
+        self.assertNotEqual(self.sync_one(file_id)[0], file_id)
+
+    def test_one_deck_must_be_a_synced_one(self):
+        self.run_sync()
+        for file_id in (self.mine, 999):
+            with self.assertRaises(ValueError):
+                self.sync_one(file_id)
+
+    def test_dates(self):
+        self.assertTrue(moxfield.is_newer("2026-12-21T17:37:10.853Z", "2026-12-21T17:37:10.85Z"))
+        self.assertTrue(moxfield.is_newer("2026-12-21T17:37:10.5Z", "2026-12-21T17:37:10Z"))
+        self.assertFalse(moxfield.is_newer("2026-12-21T17:37:10.85Z", "2026-12-24T06:27:28.747Z"))
+
     def test_gives_up_after_failures(self):
         def fail(link):
             raise ValueError("moxfield.com: it answered 429.")
@@ -156,6 +211,13 @@ class Button(unittest.TestCase):
         self.assertEqual(hub.post("eve")[0], "ok")
         self.assertEqual(hub.post("eve")[0], "err")
         self.assertEqual(hub.post("bob")[0], "ok")
+
+    def test_deck_cooldown(self):
+        hub = moxfield.Hub("store", run_one_=lambda store, who, i: (i, "ok"))
+        self.assertEqual(hub.post_one("eve", 1), (1, "ok"))
+        self.assertEqual(hub.post_one("eve", 2), (2, "ok"))
+        with self.assertRaises(ValueError):
+            hub.post_one("eve", 1)
 
 
 if __name__ == "__main__":
