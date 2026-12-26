@@ -24,6 +24,8 @@ let
       writelog = 0; # journald has stdout
     };
     authentication = { method = "sql"; regonly = false; };
+    # Websockets all arrive from the reverse proxy's address, so the default of 4 capped the whole table.
+    security.max_users_per_address = 20;
     # Accounts are made in the portal, not from the client.
     registration.enabled = false;
     # The portal checks names the same way (portal.py valid_name).
@@ -79,7 +81,7 @@ let
   }));
 in
 {
-  imports = [ ./custom-cards.nix ./proxies.nix ./friends.nix ./card-maker.nix ./card-chat.nix (import ./moxfield.nix self) (import ./ai.nix self) (import ./mtg-mcp.nix self) ];
+  imports = [ ./bots.nix ./custom-cards.nix ./proxies.nix ./friends.nix ./card-maker.nix ./card-chat.nix (import ./moxfield.nix self) (import ./ai.nix self) (import ./mtg-mcp.nix self) ];
 
   options.services.ultra-mtg = {
     enable = lib.mkEnableOption "the ultra-mtg Cockatrice server and portal";

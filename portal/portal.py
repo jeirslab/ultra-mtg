@@ -218,6 +218,8 @@ class Store:
         import plugin  # imported late, as moxfield: it imports this module
         plugin.migrate(self)
         friends.migrate(self)
+        import bots
+        bots.migrate(self)
 
     def settings_of(self, who):
         return dict(self._q("ultra_mtg", "SELECT k, v FROM settings WHERE authentik_user=%s", (who,))[1])
@@ -276,6 +278,46 @@ class Store:
                        " FROM cockatrice_decklist_files f JOIN cockatrice_users u ON u.id=f.id_user"
                        " LEFT JOIN ultra_mtg.moxfield_decks m ON m.file_id=f.id AND m.authentik_user=%s"
                        " WHERE u.name=%s ORDER BY f.name LIMIT 500", (who, name))[1]
+
+    def all_decks(self):
+        """(file id, owner's Cockatrice name, deck name) of every deck on the server."""
+        return self._q("servatrice",
+                       "SELECT f.id, u.name, f.name FROM cockatrice_decklist_files f"
+                       " JOIN cockatrice_users u ON u.id=f.id_user ORDER BY u.name, f.name LIMIT 2000")[1]
+
+    def copy_deck(self, deck_id, to):
+        """Copy a deck into the root of `to`'s deck storage; the name it has there, or None. The source is only read."""
+        _, rows = self._q("servatrice", "SELECT u.name, f.name, f.content FROM cockatrice_decklist_files f"
+                          " JOIN cockatrice_users u ON u.id=f.id_user WHERE f.id=%s", (deck_id,))
+        _, uid = self._q("servatrice", "SELECT id FROM cockatrice_users WHERE name=%s", (to,))
+        if not rows or not uid:
+            return None
+        owner, name, content = rows[0]
+        if owner.lower() == to.lower():
+            return name
+        suffix = f" ({owner})"
+        name = name[:50 - len(suffix)] + suffix  # cockatrice_decklist_files.name is VARCHAR(50)
+        _, old = self._q("servatrice", "SELECT id FROM cockatrice_decklist_files WHERE id_user=%s AND id_folder=0"
+                         " AND name=%s LIMIT 1", (uid[0][0], name))
+        if old:
+            self._q("servatrice", "UPDATE cockatrice_decklist_files SET upload_time=NOW(), content=%s WHERE id=%s",
+                    (content, old[0][0]))
+        else:
+            self._q("servatrice", "INSERT INTO cockatrice_decklist_files (id_folder, id_user, name, upload_time, content)"
+                    " VALUES (0,%s,%s,NOW(),%s)", (uid[0][0], name, content))
+        return name
+
+    def set_order(self, bot, game, deck):
+        self._q("ultra_mtg", "REPLACE INTO bot_orders (bot, game, deck) VALUES (%s,%s,%s)", (bot, game, deck))
+
+    def orders(self):
+        return {b: {"game": g, "deck": d} for b, g, d in self._q("ultra_mtg", "SELECT bot, game, deck FROM bot_orders")[1]}
+
+    def take_order(self, bot):
+        order = self.orders().get(bot)
+        if order:
+            self._q("ultra_mtg", "DELETE FROM bot_orders WHERE bot=%s", (bot,))
+        return order
 
     def users(self):
         _, rows = self._q("servatrice",
@@ -651,8 +693,10 @@ def main() -> None:
     cfg = json.load(open(sys.argv[1], encoding="utf-8"))
     store = Store(cfg["dbSocket"], cfg["dbUser"])
     store.migrate()
+    import bots
     import moxfield
     app = Portal(store, cfg)
+    bots.provision(app)
     app.moxfield = moxfield.Hub(store)
     socketserver.ThreadingTCPServer.allow_reuse_address = True
     socketserver.ThreadingTCPServer.daemon_threads = True

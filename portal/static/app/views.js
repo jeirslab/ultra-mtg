@@ -280,7 +280,7 @@ function viewSettings() {
     <div class="stack"><section class="card"><h2>Your AI accounts</h2><p class="preview-note">Preview: nothing is connected yet.</p><ul class="list">${Object.entries(D.conn).map(([n, on]) => `<li><span><b>${n}</b><span class="small ${on ? "tag" : "muted"}">${on ? "Connected" : "Not connected"}</span></span><button type="button" class="small ghost" data-say="connecting ${n} comes later">Connect</button></li>`).join("")}</ul></section>
     <section class="card" id="groups"><h2>Friend groups</h2><p role="status">Loading&hellip;</p></section>
     <section class="card"><h2>Chat tools</h2><p class="small">Connect Claude, Codex or Grok to the deck-building tools: <a href="#/help/chat">setup in Help</a>.</p></section>
-    ${ME.isAdmin ? `<section class="card"><h2>Admin</h2><p><a href="/admin">Manage accounts</a></p></section>` : ""}</div></div>`;
+    ${ME.isAdmin ? `<section class="card"><h2>Admin</h2><p><a href="/admin">Manage accounts</a> &middot; <a href="#/bots">Bots</a></p></section>` : ""}</div></div>`;
   const again = async message => { await loadMe(); route(); toast(message); };
   wire(); const act = main.onclick;
   main.onclick = e => {
@@ -315,9 +315,27 @@ function viewSettings() {
   drawGroups().catch(ex => toast(ex.message));
 }
 
+async function viewBots() {
+  const mine = turn;
+  main.innerHTML = `<h1>Bots</h1><p role="status">Loading&hellip;</p>`;
+  const { bots, decks } = await api("bots");
+  if (mine !== turn) return;
+  const owners = [...new Set(decks.map(d => d.owner))];
+  const options = owners.map(o => `<optgroup label="${esc(o)}">${decks.filter(d => d.owner === o).map(d => `<option value="${d.id}">${esc(d.name)}</option>`).join("")}</optgroup>`).join("");
+  main.innerHTML = `<h1>Bots</h1><p class="lead">Give a bot a deck: any player's, copied to the bot. With a game name, a running bot joins that game and readies up.</p><div class="three">${bots.map((b, i) => `
+    <section class="card"><h2>${esc(b.name)}</h2><form data-bot="${esc(b.name)}"><label for="bd${i}">Deck</label><select id="bd${i}" name="deck" required>${options}</select>
+      <label for="bg${i}">Game name (optional)</label><input type="text" id="bg${i}" name="game" maxlength="100"><button>Send</button></form>
+      ${b.order ? `<p class="small muted">Waiting for the bot: ${esc(b.order.game)} with ${esc(b.order.deck)}.</p>` : ""}</section>`).join("") || "<p>No bots are set up.</p>"}</div>`;
+  main.onsubmit = e => {
+    e.preventDefault(); const f = e.target;
+    api("bots/" + f.dataset.bot, "POST", { deck: +f.elements.deck.value, game: f.elements.game.value })
+      .then(r => { toast(r.message); if (f.elements.game.value) route(); }, ex => toast(ex.message));
+  };
+}
+
 /* ── router ── */
-const VIEWS = { home: viewHome, play: viewPlay, decks: viewDecks, custom: viewEditor, collection: viewCollection, community: viewCommunity, proxies: viewProxies, help: viewHelp, settings: viewSettings, join: viewJoin };
-const TITLES = { home: "Home", play: "Play", decks: "Decks", custom: "Card editor", collection: "My collection", community: "Community cards", proxies: "Proxies", help: "Help", settings: "Settings", join: "Join a group" };
+const VIEWS = { home: viewHome, play: viewPlay, decks: viewDecks, custom: viewEditor, collection: viewCollection, community: viewCommunity, proxies: viewProxies, help: viewHelp, settings: viewSettings, join: viewJoin, bots: viewBots };
+const TITLES = { home: "Home", play: "Play", decks: "Decks", custom: "Card editor", collection: "My collection", community: "Community cards", proxies: "Proxies", help: "Help", settings: "Settings", join: "Join a group", bots: "Bots" };
 async function route() {
   const [first, arg] = location.hash.slice(2).split("/");
   const v = Object.hasOwn(VIEWS, first) ? first : "home";

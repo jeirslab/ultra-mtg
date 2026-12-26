@@ -19,6 +19,7 @@ worked answers {"message": text}. portal.py has already checked sign-in and, for
   /api/catalog, /api/cards*  the card editor, collection and community (cards_api.py)
   /api/proxies...            proxy sheets (proxies.py)
   /api/groups...             friend groups and their feed (friends.py)
+  /api/bots, /api/bot/order  the bot players (bots.py)
 """
 import hashlib
 import json
@@ -31,6 +32,7 @@ import xml.etree.ElementTree as ET
 from typing import NamedTuple
 
 import ai
+import bots
 import cards_api
 import custom_cards
 import friends
@@ -294,6 +296,9 @@ ROUTES = [
     ("PUT", r"proxies/(\d{1,10}|custom|paste)", proxies.put_sheet, MAX_BODY),
     ("POST", r"proxies/(\d{1,10}|custom|paste)/add", proxies.post_add, MAX_BODY),
     ("POST", r"proxies/(\d{1,10}|custom|paste)/order", proxies.post_order, MAX_BODY),
+    ("GET", r"bots", bots.get_bots, 0),
+    ("POST", r"bots/([A-Za-z0-9_.-]{3,35})", bots.post_bot, MAX_BODY),
+    ("POST", r"bot/order", bots.post_order, MAX_BODY),
     ("GET", r"groups", friends.get_groups, 0),
     ("POST", r"groups", friends.post_group, MAX_BODY),
     ("POST", r"groups/join", friends.post_join, MAX_BODY),
