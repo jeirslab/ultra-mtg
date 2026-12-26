@@ -76,6 +76,8 @@ let
     lanHost = cfg.lanHost;
     pluginUserinfoUrl = cfg.portal.plugin.userinfoUrl;
     pluginGroups = cfg.portal.plugin.groups;
+    inherit (cfg.portal.sync) accountUrl;
+    syncSecretFile = cfg.portal.sync.secretFile;
     dbSocket = "/run/mysqld/mysqld.sock";
     dbUser = "ultra-mtg-portal";
   }));
@@ -136,6 +138,19 @@ in
           type = lib.types.listOf lib.types.str;
           default = [ "platform-admins" "users" "mtg" ];
           description = "Authentik groups whose members may use the plugin (get an AI seat).";
+        };
+      };
+      # Authentik as the one place passwords and accounts are managed (portal/sync.py).
+      sync = {
+        secretFile = lib.mkOption {
+          type = lib.types.nullOr lib.types.str;
+          default = null;
+          description = "File (readable by ultra-mtg-portal) with the bearer secret Authentik sends to /sync; null switches /sync off.";
+        };
+        accountUrl = lib.mkOption {
+          type = lib.types.str;
+          default = "";
+          description = "Where a player changes their password; set, the portal no longer sets passwords itself.";
         };
       };
       logoutUrl = lib.mkOption { type = lib.types.str; default = "/outpost.goauthentik.io/sign_out"; };

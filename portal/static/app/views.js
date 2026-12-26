@@ -239,10 +239,13 @@ function viewHelp(tab) {
 const pwFields = (id, current) => `<label for="${id}">${current ? "Current password" : "New password (at least 8 characters)"}</label><input type="password" id="${id}" name="password" autocomplete="${current ? "current-password" : "new-password"}" ${current ? "" : 'minlength="8"'} required>${current ? "" : `<label for="${id}2">Confirm password</label><input type="password" id="${id}2" name="confirm" autocomplete="new-password" minlength="8" required>`}`;
 const nameField = (id, v = "") => `<label for="${id}">Cockatrice name</label><input type="text" id="${id}" name="name" value="${esc(v)}" autocomplete="username" maxlength="35" required>`;
 function accountCard() {
+  // With Authentik as the one password (ME.accountUrl), only linking an older account is done here.
+  const link = `<details><summary>I already have a Cockatrice account on this server</summary><form data-f="account/link">${nameField("ln")}${pwFields("p3", true)}<button>Link it</button></form></details>`;
+  if (ME.accountUrl) return `<section class="card"><h2>Cockatrice password</h2><p class="small muted">${ME.cockatrice ? `Your Cockatrice name is <b>${esc(ME.cockatrice)}</b>. Its password is the one you sign in here with.` : "Your Cockatrice account is made from your sign-in: change your password once and it appears."}</p><p><a class="button" href="${esc(ME.accountUrl)}">Change password</a></p>${ME.cockatrice ? "" : link}</section>`;
   if (ME.cockatrice) return `<section class="card"><h2>Cockatrice password</h2><p class="small muted">Your Cockatrice name is <b>${esc(ME.cockatrice)}</b>.</p><form data-f="account/password">${pwFields("p1")}<button>Change password</button></form></section>`;
   return `<section class="card"><h2>Make your Cockatrice account</h2><p class="small muted">You need one before you can sit down at a table.</p>
     <form data-f="account/create">${nameField("an", ME.suggestedName)}${pwFields("p1")}<button>Create account</button></form>
-    <details><summary>I already have a Cockatrice account on this server</summary><form data-f="account/link">${nameField("ln")}${pwFields("p3", true)}<button>Link it</button></form></details></section>`;
+    ${link}</section>`;
 }
 const SHARES = [["results", "Game results"], ["replays", "Replays of your games"], ["cards", "Cards you make"], ["decks", "Decks you make"]];
 const inviteLink = token => `${location.origin}/#/join/${token}`;

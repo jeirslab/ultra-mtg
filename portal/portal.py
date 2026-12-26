@@ -15,6 +15,7 @@ X-Authentik-* headers; the host firewall lets only Caddy reach this port, so the
   /mockup/  the design mockup the app was built from, frozen, sample data only.
   /ai/      copy the player's Cockatrice decks into the AI table (ai.py) and go there.
   /feed/*   the card feed (feed.py writes it), served without sign-in because Oracle cannot sign in.
+  /sync     Authentik's account changes (sync.py), with a shared secret instead of forward-auth.
   /plugin/* the Claude Code plugin's sign-in and AI seat (plugin.py), with an Authentik bearer token instead.
 
 The Authentik username is the key every app links a player's data to (table `accounts` here;
@@ -218,6 +219,8 @@ class Store:
         import plugin  # imported late, as moxfield: it imports this module
         plugin.migrate(self)
         friends.migrate(self)
+        import sync
+        sync.migrate(self)
         import bots
         bots.migrate(self)
 
@@ -232,8 +235,20 @@ class Store:
             self._q("ultra_mtg", "DELETE FROM settings WHERE authentik_user=%s AND k=%s", (who, k))
 
     def link_of(self, who):
-        _, rows = self._q("ultra_mtg", "SELECT cockatrice_name FROM accounts WHERE authentik_user=%s", (who,))
-        return rows[0][0] if rows else None
+        _, rows = self._q("ultra_mtg", "SELECT authentik_user, cockatrice_name FROM accounts WHERE authentik_user=%s", (who,))
+        # The column ignores case, Authentik does not: "Bob" must not get bob's account.
+        return rows[0][1] if rows and rows[0][0] == who else None
+
+    def sync_state(self, who):
+        _, rows = self._q("ultra_mtg", "SELECT pending_hash, disabled FROM sync_state WHERE authentik_user=%s", (who,))
+        return (rows[0][0], bool(rows[0][1])) if rows else (None, False)
+
+    def set_sync_state(self, who, pending, disabled):
+        if pending or disabled:
+            self._q("ultra_mtg", "REPLACE INTO sync_state (authentik_user, pending_hash, disabled) VALUES (%s,%s,%s)",
+                    (who, pending, int(disabled)))
+        else:
+            self._q("ultra_mtg", "DELETE FROM sync_state WHERE authentik_user=%s", (who,))
 
     def owner_of(self, name):
         _, rows = self._q("ultra_mtg", "SELECT authentik_user FROM accounts WHERE cockatrice_name=%s", (name,))
@@ -413,6 +428,8 @@ class Portal:
         name = form.get("name", "").strip()
         pw, confirm = form.get("password", ""), form.get("confirm", "")
         linked = self.store.link_of(who)
+        if self.cfg.get("accountUrl") and path in ("/account/create", "/account/password"):
+            return "err", "Your Cockatrice password is your sign-in password: change it in your account settings."
         if path == "/account/create":
             if linked:
                 return "err", f"You already have the account {linked}."
@@ -473,6 +490,9 @@ class Portal:
         action, name = form.get("action", ""), form.get("name", "").strip()
         if action == "setpw":
             pw = form.get("password", "")
+            owner = self.store.owner_of(name)
+            if self.cfg.get("accountUrl") and owner and owner not in self.cfg.get("bots", []):
+                return "err", f"{name} signs in with {owner}'s password: reset it in Authentik."
             if len(pw) < MIN_PW:
                 return "err", f"Passwords are at least {MIN_PW} characters."
             n = self.store.set_hash(name, compute_hash(pw, gen_salt()))
@@ -590,6 +610,11 @@ def make_handler(portal: Portal):
                 # The Claude Code plugin: no forward-auth here, plugin.py checks its Authentik bearer token.
                 import plugin
                 return self._bytes(*plugin.handle(portal, method, path, self.headers.get("Authorization", "")))
+            if path == "/sync" and method == "POST":
+                import sync
+                n = int(self.headers.get("Content-Length", 0) or 0)
+                body = self.rfile.read(max(0, min(n, sync.MAX_BODY)))
+                return self._bytes(*sync.handle(portal, self.headers.get("Authorization", ""), body))
             who, display, email, groups = self._who()
             if not who:
                 return self._send(403, page("Forbidden", "<p>Sign in through the portal.</p>"))

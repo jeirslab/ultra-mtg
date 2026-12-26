@@ -131,7 +131,8 @@ def get_me(r: Req) -> dict:
             "ai": bool(c.get("aiUrl")), "room": c.get("roomName", ""), "playHost": c.get("playHost", ""),
             "lanHost": c.get("lanHost", ""), "logoutUrl": c.get("logoutUrl", ""),
             "feedUrl": base + "/feed/AllPrintings.json.xz", "tokensUrl": base + "/feed/tokens.xml",
-            "feedStatus": p.feed_status(), "mcpUrl": c.get("mcpUrl", "https://mtg-mcp.jeirslab.xyz/mcp")}
+            "feedStatus": p.feed_status(), "mcpUrl": c.get("mcpUrl", "https://mtg-mcp.jeirslab.xyz/mcp"),
+            "accountUrl": c.get("accountUrl", "")}
 
 
 def get_brewers(r: Req) -> dict:

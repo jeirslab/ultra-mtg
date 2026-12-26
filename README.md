@@ -3,9 +3,11 @@
 Cockatrice for friends: the dev server where the Linear initiative **Cockatrice for friends** (team LAB) is built and
 tried before the stable jeirslab Cockatrice server gets it.
 
-- **Portal**: https://ultra-mtg.jeirslab.xyz. Sign in with Authentik (auth.jeirslab.xyz). Create or link your
-  Cockatrice account, change its password. Admins also get `/admin`: set any account's password, make admin, ban,
-  delete.
+- **Portal**: https://mtg.jeirslab.xyz. Sign in (or sign up) with Authentik (auth.jeirslab.xyz). Admins also get
+  `/admin`: make admin, ban, delete.
+- **One account** (`services.ultra-mtg.portal.sync`, `portal/sync.py`): Authentik holds the accounts. It pushes
+  every password, disable and delete to `/sync` (only servatrice's hash, never the password), so the Cockatrice
+  name and password are the sign-in's. Passwords change in Authentik only; servatrice refuses a client's change.
 - **Play**: in Cockatrice, connect to `ultra-mtg-play.jeirslab.xyz`, port `443` (websocket), or `10.1.1.218:4747`
   on the home LAN. Registered names need their password; any other name joins as a guest.
 
