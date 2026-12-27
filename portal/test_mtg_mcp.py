@@ -88,6 +88,24 @@ class McpTest(unittest.TestCase):
             now[0] = 901
             self.assertEqual(web.post(late, content=b"abc").status_code, 404)
 
+    def test_upstream_size_limit_keeps_the_picture(self):
+        from mtg_mcp_server.server import mcp
+        mtg_mcp.add_cards(mcp, {"baseUrl": "https://m"}, lambda *_: {"art": "a", "image": "aGkh" * 100_000, "card": {"id": "c1"}})
+
+        @mcp.tool(output_schema=None)
+        def long_text() -> str:
+            return "x" * 200_000
+
+        async def go():
+            async with Client(mcp) as c:
+                card = {"name": "Goose", "type_line": "Creature"}
+                return [await c.call_tool(t, card) for t in ("preview_card", "save_card")] + [await c.call_tool("long_text")]
+        with mock.patch.object(mtg_mcp, "username", lambda: "ann"):
+            preview, save, text = asyncio.run(go())
+        for out in (preview, save):
+            self.assertEqual([c.type for c in out.content], ["text", "image"])
+        self.assertLess(len(text.content[0].text), 100_001)
+
     def test_rate_limit_is_per_player(self):
         mcp = FastMCP("t")
 

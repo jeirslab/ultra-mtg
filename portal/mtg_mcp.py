@@ -26,6 +26,7 @@ from fastmcp.exceptions import ToolError
 from fastmcp.server.auth.oidc_proxy import OIDCProxy
 from fastmcp.server.dependencies import get_access_token
 from fastmcp.server.middleware.rate_limiting import RateLimitingMiddleware
+from fastmcp.server.middleware.response_limiting import ResponseLimitingMiddleware
 from fastmcp.tools.base import ToolResult
 from mcp.types import ImageContent, TextContent
 from starlette.middleware import Middleware
@@ -135,7 +136,17 @@ def add_deck_tests(mcp, cfg: dict, call=portal_call):
         return portal("forge")["test"] or {"state": "none"}
 
 
+class TextLimit(ResponseLimitingMiddleware):
+    """Upstream cuts every answer at 100 kB; a drawn card is larger, and cutting it drops the picture."""
+    async def on_call_tool(self, context, call_next):
+        if context.message.name in ("preview_card", "save_card"):
+            return await call_next(context)
+        return await super().on_call_tool(context, call_next)
+
+
 def add_cards(mcp, cfg: dict, call=portal_call, send_art=None, clock=time.monotonic):
+    mcp.middleware[:] = [TextLimit(max_size=m.max_size, truncation_suffix=m.truncation_suffix, tools=m.tools)
+                         if type(m) is ResponseLimitingMiddleware else m for m in mcp.middleware]
     links = {}  # one-time upload links: token -> (player, expiry). A restart forgets them; ask for a new one.
 
     def player() -> str:
