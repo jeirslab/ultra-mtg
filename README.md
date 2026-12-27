@@ -72,6 +72,7 @@ same player.
 | `portal/card_maker.py` | AI card maker at `/card-maker` (`services.ultra-mtg.cardMaker`): LLM text, ComfyUI art, our own frame; saved as set `AICM` |
 | `portal/moxfield.py`, `nix/moxfield.nix` | Moxfield and Archidekt deck sync and subscriptions: the app's buttons and the daily unit |
 | `portal/ai.py`, `nix/ai.nix`, `nix/grimorio.nix` | Play against the AI (LAB-11): Grimório + Forge (`services.ultra-mtg.ai`); Grimório is PolyForm Noncommercial |
+| `portal/convoke.py` | Paper cards over webcam: players' open tables at convoke.games on the Play page |
 | `portal/forge.py`, `portal/forge_table.py`, `nix/forge.nix` | Forge on the Play tab (LAB-47): one shared table that starts on demand, and AI-against-AI deck tests, for the portal and the MCP (`services.ultra-mtg.forge`) |
 | `portal/plugin.py` | The Claude Code plugin's sign-in and AI seat (LAB-17) |
 | `portal/test_portal.py` | Its tests (`nix flake check`, or `python3 -m unittest test_portal` in `portal/`) |

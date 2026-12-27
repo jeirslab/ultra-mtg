@@ -98,15 +98,43 @@ async function viewHome() {
 const tile = ([href, img, name, text, on = true, off = "Not switched on here"]) => `<li><${on ? `a href="${href}"` : "div"} class="tile" style="--img:url('/app/img/${img}.webp')"><span class="tile-in"><b>${name}</b><span>${on ? text : off}</span></span></${on ? "a" : "div"}></li>`;
 function viewPlay() {
   main.innerHTML = `<h1>Play</h1><p class="lead">Each game opens in its own tab, so this page stays here.</p>
-    ${ME.cockatrice ? "" : `<p class="msg err">You need a Cockatrice account first: <a href="#/settings">make one in settings</a>.</p>`}<ul class="tiles">${[
+    ${ME.cockatrice ? "" : `<p class="msg err">You need a Cockatrice account first: <a href="#/settings">make one in settings</a>.</p>`}<div id="cv-open"></div><ul class="tiles">${[
       ["/web/", "webatrice", "Webatrice", "Play friends the Cockatrice way: you move the cards and agree on the rules."],
       ["/forge/", "forge", "Forge", "Play friends or the computer with the rules done for you. Good on a phone.", ME.forge],
       ["/ai/", "grimorio", "Grimorio", "Build and tune a deck, then play it alone against the computer.", ME.ai],
+      ["#/convoke", "convoke", "Convoke", "Play with your paper cards over webcam. Friends without a webcam can join with a decklist."],
       ["#/connect", "ai", "Connect your AI", "Let Claude, ChatGPT or Grok build and test decks with you, or play against you."],
       ["#/help", "cockatrice", "Desktop Cockatrice", "Prefer the classic app? Set it up once and join this server."]].map(tile).join("")}</ul>
     ${ME.forge ? `<p class="small muted"><span id="fg-now" role="status"></span> Forge has one shared table, takes about 15 seconds to start, and shows everyone at it the group's decks. <button type="button" class="small ghost" id="fg-stop" hidden>Close the table</button></p>
     <section class="card" id="fg-test"><h2>Test a deck</h2><p>The computer plays your Commander deck against others and counts the wins. It plays simply, so read the result as a hint.</p><div id="fg-form"></div><div id="fg-result" aria-live="polite"></div></section>` : ""}`;
   if (ME.forge) forgeTable().catch(ex => toast(ex.message));
+  const mine = turn;
+  api("convoke").then(({ tables }) => { if (mine === turn && tables.length) $("#cv-open").innerHTML = `<section class="card" style="margin-bottom:1.5rem"><h2>Open tables on Convoke</h2>${tableList(tables)}</section>`; }, ex => toast(ex.message));
+}
+const tableList = tables => `<ul class="list">${tables.map(t => `<li><span class="row" style="align-items:center">${face(t.name, t.avatar)}<span><b>${t.you ? "Your table" : esc(t.name) + "'s table"}</b><span class="small muted">opened ${ago(t.age)}</span></span></span>
+  <span class="row"><a class="button small" href="${esc(t.url)}" target="_blank" rel="noopener noreferrer" aria-label="${t.you ? "Open your table" : `Join ${esc(t.name)}'s table`}">${t.you ? "Open" : "Join"}</a>${t.you ? `<a class="button small ghost" href="#/convoke">Manage</a>` : ""}</span></li>`).join("")}</ul>`;
+async function viewConvoke() {
+  const mine = turn, { tables, decks } = await api("convoke");
+  if (mine !== turn) return;
+  const own = tables.find(t => t.you), others = tables.filter(t => !t.you);
+  main.innerHTML = `<h1>Convoke</h1><p class="lead">Play with your paper cards over webcam, up to 8 players. It runs in the browser and is free.</p>
+    ${others.length ? `<section class="card" style="margin-bottom:1.5rem"><h2>Join a friend</h2>${tableList(others)}</section>` : ""}<div class="work even">
+    <section class="card"><h2>Host a game</h2><p><b>1.</b> Make the game on Convoke. It is a separate site, so sign in there with Google, Microsoft or your email the first time, then choose Create Game. Keep it private unless strangers are welcome.</p>
+      <a class="button" href="https://convoke.games/en/lobby?create=commander" target="_blank" rel="noopener noreferrer">New game on Convoke</a>
+      <form id="cv-form"><label for="cv-url"><b>2.</b> Paste the game's link</label><input type="url" id="cv-url" required placeholder="https://convoke.games/en/play/..." value="${esc(own?.url)}">
+      <p class="small muted">Everyone who can sign in here sees your table and can open the link. It comes off the list after 6 hours, or when you take it down. If the game has a password, tell your friends.</p>
+      <div class="row"><button>${own ? "Change the link" : "Show my table"}</button>${own ? `<button type="button" class="plain" id="cv-off">Take it down</button>` : ""}</div></form></section>
+    <section class="card"><h2>Bring your deck</h2><p>Convoke reads a deck from its Moxfield or Archidekt link. Copy yours here and paste it into your game's decklist import. Without a webcam, you play that decklist on screen.</p>
+      ${decks.length ? `<label for="cv-deck">Your deck</label><select id="cv-deck">${decks.map(d => `<option value="${esc(d.url)}">${esc(d.name)}</option>`).join("")}</select><div class="actions"><button type="button" id="cv-copy">Copy the deck's link</button></div>
+      <p class="small muted">Only synced decks are listed. Convoke gets the deck as it is on its site, without edits you made only here.</p>` : `<p class="muted">None of your decks are synced yet. <a href="#/decks">Add one from a link</a>.</p>`}</section></div>`;
+  const send = async (method, body) => {
+    try { toast((await api("convoke", method, body)).message); if (mine === turn) await route(); } catch (ex) { toast(ex.message); }
+  };
+  main.onsubmit = e => { e.preventDefault(); send("POST", { url: $("#cv-url").value }); };
+  main.onclick = e => {
+    if (e.target.id === "cv-off") send("DELETE", {});
+    if (e.target.id === "cv-copy") navigator.clipboard?.writeText($("#cv-deck").value).then(() => toast("Copied"), () => toast("The browser did not allow copying"));
+  };
 }
 function forgeResult(t) {
   if (!t) return "";
@@ -463,8 +491,8 @@ async function viewBans() {
 }
 
 /* ── router ── */
-const VIEWS = { home: viewHome, play: viewPlay, decks: viewDecks, custom: viewEditor, collection: viewCollection, community: viewCommunity, proxies: viewProxies, help: viewHelp, connect: viewConnect, settings: viewSettings, join: viewJoin, bots: viewBots, bans: viewBans };
-const TITLES = { home: "Home", play: "Play", decks: "Decks", custom: "Card editor", collection: "My collection", community: "Community cards", proxies: "Proxies", help: "Help", connect: "Connect your AI", settings: "Settings", join: "Join a group", bots: "Bots", bans: "Bans" };
+const VIEWS = { home: viewHome, play: viewPlay, convoke: viewConvoke, decks: viewDecks, custom: viewEditor, collection: viewCollection, community: viewCommunity, proxies: viewProxies, help: viewHelp, connect: viewConnect, settings: viewSettings, join: viewJoin, bots: viewBots, bans: viewBans };
+const TITLES = { home: "Home", play: "Play", convoke: "Convoke", decks: "Decks", custom: "Card editor", collection: "My collection", community: "Community cards", proxies: "Proxies", help: "Help", connect: "Connect your AI", settings: "Settings", join: "Join a group", bots: "Bots", bans: "Bans" };
 async function route() {
   const [first, arg] = location.hash.slice(2).split("/");
   const v = Object.hasOwn(VIEWS, first) ? first : "home";
@@ -472,7 +500,7 @@ async function route() {
   main.onclick = main.oninput = main.onsubmit = null;
   if (dlg.open) dlg.close();
   main.dataset.view = v;
-  const section = ["collection", "community"].includes(v) ? "custom" : v === "connect" ? "help" : v;
+  const section = ["collection", "community"].includes(v) ? "custom" : v === "connect" ? "help" : v === "convoke" ? "play" : v;
   $$(".top nav a, .top .avatar").forEach(a => a.getAttribute("href") === "#/" + section ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   document.title = `${TITLES[v]} - ultra-mtg`;
   try { await VIEWS[v](arg); }

@@ -22,6 +22,7 @@ runCommand "ultra-mtg-portal" { nativeBuildInputs = [ makeWrapper ]; meta.mainPr
   cp ${../portal/deck_tools.py} $out/share/ultra-mtg/deck_tools.py
   cp ${../portal/ai.py} $out/share/ultra-mtg/ai.py
   cp ${../portal/forge.py} $out/share/ultra-mtg/forge.py
+  cp ${../portal/convoke.py} $out/share/ultra-mtg/convoke.py
   cp ${../portal/now.py} $out/share/ultra-mtg/now.py
   cp ${../portal/bots.py} $out/share/ultra-mtg/bots.py
   cp ${../portal/bans.py} $out/share/ultra-mtg/bans.py

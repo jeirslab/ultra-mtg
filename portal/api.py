@@ -25,6 +25,7 @@ worked answers {"message": text}. portal.py has already checked sign-in and, for
   /api/bots, /api/bot/order  the bot players (bots.py)
   /api/now                   what the player is doing right now (now.py)
   /api/forge...              the Forge table and deck tests (forge.py)
+  /api/convoke               open webcam tables at convoke.games (convoke.py)
   /api/bans                  admins: GET, POST {name, minutes, reason}, DELETE {name} (bans.py)
 """
 import hashlib
@@ -42,6 +43,7 @@ import bans
 import bots
 import ai_cards
 import cards_api
+import convoke
 import custom_cards
 import deck_tools
 import friends
@@ -357,6 +359,9 @@ ROUTES = [
     ("POST", r"bots/([A-Za-z0-9_.-]{3,35})", bots.post_bot, MAX_BODY),
     ("POST", r"bot/order", bots.post_order, MAX_BODY),
     ("GET", r"now", now.get_now, 0),
+    ("GET", r"convoke", convoke.get_convoke, 0),
+    ("POST", r"convoke", convoke.post_convoke, MAX_BODY),
+    ("DELETE", r"convoke", convoke.delete_convoke, MAX_BODY),
     ("GET", r"forge", forge.get_forge, 0),
     ("POST", r"forge/stop", forge.post_stop, MAX_BODY),
     ("POST", r"forge/tests", forge.post_test, MAX_BODY),

@@ -25,7 +25,7 @@
       checks = forAll (pkgs: {
         portal = pkgs.runCommand "ultra-mtg-portal-tests" { } ''
           export ULTRA_MTG_FONTS=${pkgs.dejavu_fonts}/share/fonts/truetype
-          cp -r ${./portal}/. . && ${pkgs.python3.withPackages (ps: [ ps.pillow ps.reportlab ps.cairosvg ])}/bin/python3 -m unittest -v test_portal test_feed test_custom_cards test_proxies test_friends test_card_maker test_card_chat test_ai_cards test_moxfield test_deck_tools test_ai test_forge test_plugin test_sync test_bots test_bans && touch $out
+          cp -r ${./portal}/. . && ${pkgs.python3.withPackages (ps: [ ps.pillow ps.reportlab ps.cairosvg ])}/bin/python3 -m unittest -v test_portal test_feed test_custom_cards test_proxies test_friends test_card_maker test_card_chat test_ai_cards test_moxfield test_deck_tools test_ai test_forge test_plugin test_sync test_bots test_bans test_convoke && touch $out
         '';
         commander = pkgs.callPackage ./nix/protocol-test.nix { inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) servatrice; test = "commander"; };
         # docs/protocol/ is generated; this fails when it is out of date: nix build .#protocol-docs, copy result/* there.

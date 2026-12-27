@@ -132,6 +132,8 @@ class Store:
         import plugin  # imported late, as moxfield: it imports this module
         plugin.migrate(self)
         friends.migrate(self)
+        import convoke
+        convoke.migrate(self)
         import sync
         sync.migrate(self)
         import bots
