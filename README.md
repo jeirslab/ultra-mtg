@@ -46,6 +46,8 @@ same player.
 | --- | --- |
 | `flake.nix` | `packages.servatrice`, `packages.portal`, `checks.portal`, `nixosModules.default` |
 | `nix/servatrice.nix` | nixpkgs' Cockatrice rebuilt with the server on and the client off |
+| `docs/protocol/` | Cockatrice protocol reference, generated (`tools/protocol_docs.py`, `nix build .#protocol-docs`; `checks.protocol-docs` fails on drift) (LAB-43) |
+| `nix/match-log.patch` | servatrice appends each game's public events to `$ULTRA_MTG_MATCH_LOG_DIR/<game id>.jsonl` (LAB-17) |
 | `nix/module.nix` | `services.ultra-mtg`: MariaDB (socket only), servatrice (`sql` auth), the portal |
 | `portal/portal.py` | The portal: stdlib HTTP server plus pymysql, behind Authentik forward-auth |
 | `portal/api.py` | The JSON API under `/api/` (endpoints listed in its docstring): one function and one `ROUTES` row each |

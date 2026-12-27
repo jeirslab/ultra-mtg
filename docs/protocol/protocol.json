@@ -1,0 +1,5917 @@
+{
+ "containers": {
+  "GameCommand": [
+   {
+    "message": "Command_KickFromGame",
+    "number": 1000,
+    "type_value": "KICK_FROM_GAME"
+   },
+   {
+    "message": "Command_LeaveGame",
+    "number": 1001,
+    "type_value": "LEAVE_GAME"
+   },
+   {
+    "message": "Command_GameSay",
+    "number": 1002,
+    "type_value": "GAME_SAY"
+   },
+   {
+    "message": "Command_Shuffle",
+    "number": 1003,
+    "type_value": "SHUFFLE"
+   },
+   {
+    "message": "Command_Mulligan",
+    "number": 1004,
+    "type_value": "MULLIGAN"
+   },
+   {
+    "message": "Command_RollDie",
+    "number": 1005,
+    "type_value": "ROLL_DIE"
+   },
+   {
+    "message": "Command_DrawCards",
+    "number": 1006,
+    "type_value": "DRAW_CARDS"
+   },
+   {
+    "message": "Command_UndoDraw",
+    "number": 1007,
+    "type_value": "UNDO_DRAW"
+   },
+   {
+    "message": "Command_FlipCard",
+    "number": 1008,
+    "type_value": "FLIP_CARD"
+   },
+   {
+    "message": "Command_AttachCard",
+    "number": 1009,
+    "type_value": "ATTACH_CARD"
+   },
+   {
+    "message": "Command_CreateToken",
+    "number": 1010,
+    "type_value": "CREATE_TOKEN"
+   },
+   {
+    "message": "Command_CreateArrow",
+    "number": 1011,
+    "type_value": "CREATE_ARROW"
+   },
+   {
+    "message": "Command_DeleteArrow",
+    "number": 1012,
+    "type_value": "DELETE_ARROW"
+   },
+   {
+    "message": "Command_SetCardAttr",
+    "number": 1013,
+    "type_value": "SET_CARD_ATTR"
+   },
+   {
+    "message": "Command_SetCardCounter",
+    "number": 1014,
+    "type_value": "SET_CARD_COUNTER"
+   },
+   {
+    "message": "Command_IncCardCounter",
+    "number": 1015,
+    "type_value": "INC_CARD_COUNTER"
+   },
+   {
+    "message": "Command_ReadyStart",
+    "number": 1016,
+    "type_value": "READY_START"
+   },
+   {
+    "message": "Command_Concede",
+    "number": 1017,
+    "type_value": "CONCEDE"
+   },
+   {
+    "message": "Command_IncCounter",
+    "number": 1018,
+    "type_value": "INC_COUNTER"
+   },
+   {
+    "message": "Command_CreateCounter",
+    "number": 1019,
+    "type_value": "CREATE_COUNTER"
+   },
+   {
+    "message": "Command_SetCounter",
+    "number": 1020,
+    "type_value": "SET_COUNTER"
+   },
+   {
+    "message": "Command_DelCounter",
+    "number": 1021,
+    "type_value": "DEL_COUNTER"
+   },
+   {
+    "message": "Command_NextTurn",
+    "number": 1022,
+    "type_value": "NEXT_TURN"
+   },
+   {
+    "message": "Command_SetActivePhase",
+    "number": 1023,
+    "type_value": "SET_ACTIVE_PHASE"
+   },
+   {
+    "message": "Command_DumpZone",
+    "number": 1024,
+    "type_value": "DUMP_ZONE"
+   },
+   {
+    "message": "Command_RevealCards",
+    "number": 1026,
+    "type_value": "REVEAL_CARDS"
+   },
+   {
+    "message": "Command_MoveCard",
+    "number": 1027,
+    "type_value": "MOVE_CARD"
+   },
+   {
+    "message": "Command_SetSideboardPlan",
+    "number": 1028,
+    "type_value": "SET_SIDEBOARD_PLAN"
+   },
+   {
+    "message": "Command_DeckSelect",
+    "number": 1029,
+    "type_value": "DECK_SELECT"
+   },
+   {
+    "message": "Command_SetSideboardLock",
+    "number": 1030,
+    "type_value": "SET_SIDEBOARD_LOCK"
+   },
+   {
+    "message": "Command_ChangeZoneProperties",
+    "number": 1031,
+    "type_value": "CHANGE_ZONE_PROPERTIES"
+   },
+   {
+    "message": "Command_Unconcede",
+    "number": 1032,
+    "type_value": "UNCONCEDE"
+   },
+   {
+    "message": "Command_Judge",
+    "number": 1033,
+    "type_value": "JUDGE"
+   },
+   {
+    "message": "Command_ReverseTurn",
+    "number": 1034,
+    "type_value": "REVERSE_TURN"
+   }
+  ],
+  "RoomCommand": [
+   {
+    "message": "Command_LeaveRoom",
+    "number": 1000,
+    "type_value": "LEAVE_ROOM"
+   },
+   {
+    "message": "Command_RoomSay",
+    "number": 1001,
+    "type_value": "ROOM_SAY"
+   },
+   {
+    "message": "Command_CreateGame",
+    "number": 1002,
+    "type_value": "CREATE_GAME"
+   },
+   {
+    "message": "Command_JoinGame",
+    "number": 1003,
+    "type_value": "JOIN_GAME"
+   }
+  ],
+  "SessionCommand": [
+   {
+    "message": "Command_Ping",
+    "number": 1000,
+    "type_value": "PING"
+   },
+   {
+    "message": "Command_Login",
+    "number": 1001,
+    "type_value": "LOGIN"
+   },
+   {
+    "message": "Command_Message",
+    "number": 1002,
+    "type_value": "MESSAGE"
+   },
+   {
+    "message": "Command_ListUsers",
+    "number": 1003,
+    "type_value": "LIST_USERS"
+   },
+   {
+    "message": "Command_GetGamesOfUser",
+    "number": 1004,
+    "type_value": "GET_GAMES_OF_USER"
+   },
+   {
+    "message": "Command_GetUserInfo",
+    "number": 1005,
+    "type_value": "GET_USER_INFO"
+   },
+   {
+    "message": "Command_AddToList",
+    "number": 1006,
+    "type_value": "ADD_TO_LIST"
+   },
+   {
+    "message": "Command_RemoveFromList",
+    "number": 1007,
+    "type_value": "REMOVE_FROM_LIST"
+   },
+   {
+    "message": "Command_DeckList",
+    "number": 1008,
+    "type_value": "DECK_LIST"
+   },
+   {
+    "message": "Command_DeckNewDir",
+    "number": 1009,
+    "type_value": "DECK_NEW_DIR"
+   },
+   {
+    "message": "Command_DeckDelDir",
+    "number": 1010,
+    "type_value": "DECK_DEL_DIR"
+   },
+   {
+    "message": "Command_DeckDel",
+    "number": 1011,
+    "type_value": "DECK_DEL"
+   },
+   {
+    "message": "Command_DeckDownload",
+    "number": 1012,
+    "type_value": "DECK_DOWNLOAD"
+   },
+   {
+    "message": "Command_DeckUpload",
+    "number": 1013,
+    "type_value": "DECK_UPLOAD"
+   },
+   {
+    "message": "Command_ListRooms",
+    "number": 1014,
+    "type_value": "LIST_ROOMS"
+   },
+   {
+    "message": "Command_JoinRoom",
+    "number": 1015,
+    "type_value": "JOIN_ROOM"
+   },
+   {
+    "message": "Command_Register",
+    "number": 1016,
+    "type_value": "REGISTER"
+   },
+   {
+    "message": "Command_Activate",
+    "number": 1017,
+    "type_value": "ACTIVATE"
+   },
+   {
+    "message": "Command_AccountEdit",
+    "number": 1018,
+    "type_value": "ACCOUNT_EDIT"
+   },
+   {
+    "message": "Command_AccountImage",
+    "number": 1019,
+    "type_value": "ACCOUNT_IMAGE"
+   },
+   {
+    "message": "Command_AccountPassword",
+    "number": 1020,
+    "type_value": "ACCOUNT_PASSWORD"
+   },
+   {
+    "message": "Command_ForgotPasswordRequest",
+    "number": 1021,
+    "type_value": "FORGOT_PASSWORD_REQUEST"
+   },
+   {
+    "message": "Command_ForgotPasswordReset",
+    "number": 1022,
+    "type_value": "FORGOT_PASSWORD_RESET"
+   },
+   {
+    "message": "Command_ForgotPasswordChallenge",
+    "number": 1023,
+    "type_value": "FORGOT_PASSWORD_CHALLENGE"
+   },
+   {
+    "message": "Command_RequestPasswordSalt",
+    "number": 1024,
+    "type_value": "REQUEST_PASSWORD_SALT"
+   },
+   {
+    "message": "Command_ReplayList",
+    "number": 1100,
+    "type_value": "REPLAY_LIST"
+   },
+   {
+    "message": "Command_ReplayDownload",
+    "number": 1101,
+    "type_value": "REPLAY_DOWNLOAD"
+   },
+   {
+    "message": "Command_ReplayModifyMatch",
+    "number": 1102,
+    "type_value": "REPLAY_MODIFY_MATCH"
+   },
+   {
+    "message": "Command_ReplayDeleteMatch",
+    "number": 1103,
+    "type_value": "REPLAY_DELETE_MATCH"
+   },
+   {
+    "message": "Command_ReplayGetCode",
+    "number": 1104,
+    "type_value": "REPLAY_GET_CODE"
+   },
+   {
+    "message": "Command_ReplaySubmitCode",
+    "number": 1105,
+    "type_value": "REPLAY_SUBMIT_CODE"
+   }
+  ],
+  "ModeratorCommand": [
+   {
+    "message": "Command_BanFromServer",
+    "number": 1000,
+    "type_value": "BAN_FROM_SERVER"
+   },
+   {
+    "message": "Command_GetBanHistory",
+    "number": 1001,
+    "type_value": "BAN_HISTORY"
+   },
+   {
+    "message": "Command_WarnUser",
+    "number": 1002,
+    "type_value": "WARN_USER"
+   },
+   {
+    "message": "Command_GetWarnHistory",
+    "number": 1003,
+    "type_value": "WARN_HISTORY"
+   },
+   {
+    "message": "Command_GetWarnList",
+    "number": 1004,
+    "type_value": "WARN_LIST"
+   },
+   {
+    "message": "Command_ViewLogHistory",
+    "number": 1005,
+    "type_value": "VIEWLOG_HISTORY"
+   },
+   {
+    "message": "Command_GrantReplayAccess",
+    "number": 1006,
+    "type_value": "GRANT_REPLAY_ACCESS"
+   },
+   {
+    "message": "Command_ForceActivateUser",
+    "number": 1007,
+    "type_value": "FORCE_ACTIVATE_USER"
+   },
+   {
+    "message": "Command_GetAdminNotes",
+    "number": 1008,
+    "type_value": "GET_ADMIN_NOTES"
+   },
+   {
+    "message": "Command_UpdateAdminNotes",
+    "number": 1009,
+    "type_value": "UPDATE_ADMIN_NOTES"
+   }
+  ],
+  "AdminCommand": [
+   {
+    "message": "Command_UpdateServerMessage",
+    "number": 1000,
+    "type_value": "UPDATE_SERVER_MESSAGE"
+   },
+   {
+    "message": "Command_ShutdownServer",
+    "number": 1001,
+    "type_value": "SHUTDOWN_SERVER"
+   },
+   {
+    "message": "Command_ReloadConfig",
+    "number": 1002,
+    "type_value": "RELOAD_CONFIG"
+   },
+   {
+    "message": "Command_AdjustMod",
+    "number": 1003,
+    "type_value": "ADJUST_MOD"
+   }
+  ],
+  "GameEvent": [
+   {
+    "message": "Event_Join",
+    "number": 1000,
+    "type_value": "JOIN"
+   },
+   {
+    "message": "Event_Leave",
+    "number": 1001,
+    "type_value": "LEAVE"
+   },
+   {
+    "message": "Event_GameClosed",
+    "number": 1002,
+    "type_value": "GAME_CLOSED"
+   },
+   {
+    "message": "Event_GameHostChanged",
+    "number": 1003,
+    "type_value": "GAME_HOST_CHANGED"
+   },
+   {
+    "message": "Event_Kicked",
+    "number": 1004,
+    "type_value": "KICKED"
+   },
+   {
+    "message": "Event_GameStateChanged",
+    "number": 1005,
+    "type_value": "GAME_STATE_CHANGED"
+   },
+   {
+    "message": "Event_PlayerPropertiesChanged",
+    "number": 1007,
+    "type_value": "PLAYER_PROPERTIES_CHANGED"
+   },
+   {
+    "message": "Event_GameSay",
+    "number": 1009,
+    "type_value": "GAME_SAY"
+   },
+   {
+    "message": "Event_CreateArrow",
+    "number": 2000,
+    "type_value": "CREATE_ARROW"
+   },
+   {
+    "message": "Event_DeleteArrow",
+    "number": 2001,
+    "type_value": "DELETE_ARROW"
+   },
+   {
+    "message": "Event_CreateCounter",
+    "number": 2002,
+    "type_value": "CREATE_COUNTER"
+   },
+   {
+    "message": "Event_SetCounter",
+    "number": 2003,
+    "type_value": "SET_COUNTER"
+   },
+   {
+    "message": "Event_DelCounter",
+    "number": 2004,
+    "type_value": "DEL_COUNTER"
+   },
+   {
+    "message": "Event_DrawCards",
+    "number": 2005,
+    "type_value": "DRAW_CARDS"
+   },
+   {
+    "message": "Event_RevealCards",
+    "number": 2006,
+    "type_value": "REVEAL_CARDS"
+   },
+   {
+    "message": "Event_Shuffle",
+    "number": 2007,
+    "type_value": "SHUFFLE"
+   },
+   {
+    "message": "Event_RollDie",
+    "number": 2008,
+    "type_value": "ROLL_DIE"
+   },
+   {
+    "message": "Event_MoveCard",
+    "number": 2009,
+    "type_value": "MOVE_CARD"
+   },
+   {
+    "message": "Event_FlipCard",
+    "number": 2010,
+    "type_value": "FLIP_CARD"
+   },
+   {
+    "message": "Event_DestroyCard",
+    "number": 2011,
+    "type_value": "DESTROY_CARD"
+   },
+   {
+    "message": "Event_AttachCard",
+    "number": 2012,
+    "type_value": "ATTACH_CARD"
+   },
+   {
+    "message": "Event_CreateToken",
+    "number": 2013,
+    "type_value": "CREATE_TOKEN"
+   },
+   {
+    "message": "Event_SetCardAttr",
+    "number": 2014,
+    "type_value": "SET_CARD_ATTR"
+   },
+   {
+    "message": "Event_SetCardCounter",
+    "number": 2015,
+    "type_value": "SET_CARD_COUNTER"
+   },
+   {
+    "message": "Event_SetActivePlayer",
+    "number": 2016,
+    "type_value": "SET_ACTIVE_PLAYER"
+   },
+   {
+    "message": "Event_SetActivePhase",
+    "number": 2017,
+    "type_value": "SET_ACTIVE_PHASE"
+   },
+   {
+    "message": "Event_DumpZone",
+    "number": 2018,
+    "type_value": "DUMP_ZONE"
+   },
+   {
+    "message": "Event_ChangeZoneProperties",
+    "number": 2020,
+    "type_value": "CHANGE_ZONE_PROPERTIES"
+   },
+   {
+    "message": "Event_ReverseTurn",
+    "number": 2021,
+    "type_value": "REVERSE_TURN"
+   }
+  ],
+  "GameEventContext": [
+   {
+    "message": "Context_ReadyStart",
+    "number": 1000,
+    "type_value": "READY_START"
+   },
+   {
+    "message": "Context_Concede",
+    "number": 1001,
+    "type_value": "CONCEDE"
+   },
+   {
+    "message": "Context_DeckSelect",
+    "number": 1002,
+    "type_value": "DECK_SELECT"
+   },
+   {
+    "message": "Context_UndoDraw",
+    "number": 1003,
+    "type_value": "UNDO_DRAW"
+   },
+   {
+    "message": "Context_MoveCard",
+    "number": 1004,
+    "type_value": "MOVE_CARD"
+   },
+   {
+    "message": "Context_Mulligan",
+    "number": 1005,
+    "type_value": "MULLIGAN"
+   },
+   {
+    "message": "Context_PingChanged",
+    "number": 1006,
+    "type_value": "PING_CHANGED"
+   },
+   {
+    "message": "Context_ConnectionStateChanged",
+    "number": 1007,
+    "type_value": "CONNECTION_STATE_CHANGED"
+   },
+   {
+    "message": "Context_SetSideboardLock",
+    "number": 1008,
+    "type_value": "SET_SIDEBOARD_LOCK"
+   },
+   {
+    "message": "Context_Unconcede",
+    "number": 1009,
+    "type_value": "UNCONCEDE"
+   }
+  ],
+  "RoomEvent": [
+   {
+    "message": "Event_LeaveRoom",
+    "number": 1000,
+    "type_value": "LEAVE_ROOM"
+   },
+   {
+    "message": "Event_JoinRoom",
+    "number": 1001,
+    "type_value": "JOIN_ROOM"
+   },
+   {
+    "message": "Event_RoomSay",
+    "number": 1002,
+    "type_value": "ROOM_SAY"
+   },
+   {
+    "message": "Event_ListGames",
+    "number": 1003,
+    "type_value": "LIST_GAMES"
+   },
+   {
+    "message": "Event_RemoveMessages",
+    "number": 1004,
+    "type_value": "REMOVE_MESSAGES"
+   }
+  ],
+  "SessionEvent": [
+   {
+    "message": "Event_ServerIdentification",
+    "number": 500,
+    "type_value": "SERVER_IDENTIFICATION"
+   },
+   {
+    "message": "Event_ServerCompleteList",
+    "number": 600,
+    "type_value": "SERVER_COMPLETE_LIST"
+   },
+   {
+    "message": "Event_ServerMessage",
+    "number": 1000,
+    "type_value": "SERVER_MESSAGE"
+   },
+   {
+    "message": "Event_ServerShutdown",
+    "number": 1001,
+    "type_value": "SERVER_SHUTDOWN"
+   },
+   {
+    "message": "Event_ConnectionClosed",
+    "number": 1002,
+    "type_value": "CONNECTION_CLOSED"
+   },
+   {
+    "message": "Event_UserMessage",
+    "number": 1003,
+    "type_value": "USER_MESSAGE"
+   },
+   {
+    "message": "Event_ListRooms",
+    "number": 1004,
+    "type_value": "LIST_ROOMS"
+   },
+   {
+    "message": "Event_AddToList",
+    "number": 1005,
+    "type_value": "ADD_TO_LIST"
+   },
+   {
+    "message": "Event_RemoveFromList",
+    "number": 1006,
+    "type_value": "REMOVE_FROM_LIST"
+   },
+   {
+    "message": "Event_UserJoined",
+    "number": 1007,
+    "type_value": "USER_JOINED"
+   },
+   {
+    "message": "Event_UserLeft",
+    "number": 1008,
+    "type_value": "USER_LEFT"
+   },
+   {
+    "message": "Event_GameJoined",
+    "number": 1009,
+    "type_value": "GAME_JOINED"
+   },
+   {
+    "message": "Event_NotifyUser",
+    "number": 1010,
+    "type_value": "NOTIFY_USER"
+   },
+   {
+    "message": "Event_ReplayAdded",
+    "number": 1100,
+    "type_value": "REPLAY_ADDED"
+   }
+  ],
+  "Response": [
+   {
+    "message": "Response_JoinRoom",
+    "number": 1000,
+    "type_value": "JOIN_ROOM"
+   },
+   {
+    "message": "Response_ListUsers",
+    "number": 1001,
+    "type_value": "LIST_USERS"
+   },
+   {
+    "message": "Response_GetGamesOfUser",
+    "number": 1002,
+    "type_value": "GET_GAMES_OF_USER"
+   },
+   {
+    "message": "Response_GetUserInfo",
+    "number": 1003,
+    "type_value": "GET_USER_INFO"
+   },
+   {
+    "message": "Response_DumpZone",
+    "number": 1004,
+    "type_value": "DUMP_ZONE"
+   },
+   {
+    "message": "Response_Login",
+    "number": 1005,
+    "type_value": "LOGIN"
+   },
+   {
+    "message": "Response_DeckList",
+    "number": 1006,
+    "type_value": "DECK_LIST"
+   },
+   {
+    "message": "Response_DeckDownload",
+    "number": 1007,
+    "type_value": "DECK_DOWNLOAD"
+   },
+   {
+    "message": "Response_DeckUpload",
+    "number": 1008,
+    "type_value": "DECK_UPLOAD"
+   },
+   {
+    "message": "Response_Register",
+    "number": 1009,
+    "type_value": "REGISTER"
+   },
+   {
+    "message": "Response_Activate",
+    "number": 1010,
+    "type_value": "ACTIVATE"
+   },
+   {
+    "message": "Response_AdjustMod",
+    "number": 1011,
+    "type_value": "ADJUST_MOD"
+   },
+   {
+    "message": "Response_BanHistory",
+    "number": 1012,
+    "type_value": "BAN_HISTORY"
+   },
+   {
+    "message": "Response_WarnHistory",
+    "number": 1013,
+    "type_value": "WARN_HISTORY"
+   },
+   {
+    "message": "Response_WarnList",
+    "number": 1014,
+    "type_value": "WARN_LIST"
+   },
+   {
+    "message": "Response_ViewLogHistory",
+    "number": 1015,
+    "type_value": "VIEW_LOG"
+   },
+   {
+    "message": "Response_ForgotPasswordRequest",
+    "number": 1016,
+    "type_value": "FORGOT_PASSWORD_REQUEST"
+   },
+   {
+    "message": "Response_PasswordSalt",
+    "number": 1017,
+    "type_value": "PASSWORD_SALT"
+   },
+   {
+    "message": "Response_GetAdminNotes",
+    "number": 1018,
+    "type_value": "GET_ADMIN_NOTES"
+   },
+   {
+    "message": "Response_ReplayList",
+    "number": 1100,
+    "type_value": "REPLAY_LIST"
+   },
+   {
+    "message": "Response_ReplayDownload",
+    "number": 1101,
+    "type_value": "REPLAY_DOWNLOAD"
+   },
+   {
+    "message": "Response_ReplayGetCode",
+    "number": 1102,
+    "type_value": "REPLAY_GET_CODE"
+   }
+  ]
+ },
+ "messages": {
+  "AdminCommand": {
+   "file": "admin_commands.proto",
+   "doc": "",
+   "fields": []
+  },
+  "CardToMove": {
+   "file": "command_move_card.proto",
+   "doc": "Container describing a single card to move",
+   "fields": [
+    {
+     "name": "card_id",
+     "number": 1,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1",
+     "doc": "Id of the card in its current zone"
+    },
+    {
+     "name": "face_down",
+     "number": 2,
+     "label": "optional",
+     "type": "bool",
+     "doc": "If true, places the card face down, hiding its name. If false, forcibly turns the card face up. If not set, defers the resulting face down state to the server."
+    },
+    {
+     "name": "pt",
+     "number": 3,
+     "label": "optional",
+     "type": "string",
+     "doc": "When moving add this value to the power/toughness field of the card"
+    },
+    {
+     "name": "tapped",
+     "number": 4,
+     "label": "optional",
+     "type": "bool",
+     "doc": "When moving sets the card to be tapped"
+    }
+   ]
+  },
+  "CommandContainer": {
+   "file": "commands.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "cmd_id",
+     "number": 1,
+     "label": "optional",
+     "type": "uint64"
+    },
+    {
+     "name": "game_id",
+     "number": 10,
+     "label": "optional",
+     "type": "uint32"
+    },
+    {
+     "name": "room_id",
+     "number": 20,
+     "label": "optional",
+     "type": "uint32"
+    },
+    {
+     "name": "session_command",
+     "number": 100,
+     "label": "repeated",
+     "type": "SessionCommand"
+    },
+    {
+     "name": "game_command",
+     "number": 101,
+     "label": "repeated",
+     "type": "GameCommand"
+    },
+    {
+     "name": "room_command",
+     "number": 102,
+     "label": "repeated",
+     "type": "RoomCommand"
+    },
+    {
+     "name": "moderator_command",
+     "number": 103,
+     "label": "repeated",
+     "type": "ModeratorCommand"
+    },
+    {
+     "name": "admin_command",
+     "number": 104,
+     "label": "repeated",
+     "type": "AdminCommand"
+    }
+   ]
+  },
+  "Command_AccountEdit": {
+   "file": "session_commands.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "real_name",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "email",
+     "number": 2,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "country",
+     "number": 4,
+     "label": "optional",
+     "type": "string",
+     "doc": "gender = 3; // obsolete"
+    },
+    {
+     "name": "password_check",
+     "number": 100,
+     "label": "optional",
+     "type": "string",
+     "doc": "password is required to change sensitive information"
+    }
+   ]
+  },
+  "Command_AccountImage": {
+   "file": "session_commands.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "image",
+     "number": 1,
+     "label": "optional",
+     "type": "bytes"
+    }
+   ]
+  },
+  "Command_AccountPassword": {
+   "file": "session_commands.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "old_password",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "new_password",
+     "number": 2,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "hashed_new_password",
+     "number": 4,
+     "label": "optional",
+     "type": "string",
+     "doc": "optional string hashed_old_password = 3; // we don't want users to steal hashed passwords and change them"
+    }
+   ]
+  },
+  "Command_Activate": {
+   "file": "session_commands.proto",
+   "doc": "User wants to activate an account",
+   "fields": [
+    {
+     "name": "user_name",
+     "number": 1,
+     "label": "required",
+     "type": "string",
+     "doc": "User name client wants to activate"
+    },
+    {
+     "name": "token",
+     "number": 2,
+     "label": "required",
+     "type": "string",
+     "doc": "Activation token"
+    },
+    {
+     "name": "clientid",
+     "number": 3,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "Command_AddToList": {
+   "file": "session_commands.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "list",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "user_name",
+     "number": 2,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "Command_AdjustMod": {
+   "file": "admin_commands.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "user_name",
+     "number": 1,
+     "label": "required",
+     "type": "string"
+    },
+    {
+     "name": "should_be_mod",
+     "number": 2,
+     "label": "optional",
+     "type": "bool"
+    },
+    {
+     "name": "should_be_judge",
+     "number": 3,
+     "label": "optional",
+     "type": "bool"
+    }
+   ]
+  },
+  "Command_AttachCard": {
+   "file": "command_attach_card.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "start_zone",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "card_id",
+     "number": 2,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1"
+    },
+    {
+     "name": "target_player_id",
+     "number": 3,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1"
+    },
+    {
+     "name": "target_zone",
+     "number": 4,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "target_card_id",
+     "number": 5,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1"
+    }
+   ]
+  },
+  "Command_BanFromServer": {
+   "file": "moderator_commands.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "user_name",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "address",
+     "number": 2,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "minutes",
+     "number": 3,
+     "label": "optional",
+     "type": "uint32"
+    },
+    {
+     "name": "reason",
+     "number": 4,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "visible_reason",
+     "number": 5,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "clientid",
+     "number": 6,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "remove_messages",
+     "number": 7,
+     "label": "optional",
+     "type": "uint32"
+    }
+   ]
+  },
+  "Command_ChangeZoneProperties": {
+   "file": "command_change_zone_properties.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "zone_name",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "always_reveal_top_card",
+     "number": 10,
+     "label": "optional",
+     "type": "bool",
+     "doc": "Reveal top card to all players."
+    },
+    {
+     "name": "always_look_at_top_card",
+     "number": 11,
+     "label": "optional",
+     "type": "bool",
+     "doc": "reveal top card to the owner."
+    }
+   ]
+  },
+  "Command_Concede": {
+   "file": "command_concede.proto",
+   "doc": "",
+   "fields": []
+  },
+  "Command_CreateArrow": {
+   "file": "command_create_arrow.proto",
+   "doc": "Command to draw an arrow from cards to either other cards or a player",
+   "fields": [
+    {
+     "name": "start_player_id",
+     "number": 1,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1",
+     "doc": "the player that has the card the arrow is drawn from"
+    },
+    {
+     "name": "start_zone",
+     "number": 2,
+     "label": "optional",
+     "type": "string",
+     "doc": "the zone that the card the arrow is drawn from is in"
+    },
+    {
+     "name": "start_card_id",
+     "number": 3,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1",
+     "doc": "the id of the card that the arrow is drawn from"
+    },
+    {
+     "name": "target_player_id",
+     "number": 4,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1",
+     "doc": "the player that has the card the arrow is drawn to, or that the arrow is drawn to if not a card"
+    },
+    {
+     "name": "target_zone",
+     "number": 5,
+     "label": "optional",
+     "type": "string",
+     "doc": "the zone that the card the arrow is drawn to is in, the player will be targeted if this is absent"
+    },
+    {
+     "name": "target_card_id",
+     "number": 6,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1",
+     "doc": "the id of the card that the arrow is drawn to, the player will be targeted if this is absent"
+    },
+    {
+     "name": "arrow_color",
+     "number": 7,
+     "label": "optional",
+     "type": "color",
+     "doc": "the color of the arrow"
+    },
+    {
+     "name": "delete_in_phase",
+     "number": 8,
+     "label": "optional",
+     "type": "sint32",
+     "doc": "the phase that this arrow is deleted in, arrows are deleted when this or a later phase is activated and also when the phase moves back before the current phase or the turn is passed, when not set the arrow is deleted immediately when the phase is changed"
+    }
+   ]
+  },
+  "Command_CreateCounter": {
+   "file": "command_create_counter.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "counter_name",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "counter_color",
+     "number": 2,
+     "label": "optional",
+     "type": "color"
+    },
+    {
+     "name": "radius",
+     "number": 3,
+     "label": "optional",
+     "type": "uint32"
+    },
+    {
+     "name": "value",
+     "number": 4,
+     "label": "optional",
+     "type": "sint32"
+    }
+   ]
+  },
+  "Command_CreateGame": {
+   "file": "room_commands.proto",
+   "doc": "Create a new game in the room",
+   "fields": [
+    {
+     "name": "description",
+     "number": 1,
+     "label": "optional",
+     "type": "string",
+     "doc": "game description shown in game list"
+    },
+    {
+     "name": "password",
+     "number": 2,
+     "label": "optional",
+     "type": "string",
+     "doc": "password users will have to provide to join the game"
+    },
+    {
+     "name": "max_players",
+     "number": 3,
+     "label": "optional",
+     "type": "uint32",
+     "doc": "amount of players needed to play"
+    },
+    {
+     "name": "only_buddies",
+     "number": 4,
+     "label": "optional",
+     "type": "bool",
+     "doc": "limits the game to only allowing users on the creator's buddy list to join"
+    },
+    {
+     "name": "only_registered",
+     "number": 5,
+     "label": "optional",
+     "type": "bool",
+     "doc": "limits the game to only allowing registered users"
+    },
+    {
+     "name": "spectators_allowed",
+     "number": 6,
+     "label": "optional",
+     "type": "bool",
+     "doc": "allows non players to view the game as spectator"
+    },
+    {
+     "name": "spectators_need_password",
+     "number": 7,
+     "label": "optional",
+     "type": "bool",
+     "doc": "allows spectators to join without password if false"
+    },
+    {
+     "name": "spectators_can_talk",
+     "number": 8,
+     "label": "optional",
+     "type": "bool",
+     "doc": "allows spectators to use game say commands"
+    },
+    {
+     "name": "spectators_see_everything",
+     "number": 9,
+     "label": "optional",
+     "type": "bool",
+     "doc": "allows spectators to see hands and hidden information"
+    },
+    {
+     "name": "game_type_ids",
+     "number": 10,
+     "label": "repeated",
+     "type": "uint32",
+     "doc": "selection of game types as presented in the server's room configuration"
+    },
+    {
+     "name": "join_as_judge",
+     "number": 11,
+     "label": "optional",
+     "type": "bool",
+     "doc": "the creator of the game will join it as a judge"
+    },
+    {
+     "name": "join_as_spectator",
+     "number": 12,
+     "label": "optional",
+     "type": "bool",
+     "doc": "the creator of the game will join it as a spectator"
+    },
+    {
+     "name": "starting_life_total",
+     "number": 13,
+     "label": "optional",
+     "type": "uint32",
+     "doc": "set the starting life total"
+    },
+    {
+     "name": "share_decklists_on_load",
+     "number": 14,
+     "label": "optional",
+     "type": "bool",
+     "doc": "share decklists with all players when selected"
+    }
+   ]
+  },
+  "Command_CreateToken": {
+   "file": "command_create_token.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "zone",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "card_name",
+     "number": 2,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "color",
+     "number": 3,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "pt",
+     "number": 4,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "annotation",
+     "number": 5,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "destroy_on_zone_change",
+     "number": 6,
+     "label": "optional",
+     "type": "bool"
+    },
+    {
+     "name": "x",
+     "number": 7,
+     "label": "optional",
+     "type": "sint32"
+    },
+    {
+     "name": "y",
+     "number": 8,
+     "label": "optional",
+     "type": "sint32"
+    },
+    {
+     "name": "target_zone",
+     "number": 9,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "target_card_id",
+     "number": 10,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1"
+    },
+    {
+     "name": "target_mode",
+     "number": 11,
+     "label": "optional",
+     "type": "Command_CreateToken.TargetMode",
+     "doc": "What to do with the target card. Ignored if there is no target card."
+    },
+    {
+     "name": "card_provider_id",
+     "number": 12,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "face_down",
+     "number": 13,
+     "label": "optional",
+     "type": "bool"
+    }
+   ]
+  },
+  "Command_DeckDel": {
+   "file": "command_deck_del.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "deck_id",
+     "number": 1,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1"
+    }
+   ]
+  },
+  "Command_DeckDelDir": {
+   "file": "command_deck_del_dir.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "path",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "Command_DeckDownload": {
+   "file": "command_deck_download.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "deck_id",
+     "number": 1,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1"
+    }
+   ]
+  },
+  "Command_DeckList": {
+   "file": "command_deck_list.proto",
+   "doc": "",
+   "fields": []
+  },
+  "Command_DeckNewDir": {
+   "file": "command_deck_new_dir.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "path",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "dir_name",
+     "number": 2,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "Command_DeckSelect": {
+   "file": "command_deck_select.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "deck",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "deck_id",
+     "number": 2,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1"
+    }
+   ]
+  },
+  "Command_DeckUpload": {
+   "file": "command_deck_upload.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "path",
+     "number": 1,
+     "label": "optional",
+     "type": "string",
+     "doc": "to upload a new deck"
+    },
+    {
+     "name": "deck_id",
+     "number": 2,
+     "label": "optional",
+     "type": "uint32",
+     "doc": "to replace an existing deck"
+    },
+    {
+     "name": "deck_list",
+     "number": 3,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "Command_DelCounter": {
+   "file": "command_del_counter.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "counter_id",
+     "number": 1,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1"
+    }
+   ]
+  },
+  "Command_DeleteArrow": {
+   "file": "command_delete_arrow.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "arrow_id",
+     "number": 1,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1"
+    }
+   ]
+  },
+  "Command_DrawCards": {
+   "file": "command_draw_cards.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "number",
+     "number": 1,
+     "label": "optional",
+     "type": "uint32"
+    }
+   ]
+  },
+  "Command_DumpZone": {
+   "file": "command_dump_zone.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "player_id",
+     "number": 1,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1"
+    },
+    {
+     "name": "zone_name",
+     "number": 2,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "number_cards",
+     "number": 3,
+     "label": "optional",
+     "type": "sint32"
+    },
+    {
+     "name": "is_reversed",
+     "number": 4,
+     "label": "optional",
+     "type": "bool",
+     "default": "false"
+    }
+   ]
+  },
+  "Command_FlipCard": {
+   "file": "command_flip_card.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "zone",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "card_id",
+     "number": 2,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1"
+    },
+    {
+     "name": "face_down",
+     "number": 3,
+     "label": "optional",
+     "type": "bool"
+    },
+    {
+     "name": "pt",
+     "number": 4,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "Command_ForceActivateUser": {
+   "file": "moderator_commands.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "username_to_activate",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "moderator_name",
+     "number": 2,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "Command_ForgotPasswordChallenge": {
+   "file": "session_commands.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "user_name",
+     "number": 1,
+     "label": "required",
+     "type": "string"
+    },
+    {
+     "name": "clientid",
+     "number": 2,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "email",
+     "number": 3,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "Command_ForgotPasswordRequest": {
+   "file": "session_commands.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "user_name",
+     "number": 1,
+     "label": "required",
+     "type": "string"
+    },
+    {
+     "name": "clientid",
+     "number": 2,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "Command_ForgotPasswordReset": {
+   "file": "session_commands.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "user_name",
+     "number": 1,
+     "label": "required",
+     "type": "string"
+    },
+    {
+     "name": "clientid",
+     "number": 2,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "token",
+     "number": 3,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "new_password",
+     "number": 4,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "hashed_new_password",
+     "number": 5,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "Command_GameSay": {
+   "file": "command_game_say.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "message",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "Command_GetAdminNotes": {
+   "file": "moderator_commands.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "user_name",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "Command_GetBanHistory": {
+   "file": "moderator_commands.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "user_name",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "Command_GetGamesOfUser": {
+   "file": "session_commands.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "user_name",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "Command_GetUserInfo": {
+   "file": "session_commands.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "user_name",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "Command_GetWarnHistory": {
+   "file": "moderator_commands.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "user_name",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "Command_GetWarnList": {
+   "file": "moderator_commands.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "mod_name",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "user_name",
+     "number": 2,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "user_clientid",
+     "number": 3,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "Command_GrantReplayAccess": {
+   "file": "moderator_commands.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "replay_id",
+     "number": 1,
+     "label": "optional",
+     "type": "uint32"
+    },
+    {
+     "name": "moderator_name",
+     "number": 2,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "Command_IncCardCounter": {
+   "file": "command_inc_card_counter.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "zone",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "card_id",
+     "number": 2,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1"
+    },
+    {
+     "name": "counter_id",
+     "number": 3,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1"
+    },
+    {
+     "name": "counter_delta",
+     "number": 4,
+     "label": "optional",
+     "type": "sint32"
+    }
+   ]
+  },
+  "Command_IncCounter": {
+   "file": "command_inc_counter.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "counter_id",
+     "number": 1,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1"
+    },
+    {
+     "name": "delta",
+     "number": 2,
+     "label": "optional",
+     "type": "sint32"
+    }
+   ]
+  },
+  "Command_JoinGame": {
+   "file": "room_commands.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "game_id",
+     "number": 1,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1"
+    },
+    {
+     "name": "password",
+     "number": 2,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "spectator",
+     "number": 3,
+     "label": "optional",
+     "type": "bool"
+    },
+    {
+     "name": "override_restrictions",
+     "number": 4,
+     "label": "optional",
+     "type": "bool"
+    },
+    {
+     "name": "join_as_judge",
+     "number": 5,
+     "label": "optional",
+     "type": "bool"
+    }
+   ]
+  },
+  "Command_JoinRoom": {
+   "file": "session_commands.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "room_id",
+     "number": 1,
+     "label": "optional",
+     "type": "uint32"
+    }
+   ]
+  },
+  "Command_Judge": {
+   "file": "game_commands.proto",
+   "doc": "A wrapper around a normal game command that allows a privileged user to send a command on behalf of another player",
+   "fields": [
+    {
+     "name": "target_id",
+     "number": 1,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1",
+     "doc": "The player on whose behalf this command is sent"
+    },
+    {
+     "name": "game_command",
+     "number": 2,
+     "label": "repeated",
+     "type": "GameCommand",
+     "doc": "The wrapped game command"
+    }
+   ]
+  },
+  "Command_KickFromGame": {
+   "file": "command_kick_from_game.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "player_id",
+     "number": 1,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1"
+    }
+   ]
+  },
+  "Command_LeaveGame": {
+   "file": "command_leave_game.proto",
+   "doc": "",
+   "fields": []
+  },
+  "Command_LeaveRoom": {
+   "file": "room_commands.proto",
+   "doc": "",
+   "fields": []
+  },
+  "Command_ListRooms": {
+   "file": "session_commands.proto",
+   "doc": "",
+   "fields": []
+  },
+  "Command_ListUsers": {
+   "file": "session_commands.proto",
+   "doc": "",
+   "fields": []
+  },
+  "Command_Login": {
+   "file": "session_commands.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "user_name",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "password",
+     "number": 2,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "clientid",
+     "number": 3,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "clientver",
+     "number": 4,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "clientfeatures",
+     "number": 5,
+     "label": "repeated",
+     "type": "string"
+    },
+    {
+     "name": "hashed_password",
+     "number": 6,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "Command_Message": {
+   "file": "session_commands.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "user_name",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "message",
+     "number": 2,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "Command_MoveCard": {
+   "file": "command_move_card.proto",
+   "doc": "Command to move an amount of cards from one zone to another index/coordinate or another zone",
+   "fields": [
+    {
+     "name": "start_player_id",
+     "number": 1,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1",
+     "doc": "The player the zone the cards are in belongs to"
+    },
+    {
+     "name": "start_zone",
+     "number": 2,
+     "label": "optional",
+     "type": "string",
+     "doc": "The zone the cards start in"
+    },
+    {
+     "name": "cards_to_move",
+     "number": 3,
+     "label": "optional",
+     "type": "ListOfCardsToMove",
+     "doc": "List of the cards and their new properties"
+    },
+    {
+     "name": "target_player_id",
+     "number": 4,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1",
+     "doc": "The player the zone the cards will be moved to belongs to"
+    },
+    {
+     "name": "target_zone",
+     "number": 5,
+     "label": "optional",
+     "type": "string",
+     "doc": "The zone the cards will be moved to"
+    },
+    {
+     "name": "x",
+     "number": 6,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1",
+     "doc": "New x coordinate of the first card in the list"
+    },
+    {
+     "name": "y",
+     "number": 7,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1",
+     "doc": "New y coordinate of the first card in the list"
+    },
+    {
+     "name": "is_reversed",
+     "number": 8,
+     "label": "optional",
+     "type": "bool",
+     "default": "false",
+     "doc": "Inverts the x coordinate to apply from the end of the target zone instead of the start"
+    }
+   ]
+  },
+  "Command_Mulligan": {
+   "file": "command_mulligan.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "number",
+     "number": 7,
+     "label": "optional",
+     "type": "uint32"
+    }
+   ]
+  },
+  "Command_NextTurn": {
+   "file": "command_next_turn.proto",
+   "doc": "",
+   "fields": []
+  },
+  "Command_Ping": {
+   "file": "session_commands.proto",
+   "doc": "",
+   "fields": []
+  },
+  "Command_ReadyStart": {
+   "file": "command_ready_start.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "ready",
+     "number": 1,
+     "label": "optional",
+     "type": "bool"
+    },
+    {
+     "name": "force_start",
+     "number": 2,
+     "label": "optional",
+     "type": "bool"
+    }
+   ]
+  },
+  "Command_Register": {
+   "file": "session_commands.proto",
+   "doc": "User wants to register a new account",
+   "fields": [
+    {
+     "name": "user_name",
+     "number": 1,
+     "label": "required",
+     "type": "string",
+     "doc": "User name client wants to register"
+    },
+    {
+     "name": "password",
+     "number": 2,
+     "label": "optional",
+     "type": "string",
+     "doc": "Hashed password to be inserted into database"
+    },
+    {
+     "name": "email",
+     "number": 3,
+     "label": "optional",
+     "type": "string",
+     "doc": "Email address of the client for user validation"
+    },
+    {
+     "name": "country",
+     "number": 5,
+     "label": "optional",
+     "type": "string",
+     "doc": "gender = 4; // obsolete Country code of the user. 2 letter ISO format"
+    },
+    {
+     "name": "real_name",
+     "number": 6,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "clientid",
+     "number": 7,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "hashed_password",
+     "number": 8,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "Command_ReloadConfig": {
+   "file": "admin_commands.proto",
+   "doc": "",
+   "fields": []
+  },
+  "Command_RemoveFromList": {
+   "file": "session_commands.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "list",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "user_name",
+     "number": 2,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "Command_ReplayDeleteMatch": {
+   "file": "command_replay_delete_match.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "game_id",
+     "number": 1,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1"
+    }
+   ]
+  },
+  "Command_ReplayDownload": {
+   "file": "command_replay_download.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "replay_id",
+     "number": 1,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1"
+    }
+   ]
+  },
+  "Command_ReplayGetCode": {
+   "file": "command_replay_get_code.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "game_id",
+     "number": 1,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1"
+    }
+   ]
+  },
+  "Command_ReplayList": {
+   "file": "command_replay_list.proto",
+   "doc": "",
+   "fields": []
+  },
+  "Command_ReplayModifyMatch": {
+   "file": "command_replay_modify_match.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "game_id",
+     "number": 1,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1"
+    },
+    {
+     "name": "do_not_hide",
+     "number": 2,
+     "label": "optional",
+     "type": "bool"
+    }
+   ]
+  },
+  "Command_ReplaySubmitCode": {
+   "file": "command_replay_submit_code.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "replay_code",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "Command_RequestPasswordSalt": {
+   "file": "session_commands.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "user_name",
+     "number": 1,
+     "label": "required",
+     "type": "string"
+    }
+   ]
+  },
+  "Command_RevealCards": {
+   "file": "command_reveal_cards.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "zone_name",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "card_id",
+     "number": 2,
+     "label": "repeated",
+     "type": "sint32"
+    },
+    {
+     "name": "player_id",
+     "number": 3,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1"
+    },
+    {
+     "name": "grant_write_access",
+     "number": 4,
+     "label": "optional",
+     "type": "bool"
+    },
+    {
+     "name": "top_cards",
+     "number": 5,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1"
+    }
+   ]
+  },
+  "Command_ReverseTurn": {
+   "file": "command_reverse_turn.proto",
+   "doc": "",
+   "fields": []
+  },
+  "Command_RollDie": {
+   "file": "command_roll_die.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "sides",
+     "number": 1,
+     "label": "optional",
+     "type": "uint32"
+    },
+    {
+     "name": "count",
+     "number": 2,
+     "label": "optional",
+     "type": "uint32"
+    }
+   ]
+  },
+  "Command_RoomSay": {
+   "file": "room_commands.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "message",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "Command_SetActivePhase": {
+   "file": "command_set_active_phase.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "phase",
+     "number": 1,
+     "label": "optional",
+     "type": "uint32"
+    }
+   ]
+  },
+  "Command_SetCardAttr": {
+   "file": "command_set_card_attr.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "zone",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "card_id",
+     "number": 2,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1"
+    },
+    {
+     "name": "attribute",
+     "number": 3,
+     "label": "optional",
+     "type": "CardAttribute"
+    },
+    {
+     "name": "attr_value",
+     "number": 4,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "Command_SetCardCounter": {
+   "file": "command_set_card_counter.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "zone",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "card_id",
+     "number": 2,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1"
+    },
+    {
+     "name": "counter_id",
+     "number": 3,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1"
+    },
+    {
+     "name": "counter_value",
+     "number": 4,
+     "label": "optional",
+     "type": "sint32"
+    }
+   ]
+  },
+  "Command_SetCounter": {
+   "file": "command_set_counter.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "counter_id",
+     "number": 1,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1"
+    },
+    {
+     "name": "value",
+     "number": 2,
+     "label": "optional",
+     "type": "sint32"
+    }
+   ]
+  },
+  "Command_SetSideboardLock": {
+   "file": "command_set_sideboard_lock.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "locked",
+     "number": 1,
+     "label": "optional",
+     "type": "bool"
+    }
+   ]
+  },
+  "Command_SetSideboardPlan": {
+   "file": "command_set_sideboard_plan.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "move_list",
+     "number": 1,
+     "label": "repeated",
+     "type": "MoveCard_ToZone"
+    }
+   ]
+  },
+  "Command_Shuffle": {
+   "file": "command_shuffle.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "zone_name",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "start",
+     "number": 2,
+     "label": "optional",
+     "type": "sint32",
+     "default": "0"
+    },
+    {
+     "name": "end",
+     "number": 3,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1"
+    }
+   ]
+  },
+  "Command_ShutdownServer": {
+   "file": "admin_commands.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "reason",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "minutes",
+     "number": 2,
+     "label": "optional",
+     "type": "uint32"
+    }
+   ]
+  },
+  "Command_Unconcede": {
+   "file": "command_concede.proto",
+   "doc": "",
+   "fields": []
+  },
+  "Command_UndoDraw": {
+   "file": "command_undo_draw.proto",
+   "doc": "",
+   "fields": []
+  },
+  "Command_UpdateAdminNotes": {
+   "file": "moderator_commands.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "user_name",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "notes",
+     "number": 2,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "Command_UpdateServerMessage": {
+   "file": "admin_commands.proto",
+   "doc": "",
+   "fields": []
+  },
+  "Command_ViewLogHistory": {
+   "file": "moderator_commands.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "user_name",
+     "number": 1,
+     "label": "optional",
+     "type": "string",
+     "doc": "user that created message"
+    },
+    {
+     "name": "ip_address",
+     "number": 2,
+     "label": "optional",
+     "type": "string",
+     "doc": "ip address of user that created message"
+    },
+    {
+     "name": "game_name",
+     "number": 3,
+     "label": "optional",
+     "type": "string",
+     "doc": "client id of user that created the message"
+    },
+    {
+     "name": "game_id",
+     "number": 4,
+     "label": "optional",
+     "type": "string",
+     "doc": "game number the message was sent to"
+    },
+    {
+     "name": "message",
+     "number": 5,
+     "label": "optional",
+     "type": "string",
+     "doc": "raw message that was sent"
+    },
+    {
+     "name": "log_location",
+     "number": 6,
+     "label": "repeated",
+     "type": "string",
+     "doc": "destination of message (ex: main room, game room, private chat)"
+    },
+    {
+     "name": "date_range",
+     "number": 7,
+     "label": "required",
+     "type": "uint32",
+     "doc": "the length of time (in minutes) to look back for"
+    },
+    {
+     "name": "maximum_results",
+     "number": 8,
+     "label": "optional",
+     "type": "uint32",
+     "doc": "the maximum number of query results"
+    }
+   ]
+  },
+  "Command_WarnUser": {
+   "file": "moderator_commands.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "user_name",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "reason",
+     "number": 2,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "clientid",
+     "number": 3,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "remove_messages",
+     "number": 4,
+     "label": "optional",
+     "type": "uint32"
+    }
+   ]
+  },
+  "Context_Concede": {
+   "file": "context_concede.proto",
+   "doc": "",
+   "fields": []
+  },
+  "Context_ConnectionStateChanged": {
+   "file": "context_connection_state_changed.proto",
+   "doc": "",
+   "fields": []
+  },
+  "Context_DeckSelect": {
+   "file": "context_deck_select.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "deck_hash",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "sideboard_size",
+     "number": 2,
+     "label": "optional",
+     "type": "int32",
+     "default": "-1"
+    },
+    {
+     "name": "deck_list",
+     "number": 3,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "Context_MoveCard": {
+   "file": "context_move_card.proto",
+   "doc": "",
+   "fields": []
+  },
+  "Context_Mulligan": {
+   "file": "context_mulligan.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "number",
+     "number": 1,
+     "label": "optional",
+     "type": "uint32"
+    }
+   ]
+  },
+  "Context_PingChanged": {
+   "file": "context_ping_changed.proto",
+   "doc": "",
+   "fields": []
+  },
+  "Context_ReadyStart": {
+   "file": "context_ready_start.proto",
+   "doc": "",
+   "fields": []
+  },
+  "Context_SetSideboardLock": {
+   "file": "context_set_sideboard_lock.proto",
+   "doc": "",
+   "fields": []
+  },
+  "Context_Unconcede": {
+   "file": "context_concede.proto",
+   "doc": "",
+   "fields": []
+  },
+  "Context_UndoDraw": {
+   "file": "context_undo_draw.proto",
+   "doc": "",
+   "fields": []
+  },
+  "Event_AddToList": {
+   "file": "event_add_to_list.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "list_name",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "user_info",
+     "number": 2,
+     "label": "optional",
+     "type": "ServerInfo_User"
+    }
+   ]
+  },
+  "Event_AttachCard": {
+   "file": "event_attach_card.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "start_zone",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "card_id",
+     "number": 2,
+     "label": "optional",
+     "type": "sint32"
+    },
+    {
+     "name": "target_player_id",
+     "number": 3,
+     "label": "optional",
+     "type": "sint32"
+    },
+    {
+     "name": "target_zone",
+     "number": 4,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "target_card_id",
+     "number": 5,
+     "label": "optional",
+     "type": "sint32"
+    }
+   ]
+  },
+  "Event_ChangeZoneProperties": {
+   "file": "event_change_zone_properties.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "zone_name",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "always_reveal_top_card",
+     "number": 10,
+     "label": "optional",
+     "type": "bool",
+     "doc": "Reveal top card to all players."
+    },
+    {
+     "name": "always_look_at_top_card",
+     "number": 11,
+     "label": "optional",
+     "type": "bool",
+     "doc": "reveal top card to the owner."
+    }
+   ]
+  },
+  "Event_ConnectionClosed": {
+   "file": "event_connection_closed.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "reason",
+     "number": 1,
+     "label": "optional",
+     "type": "Event_ConnectionClosed.CloseReason"
+    },
+    {
+     "name": "reason_str",
+     "number": 2,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "end_time",
+     "number": 3,
+     "label": "optional",
+     "type": "uint32"
+    }
+   ]
+  },
+  "Event_CreateArrow": {
+   "file": "event_create_arrow.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "arrow_info",
+     "number": 1,
+     "label": "optional",
+     "type": "ServerInfo_Arrow"
+    }
+   ]
+  },
+  "Event_CreateCounter": {
+   "file": "event_create_counter.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "counter_info",
+     "number": 1,
+     "label": "optional",
+     "type": "ServerInfo_Counter"
+    }
+   ]
+  },
+  "Event_CreateToken": {
+   "file": "event_create_token.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "zone_name",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "card_id",
+     "number": 2,
+     "label": "optional",
+     "type": "sint32"
+    },
+    {
+     "name": "card_name",
+     "number": 3,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "color",
+     "number": 4,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "pt",
+     "number": 5,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "annotation",
+     "number": 6,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "destroy_on_zone_change",
+     "number": 7,
+     "label": "optional",
+     "type": "bool"
+    },
+    {
+     "name": "x",
+     "number": 8,
+     "label": "optional",
+     "type": "sint32"
+    },
+    {
+     "name": "y",
+     "number": 9,
+     "label": "optional",
+     "type": "sint32"
+    },
+    {
+     "name": "card_provider_id",
+     "number": 10,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "face_down",
+     "number": 11,
+     "label": "optional",
+     "type": "bool"
+    }
+   ]
+  },
+  "Event_DelCounter": {
+   "file": "event_del_counter.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "counter_id",
+     "number": 1,
+     "label": "optional",
+     "type": "sint32"
+    }
+   ]
+  },
+  "Event_DeleteArrow": {
+   "file": "event_delete_arrow.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "arrow_id",
+     "number": 1,
+     "label": "optional",
+     "type": "sint32"
+    }
+   ]
+  },
+  "Event_DestroyCard": {
+   "file": "event_destroy_card.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "zone_name",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "card_id",
+     "number": 2,
+     "label": "optional",
+     "type": "uint32"
+    }
+   ]
+  },
+  "Event_DrawCards": {
+   "file": "event_draw_cards.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "number",
+     "number": 1,
+     "label": "optional",
+     "type": "sint32"
+    },
+    {
+     "name": "cards",
+     "number": 2,
+     "label": "repeated",
+     "type": "ServerInfo_Card"
+    }
+   ]
+  },
+  "Event_DumpZone": {
+   "file": "event_dump_zone.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "zone_owner_id",
+     "number": 1,
+     "label": "optional",
+     "type": "sint32"
+    },
+    {
+     "name": "zone_name",
+     "number": 2,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "number_cards",
+     "number": 3,
+     "label": "optional",
+     "type": "sint32"
+    },
+    {
+     "name": "is_reversed",
+     "number": 4,
+     "label": "optional",
+     "type": "bool",
+     "default": "false"
+    }
+   ]
+  },
+  "Event_FlipCard": {
+   "file": "event_flip_card.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "zone_name",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "card_id",
+     "number": 2,
+     "label": "optional",
+     "type": "sint32"
+    },
+    {
+     "name": "card_name",
+     "number": 3,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "face_down",
+     "number": 4,
+     "label": "optional",
+     "type": "bool"
+    },
+    {
+     "name": "card_provider_id",
+     "number": 5,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "Event_GameClosed": {
+   "file": "event_game_closed.proto",
+   "doc": "",
+   "fields": []
+  },
+  "Event_GameHostChanged": {
+   "file": "event_game_host_changed.proto",
+   "doc": "",
+   "fields": []
+  },
+  "Event_GameJoined": {
+   "file": "event_game_joined.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "game_info",
+     "number": 1,
+     "label": "optional",
+     "type": "ServerInfo_Game"
+    },
+    {
+     "name": "game_types",
+     "number": 2,
+     "label": "repeated",
+     "type": "ServerInfo_GameType"
+    },
+    {
+     "name": "host_id",
+     "number": 3,
+     "label": "optional",
+     "type": "sint32"
+    },
+    {
+     "name": "player_id",
+     "number": 4,
+     "label": "optional",
+     "type": "sint32"
+    },
+    {
+     "name": "spectator",
+     "number": 5,
+     "label": "optional",
+     "type": "bool"
+    },
+    {
+     "name": "resuming",
+     "number": 6,
+     "label": "optional",
+     "type": "bool"
+    },
+    {
+     "name": "judge",
+     "number": 7,
+     "label": "optional",
+     "type": "bool"
+    }
+   ]
+  },
+  "Event_GameSay": {
+   "file": "event_game_say.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "message",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "Event_GameStateChanged": {
+   "file": "event_game_state_changed.proto",
+   "doc": "Signals that the game state has changed. If a field is present in this message, it will overwrite the client's game state. Also used to provide the entire game state when joining a game.",
+   "fields": [
+    {
+     "name": "player_list",
+     "number": 1,
+     "label": "repeated",
+     "type": "ServerInfo_Player",
+     "doc": "the list of players. Players contain their zones which contain all cards in the game"
+    },
+    {
+     "name": "game_started",
+     "number": 2,
+     "label": "optional",
+     "type": "bool",
+     "doc": "if the game has started"
+    },
+    {
+     "name": "active_player_id",
+     "number": 3,
+     "label": "optional",
+     "type": "sint32",
+     "doc": "the player who is currently holding the turn"
+    },
+    {
+     "name": "active_phase",
+     "number": 4,
+     "label": "optional",
+     "type": "sint32",
+     "doc": "the current phase"
+    },
+    {
+     "name": "seconds_elapsed",
+     "number": 5,
+     "label": "optional",
+     "type": "uint32",
+     "doc": "the amount of seconds since the game started"
+    }
+   ]
+  },
+  "Event_Join": {
+   "file": "event_join.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "player_properties",
+     "number": 1,
+     "label": "optional",
+     "type": "ServerInfo_PlayerProperties"
+    }
+   ]
+  },
+  "Event_JoinRoom": {
+   "file": "event_join_room.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "user_info",
+     "number": 1,
+     "label": "optional",
+     "type": "ServerInfo_User"
+    }
+   ]
+  },
+  "Event_Kicked": {
+   "file": "event_kicked.proto",
+   "doc": "",
+   "fields": []
+  },
+  "Event_Leave": {
+   "file": "event_leave.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "reason",
+     "number": 1,
+     "label": "optional",
+     "type": "Event_Leave.LeaveReason"
+    }
+   ]
+  },
+  "Event_LeaveRoom": {
+   "file": "event_leave_room.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "name",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "Event_ListGames": {
+   "file": "event_list_games.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "game_list",
+     "number": 1,
+     "label": "repeated",
+     "type": "ServerInfo_Game"
+    }
+   ]
+  },
+  "Event_ListRooms": {
+   "file": "event_list_rooms.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "room_list",
+     "number": 1,
+     "label": "repeated",
+     "type": "ServerInfo_Room"
+    }
+   ]
+  },
+  "Event_MoveCard": {
+   "file": "event_move_card.proto",
+   "doc": "Sent by the server to signal a single card was moved to update the client state",
+   "fields": [
+    {
+     "name": "card_id",
+     "number": 1,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1",
+     "doc": "The card id in the original zone"
+    },
+    {
+     "name": "card_name",
+     "number": 2,
+     "label": "optional",
+     "type": "string",
+     "doc": "The name of the card in case it was not known yet"
+    },
+    {
+     "name": "start_player_id",
+     "number": 3,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1",
+     "doc": "The player whose zone the card started in"
+    },
+    {
+     "name": "start_zone",
+     "number": 4,
+     "label": "optional",
+     "type": "string",
+     "doc": "The original zone"
+    },
+    {
+     "name": "position",
+     "number": 5,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1",
+     "doc": "The original position that the card was at. In zones without y coordinate, this corresponds with the previous x coordinate of the card. In zones with y coordinate, this value is not used."
+    },
+    {
+     "name": "target_player_id",
+     "number": 6,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1",
+     "doc": "The player who owns the new zone the card is in"
+    },
+    {
+     "name": "target_zone",
+     "number": 7,
+     "label": "optional",
+     "type": "string",
+     "doc": "The new zone the card is in"
+    },
+    {
+     "name": "x",
+     "number": 8,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1",
+     "doc": "The new x coordinate (or new position for zones with no y coordinate)"
+    },
+    {
+     "name": "y",
+     "number": 9,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1",
+     "doc": "The new y coordinate"
+    },
+    {
+     "name": "new_card_id",
+     "number": 10,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1",
+     "doc": "The new id of the card if the card moved zone"
+    },
+    {
+     "name": "face_down",
+     "number": 11,
+     "label": "optional",
+     "type": "bool",
+     "doc": "If the card is face down, face down cards will not show their name"
+    },
+    {
+     "name": "new_card_provider_id",
+     "number": 12,
+     "label": "optional",
+     "type": "string",
+     "doc": "The provider id of the card in case it was not known yet. Extends the name to supply a specific printing of that type of card."
+    }
+   ]
+  },
+  "Event_NotifyUser": {
+   "file": "event_notify_user.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "type",
+     "number": 1,
+     "label": "optional",
+     "type": "Event_NotifyUser.NotificationType"
+    },
+    {
+     "name": "warning_reason",
+     "number": 2,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "custom_title",
+     "number": 3,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "custom_content",
+     "number": 4,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "Event_PlayerPropertiesChanged": {
+   "file": "event_player_properties_changed.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "player_properties",
+     "number": 1,
+     "label": "optional",
+     "type": "ServerInfo_PlayerProperties"
+    }
+   ]
+  },
+  "Event_RemoveFromList": {
+   "file": "event_remove_from_list.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "list_name",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "user_name",
+     "number": 2,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "Event_RemoveMessages": {
+   "file": "event_remove_messages.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "name",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "amount",
+     "number": 2,
+     "label": "optional",
+     "type": "uint32"
+    }
+   ]
+  },
+  "Event_ReplayAdded": {
+   "file": "event_replay_added.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "match_info",
+     "number": 1,
+     "label": "optional",
+     "type": "ServerInfo_ReplayMatch"
+    }
+   ]
+  },
+  "Event_RevealCards": {
+   "file": "event_reveal_cards.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "zone_name",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "card_id",
+     "number": 2,
+     "label": "repeated",
+     "type": "sint32"
+    },
+    {
+     "name": "other_player_id",
+     "number": 3,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1"
+    },
+    {
+     "name": "cards",
+     "number": 4,
+     "label": "repeated",
+     "type": "ServerInfo_Card"
+    },
+    {
+     "name": "grant_write_access",
+     "number": 5,
+     "label": "optional",
+     "type": "bool"
+    },
+    {
+     "name": "number_of_cards",
+     "number": 6,
+     "label": "optional",
+     "type": "uint32"
+    }
+   ]
+  },
+  "Event_ReverseTurn": {
+   "file": "event_reverse_turn.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "reversed",
+     "number": 1,
+     "label": "optional",
+     "type": "bool"
+    }
+   ]
+  },
+  "Event_RollDie": {
+   "file": "event_roll_die.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "sides",
+     "number": 1,
+     "label": "optional",
+     "type": "uint32"
+    },
+    {
+     "name": "value",
+     "number": 2,
+     "label": "optional",
+     "type": "uint32"
+    },
+    {
+     "name": "values",
+     "number": 3,
+     "label": "repeated",
+     "type": "uint32"
+    }
+   ]
+  },
+  "Event_RoomSay": {
+   "file": "event_room_say.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "name",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "message",
+     "number": 2,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "message_type",
+     "number": 3,
+     "label": "optional",
+     "type": "Event_RoomSay.RoomMessageType"
+    },
+    {
+     "name": "time_of",
+     "number": 4,
+     "label": "optional",
+     "type": "uint64"
+    }
+   ]
+  },
+  "Event_ServerCompleteList": {
+   "file": "event_server_complete_list.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "server_id",
+     "number": 1,
+     "label": "optional",
+     "type": "uint32"
+    },
+    {
+     "name": "user_list",
+     "number": 2,
+     "label": "repeated",
+     "type": "ServerInfo_User"
+    },
+    {
+     "name": "room_list",
+     "number": 3,
+     "label": "repeated",
+     "type": "ServerInfo_Room"
+    }
+   ]
+  },
+  "Event_ServerIdentification": {
+   "file": "event_server_identification.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "server_name",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "server_version",
+     "number": 2,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "protocol_version",
+     "number": 3,
+     "label": "optional",
+     "type": "uint32"
+    },
+    {
+     "name": "server_options",
+     "number": 4,
+     "label": "optional",
+     "type": "Event_ServerIdentification.ServerOptions",
+     "default": "NoOptions"
+    }
+   ]
+  },
+  "Event_ServerMessage": {
+   "file": "event_server_message.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "message",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "Event_ServerShutdown": {
+   "file": "event_server_shutdown.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "reason",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "minutes",
+     "number": 2,
+     "label": "optional",
+     "type": "uint32"
+    }
+   ]
+  },
+  "Event_SetActivePhase": {
+   "file": "event_set_active_phase.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "phase",
+     "number": 1,
+     "label": "optional",
+     "type": "sint32"
+    }
+   ]
+  },
+  "Event_SetActivePlayer": {
+   "file": "event_set_active_player.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "active_player_id",
+     "number": 1,
+     "label": "optional",
+     "type": "sint32"
+    }
+   ]
+  },
+  "Event_SetCardAttr": {
+   "file": "event_set_card_attr.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "zone_name",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "card_id",
+     "number": 2,
+     "label": "optional",
+     "type": "sint32"
+    },
+    {
+     "name": "attribute",
+     "number": 3,
+     "label": "optional",
+     "type": "CardAttribute"
+    },
+    {
+     "name": "attr_value",
+     "number": 4,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "Event_SetCardCounter": {
+   "file": "event_set_card_counter.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "zone_name",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "card_id",
+     "number": 2,
+     "label": "optional",
+     "type": "sint32"
+    },
+    {
+     "name": "counter_id",
+     "number": 3,
+     "label": "optional",
+     "type": "sint32"
+    },
+    {
+     "name": "counter_value",
+     "number": 4,
+     "label": "optional",
+     "type": "sint32"
+    }
+   ]
+  },
+  "Event_SetCounter": {
+   "file": "event_set_counter.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "counter_id",
+     "number": 1,
+     "label": "optional",
+     "type": "sint32"
+    },
+    {
+     "name": "value",
+     "number": 2,
+     "label": "optional",
+     "type": "sint32"
+    }
+   ]
+  },
+  "Event_Shuffle": {
+   "file": "event_shuffle.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "zone_name",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "start",
+     "number": 2,
+     "label": "optional",
+     "type": "sint32",
+     "default": "0"
+    },
+    {
+     "name": "end",
+     "number": 3,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1"
+    }
+   ]
+  },
+  "Event_UserJoined": {
+   "file": "event_user_joined.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "user_info",
+     "number": 1,
+     "label": "optional",
+     "type": "ServerInfo_User"
+    }
+   ]
+  },
+  "Event_UserLeft": {
+   "file": "event_user_left.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "name",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "Event_UserMessage": {
+   "file": "event_user_message.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "sender_name",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "receiver_name",
+     "number": 2,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "message",
+     "number": 3,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "GameCommand": {
+   "file": "game_commands.proto",
+   "doc": "Commands that are sent during a game to change the game state",
+   "fields": []
+  },
+  "GameEvent": {
+   "file": "game_event.proto",
+   "doc": "Sent every time something happens in the game to update the client's state",
+   "fields": [
+    {
+     "name": "player_id",
+     "number": 1,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1"
+    }
+   ]
+  },
+  "GameEventContainer": {
+   "file": "game_event_container.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "game_id",
+     "number": 1,
+     "label": "optional",
+     "type": "uint32"
+    },
+    {
+     "name": "event_list",
+     "number": 2,
+     "label": "repeated",
+     "type": "GameEvent"
+    },
+    {
+     "name": "context",
+     "number": 3,
+     "label": "optional",
+     "type": "GameEventContext"
+    },
+    {
+     "name": "seconds_elapsed",
+     "number": 4,
+     "label": "optional",
+     "type": "uint32"
+    },
+    {
+     "name": "forced_by_judge",
+     "number": 5,
+     "label": "optional",
+     "type": "uint32"
+    }
+   ]
+  },
+  "GameEventContext": {
+   "file": "game_event_context.proto",
+   "doc": "",
+   "fields": []
+  },
+  "GameReplay": {
+   "file": "game_replay.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "replay_id",
+     "number": 1,
+     "label": "optional",
+     "type": "uint64"
+    },
+    {
+     "name": "game_info",
+     "number": 2,
+     "label": "optional",
+     "type": "ServerInfo_Game"
+    },
+    {
+     "name": "event_list",
+     "number": 3,
+     "label": "repeated",
+     "type": "GameEventContainer"
+    },
+    {
+     "name": "duration_seconds",
+     "number": 4,
+     "label": "optional",
+     "type": "uint32"
+    }
+   ]
+  },
+  "IslMessage": {
+   "file": "isl_message.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "message_type",
+     "number": 1,
+     "label": "optional",
+     "type": "IslMessage.MessageType"
+    },
+    {
+     "name": "session_id",
+     "number": 9,
+     "label": "optional",
+     "type": "uint64"
+    },
+    {
+     "name": "player_id",
+     "number": 10,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1"
+    },
+    {
+     "name": "game_command",
+     "number": 100,
+     "label": "optional",
+     "type": "CommandContainer"
+    },
+    {
+     "name": "room_command",
+     "number": 101,
+     "label": "optional",
+     "type": "CommandContainer"
+    },
+    {
+     "name": "response",
+     "number": 200,
+     "label": "optional",
+     "type": "Response"
+    },
+    {
+     "name": "session_event",
+     "number": 201,
+     "label": "optional",
+     "type": "SessionEvent"
+    },
+    {
+     "name": "game_event_container",
+     "number": 202,
+     "label": "optional",
+     "type": "GameEventContainer"
+    },
+    {
+     "name": "room_event",
+     "number": 203,
+     "label": "optional",
+     "type": "RoomEvent"
+    }
+   ]
+  },
+  "ListOfCardsToMove": {
+   "file": "command_move_card.proto",
+   "doc": "Container of multiple cards to move",
+   "fields": [
+    {
+     "name": "card",
+     "number": 1,
+     "label": "repeated",
+     "type": "CardToMove"
+    }
+   ]
+  },
+  "ModeratorCommand": {
+   "file": "moderator_commands.proto",
+   "doc": "",
+   "fields": []
+  },
+  "MoveCard_ToZone": {
+   "file": "move_card_to_zone.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "card_name",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "start_zone",
+     "number": 2,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "target_zone",
+     "number": 3,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "Response": {
+   "file": "response.proto",
+   "doc": "Sent immediately after a command with the same cmd_id, connecting it to the command sent to the server",
+   "fields": [
+    {
+     "name": "cmd_id",
+     "number": 1,
+     "label": "required",
+     "type": "uint64"
+    },
+    {
+     "name": "response_code",
+     "number": 2,
+     "label": "optional",
+     "type": "Response.ResponseCode"
+    }
+   ]
+  },
+  "Response_Activate": {
+   "file": "response_activate.proto",
+   "doc": "",
+   "fields": []
+  },
+  "Response_AdjustMod": {
+   "file": "response_adjust_mod.proto",
+   "doc": "",
+   "fields": []
+  },
+  "Response_BanHistory": {
+   "file": "response_ban_history.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "ban_list",
+     "number": 1,
+     "label": "repeated",
+     "type": "ServerInfo_Ban"
+    }
+   ]
+  },
+  "Response_DeckDownload": {
+   "file": "response_deck_download.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "deck",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "Response_DeckList": {
+   "file": "response_deck_list.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "root",
+     "number": 1,
+     "label": "optional",
+     "type": "ServerInfo_DeckStorage_Folder"
+    }
+   ]
+  },
+  "Response_DeckUpload": {
+   "file": "response_deck_upload.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "new_file",
+     "number": 1,
+     "label": "optional",
+     "type": "ServerInfo_DeckStorage_TreeItem"
+    }
+   ]
+  },
+  "Response_DumpZone": {
+   "file": "response_dump_zone.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "zone_info",
+     "number": 1,
+     "label": "optional",
+     "type": "ServerInfo_Zone"
+    }
+   ]
+  },
+  "Response_ForgotPasswordRequest": {
+   "file": "response_forgotpasswordrequest.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "challenge_email",
+     "number": 1,
+     "label": "optional",
+     "type": "bool"
+    }
+   ]
+  },
+  "Response_GetAdminNotes": {
+   "file": "response_get_admin_notes.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "user_name",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "notes",
+     "number": 2,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "Response_GetGamesOfUser": {
+   "file": "response_get_games_of_user.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "room_list",
+     "number": 1,
+     "label": "repeated",
+     "type": "ServerInfo_Room"
+    },
+    {
+     "name": "game_list",
+     "number": 2,
+     "label": "repeated",
+     "type": "ServerInfo_Game"
+    }
+   ]
+  },
+  "Response_GetUserInfo": {
+   "file": "response_get_user_info.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "user_info",
+     "number": 1,
+     "label": "optional",
+     "type": "ServerInfo_User"
+    }
+   ]
+  },
+  "Response_JoinRoom": {
+   "file": "response_join_room.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "room_info",
+     "number": 1,
+     "label": "optional",
+     "type": "ServerInfo_Room"
+    }
+   ]
+  },
+  "Response_ListUsers": {
+   "file": "response_list_users.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "user_list",
+     "number": 1,
+     "label": "repeated",
+     "type": "ServerInfo_User"
+    }
+   ]
+  },
+  "Response_Login": {
+   "file": "response_login.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "user_info",
+     "number": 1,
+     "label": "optional",
+     "type": "ServerInfo_User"
+    },
+    {
+     "name": "buddy_list",
+     "number": 2,
+     "label": "repeated",
+     "type": "ServerInfo_User"
+    },
+    {
+     "name": "ignore_list",
+     "number": 3,
+     "label": "repeated",
+     "type": "ServerInfo_User"
+    },
+    {
+     "name": "denied_reason_str",
+     "number": 4,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "denied_end_time",
+     "number": 5,
+     "label": "optional",
+     "type": "uint64"
+    },
+    {
+     "name": "missing_features",
+     "number": 6,
+     "label": "repeated",
+     "type": "string"
+    }
+   ]
+  },
+  "Response_PasswordSalt": {
+   "file": "response_password_salt.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "password_salt",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "Response_Register": {
+   "file": "response_register.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "denied_reason_str",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "denied_end_time",
+     "number": 2,
+     "label": "optional",
+     "type": "uint64"
+    }
+   ]
+  },
+  "Response_ReplayDownload": {
+   "file": "response_replay_download.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "replay_data",
+     "number": 1,
+     "label": "optional",
+     "type": "bytes"
+    }
+   ]
+  },
+  "Response_ReplayGetCode": {
+   "file": "response_replay_get_code.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "replay_code",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "Response_ReplayList": {
+   "file": "response_replay_list.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "match_list",
+     "number": 1,
+     "label": "repeated",
+     "type": "ServerInfo_ReplayMatch"
+    }
+   ]
+  },
+  "Response_ViewLogHistory": {
+   "file": "response_viewlog_history.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "log_message",
+     "number": 1,
+     "label": "repeated",
+     "type": "ServerInfo_ChatMessage"
+    }
+   ]
+  },
+  "Response_WarnHistory": {
+   "file": "response_warn_history.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "warn_list",
+     "number": 1,
+     "label": "repeated",
+     "type": "ServerInfo_Warning"
+    }
+   ]
+  },
+  "Response_WarnList": {
+   "file": "response_warn_list.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "warning",
+     "number": 1,
+     "label": "repeated",
+     "type": "string"
+    },
+    {
+     "name": "user_name",
+     "number": 2,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "user_clientid",
+     "number": 3,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "RoomCommand": {
+   "file": "room_commands.proto",
+   "doc": "",
+   "fields": []
+  },
+  "RoomEvent": {
+   "file": "room_event.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "room_id",
+     "number": 1,
+     "label": "optional",
+     "type": "sint32"
+    }
+   ]
+  },
+  "ServerInfo_Arrow": {
+   "file": "serverinfo_arrow.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "id",
+     "number": 1,
+     "label": "optional",
+     "type": "sint32"
+    },
+    {
+     "name": "start_player_id",
+     "number": 2,
+     "label": "optional",
+     "type": "sint32"
+    },
+    {
+     "name": "start_zone",
+     "number": 3,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "start_card_id",
+     "number": 4,
+     "label": "optional",
+     "type": "sint32"
+    },
+    {
+     "name": "target_player_id",
+     "number": 5,
+     "label": "optional",
+     "type": "sint32"
+    },
+    {
+     "name": "target_zone",
+     "number": 6,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "target_card_id",
+     "number": 7,
+     "label": "optional",
+     "type": "sint32"
+    },
+    {
+     "name": "arrow_color",
+     "number": 8,
+     "label": "optional",
+     "type": "color"
+    }
+   ]
+  },
+  "ServerInfo_Ban": {
+   "file": "serverinfo_ban.proto",
+   "doc": "Historical ban information stored in the ban table",
+   "fields": [
+    {
+     "name": "admin_id",
+     "number": 1,
+     "label": "required",
+     "type": "string",
+     "doc": "id of the staff member placing the ban"
+    },
+    {
+     "name": "admin_name",
+     "number": 2,
+     "label": "required",
+     "type": "string",
+     "doc": "name of the staff member placing the ban"
+    },
+    {
+     "name": "ban_time",
+     "number": 3,
+     "label": "required",
+     "type": "string",
+     "doc": "start time of the ban"
+    },
+    {
+     "name": "ban_length",
+     "number": 4,
+     "label": "required",
+     "type": "string",
+     "doc": "amount of time in minutes the ban is for"
+    },
+    {
+     "name": "ban_reason",
+     "number": 5,
+     "label": "optional",
+     "type": "string",
+     "doc": "reason seen only by moderation staff"
+    },
+    {
+     "name": "visible_reason",
+     "number": 6,
+     "label": "optional",
+     "type": "string",
+     "doc": "reason shown to the user"
+    }
+   ]
+  },
+  "ServerInfo_Card": {
+   "file": "serverinfo_card.proto",
+   "doc": "Container for all the properties of a single card",
+   "fields": [
+    {
+     "name": "id",
+     "number": 1,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1",
+     "doc": "unique card id in this zone"
+    },
+    {
+     "name": "name",
+     "number": 2,
+     "label": "optional",
+     "type": "string",
+     "doc": "name of this kind of card"
+    },
+    {
+     "name": "x",
+     "number": 3,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1",
+     "doc": "x coordinate in zone"
+    },
+    {
+     "name": "y",
+     "number": 4,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1",
+     "doc": "y coordinate in zone"
+    },
+    {
+     "name": "face_down",
+     "number": 5,
+     "label": "optional",
+     "type": "bool",
+     "doc": "if the card is face_down, hiding its information"
+    },
+    {
+     "name": "tapped",
+     "number": 6,
+     "label": "optional",
+     "type": "bool",
+     "doc": "if the card is tapped, turned sideways"
+    },
+    {
+     "name": "attacking",
+     "number": 7,
+     "label": "optional",
+     "type": "bool",
+     "doc": "if the card is marked as attacking"
+    },
+    {
+     "name": "color",
+     "number": 8,
+     "label": "optional",
+     "type": "string",
+     "doc": "the card's color"
+    },
+    {
+     "name": "pt",
+     "number": 9,
+     "label": "optional",
+     "type": "string",
+     "doc": "the power/toughness field, displayed on the bottom right"
+    },
+    {
+     "name": "annotation",
+     "number": 10,
+     "label": "optional",
+     "type": "string",
+     "doc": "an optional string placed over the card"
+    },
+    {
+     "name": "destroy_on_zone_change",
+     "number": 11,
+     "label": "optional",
+     "type": "bool",
+     "doc": "whether the card should be deleted when removed from the table, like a token"
+    },
+    {
+     "name": "doesnt_untap",
+     "number": 12,
+     "label": "optional",
+     "type": "bool",
+     "doc": "whether the card should not be untapped when the untap command is sent"
+    },
+    {
+     "name": "counter_list",
+     "number": 13,
+     "label": "repeated",
+     "type": "ServerInfo_CardCounter",
+     "doc": "list of counters on the card"
+    },
+    {
+     "name": "attach_player_id",
+     "number": 14,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1",
+     "doc": "the player that owns the card this is attached to"
+    },
+    {
+     "name": "attach_zone",
+     "number": 15,
+     "label": "optional",
+     "type": "string",
+     "doc": "the zone of the card this is attached to"
+    },
+    {
+     "name": "attach_card_id",
+     "number": 16,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1",
+     "doc": "the unique id of the card in that zone"
+    },
+    {
+     "name": "provider_id",
+     "number": 17,
+     "label": "optional",
+     "type": "string",
+     "doc": "unique id of this kind of card, extends the name to specify a specific printing of a card"
+    }
+   ]
+  },
+  "ServerInfo_CardCounter": {
+   "file": "serverinfo_cardcounter.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "id",
+     "number": 1,
+     "label": "optional",
+     "type": "sint32"
+    },
+    {
+     "name": "value",
+     "number": 2,
+     "label": "optional",
+     "type": "sint32"
+    }
+   ]
+  },
+  "ServerInfo_ChatMessage": {
+   "file": "serverinfo_chat_message.proto",
+   "doc": "Chat communication of a user to a target. Targets can be users or rooms. These communications are also stored in the DB log table.",
+   "fields": [
+    {
+     "name": "time",
+     "number": 1,
+     "label": "optional",
+     "type": "string",
+     "doc": "time chat was sent"
+    },
+    {
+     "name": "sender_id",
+     "number": 2,
+     "label": "optional",
+     "type": "string",
+     "doc": "id of sender"
+    },
+    {
+     "name": "sender_name",
+     "number": 3,
+     "label": "optional",
+     "type": "string",
+     "doc": "name of sender"
+    },
+    {
+     "name": "sender_ip",
+     "number": 4,
+     "label": "optional",
+     "type": "string",
+     "doc": "ip of sender"
+    },
+    {
+     "name": "message",
+     "number": 5,
+     "label": "optional",
+     "type": "string",
+     "doc": "message"
+    },
+    {
+     "name": "target_type",
+     "number": 6,
+     "label": "optional",
+     "type": "string",
+     "doc": "target type (room,game,chat)"
+    },
+    {
+     "name": "target_id",
+     "number": 7,
+     "label": "optional",
+     "type": "string",
+     "doc": "id of target"
+    },
+    {
+     "name": "target_name",
+     "number": 8,
+     "label": "optional",
+     "type": "string",
+     "doc": "name of target"
+    }
+   ]
+  },
+  "ServerInfo_Counter": {
+   "file": "serverinfo_counter.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "id",
+     "number": 1,
+     "label": "optional",
+     "type": "sint32"
+    },
+    {
+     "name": "name",
+     "number": 2,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "counter_color",
+     "number": 3,
+     "label": "optional",
+     "type": "color"
+    },
+    {
+     "name": "radius",
+     "number": 4,
+     "label": "optional",
+     "type": "sint32"
+    },
+    {
+     "name": "count",
+     "number": 5,
+     "label": "optional",
+     "type": "sint32"
+    }
+   ]
+  },
+  "ServerInfo_DeckStorage_File": {
+   "file": "serverinfo_deckstorage.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "creation_time",
+     "number": 1,
+     "label": "optional",
+     "type": "uint32"
+    }
+   ]
+  },
+  "ServerInfo_DeckStorage_Folder": {
+   "file": "serverinfo_deckstorage.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "items",
+     "number": 1,
+     "label": "repeated",
+     "type": "ServerInfo_DeckStorage_TreeItem"
+    }
+   ]
+  },
+  "ServerInfo_DeckStorage_TreeItem": {
+   "file": "serverinfo_deckstorage.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "id",
+     "number": 1,
+     "label": "optional",
+     "type": "uint32"
+    },
+    {
+     "name": "name",
+     "number": 2,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "file",
+     "number": 10,
+     "label": "optional",
+     "type": "ServerInfo_DeckStorage_File"
+    },
+    {
+     "name": "folder",
+     "number": 11,
+     "label": "optional",
+     "type": "ServerInfo_DeckStorage_Folder"
+    }
+   ]
+  },
+  "ServerInfo_Game": {
+   "file": "serverinfo_game.proto",
+   "doc": "Container for information about a game in the room's game list",
+   "fields": [
+    {
+     "name": "server_id",
+     "number": 1,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1",
+     "doc": "id of server the game is on"
+    },
+    {
+     "name": "room_id",
+     "number": 2,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1",
+     "doc": "id of room the game is in"
+    },
+    {
+     "name": "game_id",
+     "number": 3,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1",
+     "doc": "unique id of the game inside the room"
+    },
+    {
+     "name": "description",
+     "number": 4,
+     "label": "optional",
+     "type": "string",
+     "doc": "user provided game description"
+    },
+    {
+     "name": "with_password",
+     "number": 5,
+     "label": "optional",
+     "type": "bool",
+     "doc": "password required to join game"
+    },
+    {
+     "name": "max_players",
+     "number": 6,
+     "label": "optional",
+     "type": "uint32",
+     "doc": "players required to play"
+    },
+    {
+     "name": "game_types",
+     "number": 7,
+     "label": "repeated",
+     "type": "sint32",
+     "doc": "mask of server defined game types"
+    },
+    {
+     "name": "creator_info",
+     "number": 8,
+     "label": "optional",
+     "type": "ServerInfo_User",
+     "doc": "user that created the game"
+    },
+    {
+     "name": "only_buddies",
+     "number": 9,
+     "label": "optional",
+     "type": "bool",
+     "doc": "only buddies of the creator can join this game"
+    },
+    {
+     "name": "only_registered",
+     "number": 10,
+     "label": "optional",
+     "type": "bool",
+     "doc": "only registered users can join this game"
+    },
+    {
+     "name": "spectators_allowed",
+     "number": 11,
+     "label": "optional",
+     "type": "bool",
+     "doc": "if spectators are allowed to join"
+    },
+    {
+     "name": "spectators_need_password",
+     "number": 12,
+     "label": "optional",
+     "type": "bool",
+     "doc": "spectators need to enter the game"
+    },
+    {
+     "name": "spectators_can_chat",
+     "number": 13,
+     "label": "optional",
+     "type": "bool",
+     "doc": "spectators can use cmdGameSay"
+    },
+    {
+     "name": "spectators_omniscient",
+     "number": 14,
+     "label": "optional",
+     "type": "bool",
+     "doc": "spectators receive private events for all players"
+    },
+    {
+     "name": "share_decklists_on_load",
+     "number": 15,
+     "label": "optional",
+     "type": "bool",
+     "doc": "decklists are sent to all players when loaded"
+    },
+    {
+     "name": "player_count",
+     "number": 30,
+     "label": "optional",
+     "type": "uint32",
+     "doc": "the current player count"
+    },
+    {
+     "name": "spectators_count",
+     "number": 31,
+     "label": "optional",
+     "type": "uint32",
+     "doc": "the current spectator count"
+    },
+    {
+     "name": "started",
+     "number": 50,
+     "label": "optional",
+     "type": "bool",
+     "doc": "whether the game is currently ongoing"
+    },
+    {
+     "name": "start_time",
+     "number": 51,
+     "label": "optional",
+     "type": "uint32",
+     "doc": "time that the game started at"
+    },
+    {
+     "name": "closed",
+     "number": 52,
+     "label": "optional",
+     "type": "bool",
+     "doc": "whether the game is closed. Closed games are finished and can't be interacted with"
+    }
+   ]
+  },
+  "ServerInfo_GameType": {
+   "file": "serverinfo_gametype.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "game_type_id",
+     "number": 1,
+     "label": "optional",
+     "type": "sint32"
+    },
+    {
+     "name": "description",
+     "number": 2,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "ServerInfo_Player": {
+   "file": "serverinfo_player.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "properties",
+     "number": 1,
+     "label": "optional",
+     "type": "ServerInfo_PlayerProperties"
+    },
+    {
+     "name": "deck_list",
+     "number": 2,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "zone_list",
+     "number": 3,
+     "label": "repeated",
+     "type": "ServerInfo_Zone"
+    },
+    {
+     "name": "counter_list",
+     "number": 4,
+     "label": "repeated",
+     "type": "ServerInfo_Counter"
+    },
+    {
+     "name": "arrow_list",
+     "number": 5,
+     "label": "repeated",
+     "type": "ServerInfo_Arrow"
+    }
+   ]
+  },
+  "ServerInfo_PlayerPing": {
+   "file": "serverinfo_playerping.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "player_id",
+     "number": 1,
+     "label": "optional",
+     "type": "sint32"
+    },
+    {
+     "name": "ping_time",
+     "number": 2,
+     "label": "optional",
+     "type": "sint32"
+    }
+   ]
+  },
+  "ServerInfo_PlayerProperties": {
+   "file": "serverinfo_playerproperties.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "player_id",
+     "number": 1,
+     "label": "optional",
+     "type": "sint32"
+    },
+    {
+     "name": "user_info",
+     "number": 2,
+     "label": "optional",
+     "type": "ServerInfo_User"
+    },
+    {
+     "name": "spectator",
+     "number": 3,
+     "label": "optional",
+     "type": "bool"
+    },
+    {
+     "name": "conceded",
+     "number": 4,
+     "label": "optional",
+     "type": "bool"
+    },
+    {
+     "name": "ready_start",
+     "number": 5,
+     "label": "optional",
+     "type": "bool"
+    },
+    {
+     "name": "deck_hash",
+     "number": 6,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "ping_seconds",
+     "number": 7,
+     "label": "optional",
+     "type": "sint32"
+    },
+    {
+     "name": "sideboard_locked",
+     "number": 8,
+     "label": "optional",
+     "type": "bool"
+    },
+    {
+     "name": "judge",
+     "number": 9,
+     "label": "optional",
+     "type": "bool"
+    }
+   ]
+  },
+  "ServerInfo_Replay": {
+   "file": "serverinfo_replay.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "replay_id",
+     "number": 1,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1"
+    },
+    {
+     "name": "replay_name",
+     "number": 2,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "duration",
+     "number": 3,
+     "label": "optional",
+     "type": "uint32"
+    }
+   ]
+  },
+  "ServerInfo_ReplayMatch": {
+   "file": "serverinfo_replay_match.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "replay_list",
+     "number": 1,
+     "label": "repeated",
+     "type": "ServerInfo_Replay"
+    },
+    {
+     "name": "game_id",
+     "number": 2,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1"
+    },
+    {
+     "name": "room_name",
+     "number": 3,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "time_started",
+     "number": 4,
+     "label": "optional",
+     "type": "uint32"
+    },
+    {
+     "name": "length",
+     "number": 5,
+     "label": "optional",
+     "type": "uint32"
+    },
+    {
+     "name": "game_name",
+     "number": 6,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "player_names",
+     "number": 7,
+     "label": "repeated",
+     "type": "string"
+    },
+    {
+     "name": "do_not_hide",
+     "number": 8,
+     "label": "optional",
+     "type": "bool"
+    }
+   ]
+  },
+  "ServerInfo_Room": {
+   "file": "serverinfo_room.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "room_id",
+     "number": 1,
+     "label": "optional",
+     "type": "sint32"
+    },
+    {
+     "name": "name",
+     "number": 2,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "description",
+     "number": 3,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "game_count",
+     "number": 4,
+     "label": "optional",
+     "type": "uint32"
+    },
+    {
+     "name": "player_count",
+     "number": 5,
+     "label": "optional",
+     "type": "uint32"
+    },
+    {
+     "name": "auto_join",
+     "number": 6,
+     "label": "optional",
+     "type": "bool"
+    },
+    {
+     "name": "game_list",
+     "number": 7,
+     "label": "repeated",
+     "type": "ServerInfo_Game"
+    },
+    {
+     "name": "user_list",
+     "number": 8,
+     "label": "repeated",
+     "type": "ServerInfo_User"
+    },
+    {
+     "name": "gametype_list",
+     "number": 9,
+     "label": "repeated",
+     "type": "ServerInfo_GameType"
+    },
+    {
+     "name": "permissionlevel",
+     "number": 10,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "privilegelevel",
+     "number": 11,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "ServerInfo_User": {
+   "file": "serverinfo_user.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "name",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "user_level",
+     "number": 2,
+     "label": "optional",
+     "type": "uint32"
+    },
+    {
+     "name": "address",
+     "number": 3,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "real_name",
+     "number": 4,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "country",
+     "number": 6,
+     "label": "optional",
+     "type": "string",
+     "doc": "gender = 5; // obsolete"
+    },
+    {
+     "name": "avatar_bmp",
+     "number": 7,
+     "label": "optional",
+     "type": "bytes"
+    },
+    {
+     "name": "id",
+     "number": 8,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1"
+    },
+    {
+     "name": "server_id",
+     "number": 9,
+     "label": "optional",
+     "type": "sint32",
+     "default": "-1"
+    },
+    {
+     "name": "session_id",
+     "number": 10,
+     "label": "optional",
+     "type": "uint64"
+    },
+    {
+     "name": "accountage_secs",
+     "number": 11,
+     "label": "optional",
+     "type": "uint64"
+    },
+    {
+     "name": "email",
+     "number": 12,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "clientid",
+     "number": 13,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "privlevel",
+     "number": 14,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "pawn_colors",
+     "number": 15,
+     "label": "optional",
+     "type": "ServerInfo_User.PawnColorsOverride"
+    }
+   ]
+  },
+  "ServerInfo_User.PawnColorsOverride": {
+   "file": "serverinfo_user.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "left_side",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "right_side",
+     "number": 2,
+     "label": "optional",
+     "type": "string"
+    }
+   ]
+  },
+  "ServerInfo_Warning": {
+   "file": "serverinfo_warning.proto",
+   "doc": "Historical warning information stored in the warnings table",
+   "fields": [
+    {
+     "name": "user_name",
+     "number": 1,
+     "label": "optional",
+     "type": "string",
+     "doc": "name of user being warned"
+    },
+    {
+     "name": "admin_name",
+     "number": 2,
+     "label": "optional",
+     "type": "string",
+     "doc": "name of the moderator making the warning"
+    },
+    {
+     "name": "reason",
+     "number": 3,
+     "label": "optional",
+     "type": "string",
+     "doc": "type of warning being placed"
+    },
+    {
+     "name": "time_of",
+     "number": 4,
+     "label": "optional",
+     "type": "string",
+     "doc": "time of warning"
+    }
+   ]
+  },
+  "ServerInfo_Zone": {
+   "file": "serverinfo_zone.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "name",
+     "number": 1,
+     "label": "optional",
+     "type": "string"
+    },
+    {
+     "name": "type",
+     "number": 2,
+     "label": "optional",
+     "type": "ServerInfo_Zone.ZoneType"
+    },
+    {
+     "name": "with_coords",
+     "number": 3,
+     "label": "optional",
+     "type": "bool"
+    },
+    {
+     "name": "card_count",
+     "number": 4,
+     "label": "optional",
+     "type": "sint32"
+    },
+    {
+     "name": "card_list",
+     "number": 5,
+     "label": "repeated",
+     "type": "ServerInfo_Card"
+    },
+    {
+     "name": "always_reveal_top_card",
+     "number": 10,
+     "label": "optional",
+     "type": "bool",
+     "doc": "Reveal top card to all players."
+    },
+    {
+     "name": "always_look_at_top_card",
+     "number": 11,
+     "label": "optional",
+     "type": "bool",
+     "doc": "reveal top card to the owner."
+    }
+   ]
+  },
+  "ServerMessage": {
+   "file": "server_message.proto",
+   "doc": "",
+   "fields": [
+    {
+     "name": "message_type",
+     "number": 1,
+     "label": "optional",
+     "type": "ServerMessage.MessageType"
+    },
+    {
+     "name": "response",
+     "number": 2,
+     "label": "optional",
+     "type": "Response"
+    },
+    {
+     "name": "session_event",
+     "number": 3,
+     "label": "optional",
+     "type": "SessionEvent"
+    },
+    {
+     "name": "game_event_container",
+     "number": 4,
+     "label": "optional",
+     "type": "GameEventContainer"
+    },
+    {
+     "name": "room_event",
+     "number": 5,
+     "label": "optional",
+     "type": "RoomEvent"
+    }
+   ]
+  },
+  "SessionCommand": {
+   "file": "session_commands.proto",
+   "doc": "",
+   "fields": []
+  },
+  "SessionEvent": {
+   "file": "session_event.proto",
+   "doc": "",
+   "fields": []
+  },
+  "color": {
+   "file": "color.proto",
+   "doc": "Container for a 4 component color code",
+   "fields": [
+    {
+     "name": "r",
+     "number": 1,
+     "label": "optional",
+     "type": "uint32",
+     "doc": "the red component of the color, limited to 256 values"
+    },
+    {
+     "name": "g",
+     "number": 2,
+     "label": "optional",
+     "type": "uint32",
+     "doc": "the green component of the color, limited to 256 values"
+    },
+    {
+     "name": "b",
+     "number": 3,
+     "label": "optional",
+     "type": "uint32",
+     "doc": "the blue component of the color, limited to 256 values"
+    },
+    {
+     "name": "a",
+     "number": 4,
+     "label": "optional",
+     "type": "uint32",
+     "doc": "the opacity component of the color, limited to 256 values"
+    }
+   ]
+  }
+ },
+ "enums": {
+  "AdminCommand.AdminCommandType": {
+   "file": "admin_commands.proto",
+   "doc": "",
+   "values": {
+    "UPDATE_SERVER_MESSAGE": 1000,
+    "SHUTDOWN_SERVER": 1001,
+    "RELOAD_CONFIG": 1002,
+    "ADJUST_MOD": 1003
+   }
+  },
+  "CardAttribute": {
+   "file": "card_attributes.proto",
+   "doc": "",
+   "values": {
+    "AttrTapped": 1,
+    "AttrAttacking": 2,
+    "AttrFaceDown": 3,
+    "AttrColor": 4,
+    "AttrPT": 5,
+    "AttrAnnotation": 6,
+    "AttrDoesntUntap": 7
+   }
+  },
+  "Command_CreateToken.TargetMode": {
+   "file": "command_create_token.proto",
+   "doc": "",
+   "values": {
+    "ATTACH_TO": 0,
+    "TRANSFORM_INTO": 1
+   }
+  },
+  "Event_ConnectionClosed.CloseReason": {
+   "file": "event_connection_closed.proto",
+   "doc": "",
+   "values": {
+    "OTHER": 1,
+    "SERVER_SHUTDOWN": 2,
+    "TOO_MANY_CONNECTIONS": 3,
+    "BANNED": 4,
+    "USERNAMEINVALID": 5,
+    "USER_LIMIT_REACHED": 6,
+    "DEMOTED": 7,
+    "LOGGEDINELSEWERE": 8
+   }
+  },
+  "Event_Leave.LeaveReason": {
+   "file": "event_leave.proto",
+   "doc": "",
+   "values": {
+    "OTHER": 1,
+    "USER_KICKED": 2,
+    "USER_LEFT": 3,
+    "USER_DISCONNECTED": 4
+   }
+  },
+  "Event_NotifyUser.NotificationType": {
+   "file": "event_notify_user.proto",
+   "doc": "",
+   "values": {
+    "UNKNOWN": 0,
+    "PROMOTED": 1,
+    "WARNING": 2,
+    "IDLEWARNING": 3,
+    "CUSTOM": 4
+   }
+  },
+  "Event_RoomSay.RoomMessageType": {
+   "file": "event_room_say.proto",
+   "doc": "",
+   "values": {
+    "UserMessage": 0,
+    "Welcome": 1,
+    "ChatHistory": 2
+   }
+  },
+  "Event_ServerIdentification.ServerOptions": {
+   "file": "event_server_identification.proto",
+   "doc": "",
+   "values": {
+    "NoOptions": 0,
+    "SupportsPasswordHash": 1
+   }
+  },
+  "GameCommand.GameCommandType": {
+   "file": "game_commands.proto",
+   "doc": "",
+   "values": {
+    "KICK_FROM_GAME": 1000,
+    "LEAVE_GAME": 1001,
+    "GAME_SAY": 1002,
+    "SHUFFLE": 1003,
+    "MULLIGAN": 1004,
+    "ROLL_DIE": 1005,
+    "DRAW_CARDS": 1006,
+    "UNDO_DRAW": 1007,
+    "FLIP_CARD": 1008,
+    "ATTACH_CARD": 1009,
+    "CREATE_TOKEN": 1010,
+    "CREATE_ARROW": 1011,
+    "DELETE_ARROW": 1012,
+    "SET_CARD_ATTR": 1013,
+    "SET_CARD_COUNTER": 1014,
+    "INC_CARD_COUNTER": 1015,
+    "READY_START": 1016,
+    "CONCEDE": 1017,
+    "INC_COUNTER": 1018,
+    "CREATE_COUNTER": 1019,
+    "SET_COUNTER": 1020,
+    "DEL_COUNTER": 1021,
+    "NEXT_TURN": 1022,
+    "SET_ACTIVE_PHASE": 1023,
+    "DUMP_ZONE": 1024,
+    "REVEAL_CARDS": 1026,
+    "MOVE_CARD": 1027,
+    "SET_SIDEBOARD_PLAN": 1028,
+    "DECK_SELECT": 1029,
+    "SET_SIDEBOARD_LOCK": 1030,
+    "CHANGE_ZONE_PROPERTIES": 1031,
+    "UNCONCEDE": 1032,
+    "JUDGE": 1033,
+    "REVERSE_TURN": 1034
+   }
+  },
+  "GameEvent.GameEventType": {
+   "file": "game_event.proto",
+   "doc": "",
+   "values": {
+    "JOIN": 1000,
+    "LEAVE": 1001,
+    "GAME_CLOSED": 1002,
+    "GAME_HOST_CHANGED": 1003,
+    "KICKED": 1004,
+    "GAME_STATE_CHANGED": 1005,
+    "PLAYER_PROPERTIES_CHANGED": 1007,
+    "GAME_SAY": 1009,
+    "CREATE_ARROW": 2000,
+    "DELETE_ARROW": 2001,
+    "CREATE_COUNTER": 2002,
+    "SET_COUNTER": 2003,
+    "DEL_COUNTER": 2004,
+    "DRAW_CARDS": 2005,
+    "REVEAL_CARDS": 2006,
+    "SHUFFLE": 2007,
+    "ROLL_DIE": 2008,
+    "MOVE_CARD": 2009,
+    "FLIP_CARD": 2010,
+    "DESTROY_CARD": 2011,
+    "ATTACH_CARD": 2012,
+    "CREATE_TOKEN": 2013,
+    "SET_CARD_ATTR": 2014,
+    "SET_CARD_COUNTER": 2015,
+    "SET_ACTIVE_PLAYER": 2016,
+    "SET_ACTIVE_PHASE": 2017,
+    "DUMP_ZONE": 2018,
+    "CHANGE_ZONE_PROPERTIES": 2020,
+    "REVERSE_TURN": 2021
+   }
+  },
+  "GameEventContext.ContextType": {
+   "file": "game_event_context.proto",
+   "doc": "",
+   "values": {
+    "READY_START": 1000,
+    "CONCEDE": 1001,
+    "DECK_SELECT": 1002,
+    "UNDO_DRAW": 1003,
+    "MOVE_CARD": 1004,
+    "MULLIGAN": 1005,
+    "PING_CHANGED": 1006,
+    "CONNECTION_STATE_CHANGED": 1007,
+    "SET_SIDEBOARD_LOCK": 1008,
+    "UNCONCEDE": 1009
+   }
+  },
+  "IslMessage.MessageType": {
+   "file": "isl_message.proto",
+   "doc": "",
+   "values": {
+    "GAME_COMMAND_CONTAINER": 0,
+    "ROOM_COMMAND_CONTAINER": 1,
+    "RESPONSE": 10,
+    "SESSION_EVENT": 11,
+    "GAME_EVENT_CONTAINER": 12,
+    "ROOM_EVENT": 13
+   }
+  },
+  "ModeratorCommand.ModeratorCommandType": {
+   "file": "moderator_commands.proto",
+   "doc": "",
+   "values": {
+    "BAN_FROM_SERVER": 1000,
+    "BAN_HISTORY": 1001,
+    "WARN_USER": 1002,
+    "WARN_HISTORY": 1003,
+    "WARN_LIST": 1004,
+    "VIEWLOG_HISTORY": 1005,
+    "GRANT_REPLAY_ACCESS": 1006,
+    "FORCE_ACTIVATE_USER": 1007,
+    "GET_ADMIN_NOTES": 1008,
+    "UPDATE_ADMIN_NOTES": 1009
+   }
+  },
+  "Response.ResponseCode": {
+   "file": "response.proto",
+   "doc": "",
+   "values": {
+    "RespNotConnected": -1,
+    "RespNothing": 0,
+    "RespOk": 1,
+    "RespNotInRoom": 2,
+    "RespInternalError": 3,
+    "RespInvalidCommand": 4,
+    "RespInvalidData": 5,
+    "RespNameNotFound": 6,
+    "RespLoginNeeded": 7,
+    "RespFunctionNotAllowed": 8,
+    "RespGameNotStarted": 9,
+    "RespGameFull": 10,
+    "RespContextError": 11,
+    "RespWrongPassword": 12,
+    "RespSpectatorsNotAllowed": 13,
+    "RespOnlyBuddies": 14,
+    "RespUserLevelTooLow": 15,
+    "RespInIgnoreList": 16,
+    "RespWouldOverwriteOldSession": 17,
+    "RespChatFlood": 18,
+    "RespUserIsBanned": 19,
+    "RespAccessDenied": 20,
+    "RespUsernameInvalid": 21,
+    "RespRegistrationRequired": 22,
+    "RespRegistrationAccepted": 23,
+    "RespUserAlreadyExists": 24,
+    "RespEmailRequiredToRegister": 25,
+    "RespTooManyRequests": 26,
+    "RespPasswordTooShort": 27,
+    "RespAccountNotActivated": 28,
+    "RespRegistrationDisabled": 29,
+    "RespRegistrationFailed": 30,
+    "RespActivationAccepted": 31,
+    "RespActivationFailed": 32,
+    "RespRegistrationAcceptedNeedsActivation": 33,
+    "RespClientIdRequired": 34,
+    "RespClientUpdateRequired": 35,
+    "RespServerFull": 36,
+    "RespEmailBlackListed": 37
+   }
+  },
+  "Response.ResponseType": {
+   "file": "response.proto",
+   "doc": "",
+   "values": {
+    "JOIN_ROOM": 1000,
+    "LIST_USERS": 1001,
+    "GET_GAMES_OF_USER": 1002,
+    "GET_USER_INFO": 1003,
+    "DUMP_ZONE": 1004,
+    "LOGIN": 1005,
+    "DECK_LIST": 1006,
+    "DECK_DOWNLOAD": 1007,
+    "DECK_UPLOAD": 1008,
+    "REGISTER": 1009,
+    "ACTIVATE": 1010,
+    "ADJUST_MOD": 1011,
+    "BAN_HISTORY": 1012,
+    "WARN_HISTORY": 1013,
+    "WARN_LIST": 1014,
+    "VIEW_LOG": 1015,
+    "FORGOT_PASSWORD_REQUEST": 1016,
+    "PASSWORD_SALT": 1017,
+    "GET_ADMIN_NOTES": 1018,
+    "REPLAY_LIST": 1100,
+    "REPLAY_DOWNLOAD": 1101,
+    "REPLAY_GET_CODE": 1102
+   }
+  },
+  "RoomCommand.RoomCommandType": {
+   "file": "room_commands.proto",
+   "doc": "",
+   "values": {
+    "LEAVE_ROOM": 1000,
+    "ROOM_SAY": 1001,
+    "CREATE_GAME": 1002,
+    "JOIN_GAME": 1003
+   }
+  },
+  "RoomEvent.RoomEventType": {
+   "file": "room_event.proto",
+   "doc": "",
+   "values": {
+    "LEAVE_ROOM": 1000,
+    "JOIN_ROOM": 1001,
+    "ROOM_SAY": 1002,
+    "LIST_GAMES": 1003,
+    "REMOVE_MESSAGES": 1004
+   }
+  },
+  "ServerInfo_User.UserLevelFlag": {
+   "file": "serverinfo_user.proto",
+   "doc": "",
+   "values": {
+    "IsNothing": 0,
+    "IsUser": 1,
+    "IsRegistered": 2,
+    "IsModerator": 4,
+    "IsAdmin": 8,
+    "IsJudge": 16
+   }
+  },
+  "ServerInfo_Zone.ZoneType": {
+   "file": "serverinfo_zone.proto",
+   "doc": "PrivateZone: Contents of the zone are always visible to the owner, but not to anyone else. PublicZone: Contents of the zone are always visible to anyone. HiddenZone: Contents of the zone are never visible to anyone. However, the owner of the zone can issue a dump_zone command, setting beingLookedAt to true. Cards in a zone with the type HiddenZone are referenced by their list index, whereas cards in any other zone are referenced by their ids. WARNING: Adding new zone types will break compatibility with older clients. Older clients will read new zone types as PrivateZone, which is likely *NOT* what you want.",
+   "values": {
+    "PrivateZone": 0,
+    "PublicZone": 1,
+    "HiddenZone": 2
+   }
+  },
+  "ServerMessage.MessageType": {
+   "file": "server_message.proto",
+   "doc": "",
+   "values": {
+    "RESPONSE": 0,
+    "SESSION_EVENT": 1,
+    "GAME_EVENT_CONTAINER": 2,
+    "ROOM_EVENT": 3
+   }
+  },
+  "SessionCommand.SessionCommandType": {
+   "file": "session_commands.proto",
+   "doc": "",
+   "values": {
+    "PING": 1000,
+    "LOGIN": 1001,
+    "MESSAGE": 1002,
+    "LIST_USERS": 1003,
+    "GET_GAMES_OF_USER": 1004,
+    "GET_USER_INFO": 1005,
+    "ADD_TO_LIST": 1006,
+    "REMOVE_FROM_LIST": 1007,
+    "DECK_LIST": 1008,
+    "DECK_NEW_DIR": 1009,
+    "DECK_DEL_DIR": 1010,
+    "DECK_DEL": 1011,
+    "DECK_DOWNLOAD": 1012,
+    "DECK_UPLOAD": 1013,
+    "LIST_ROOMS": 1014,
+    "JOIN_ROOM": 1015,
+    "REGISTER": 1016,
+    "ACTIVATE": 1017,
+    "ACCOUNT_EDIT": 1018,
+    "ACCOUNT_IMAGE": 1019,
+    "ACCOUNT_PASSWORD": 1020,
+    "FORGOT_PASSWORD_REQUEST": 1021,
+    "FORGOT_PASSWORD_RESET": 1022,
+    "FORGOT_PASSWORD_CHALLENGE": 1023,
+    "REQUEST_PASSWORD_SALT": 1024,
+    "REPLAY_LIST": 1100,
+    "REPLAY_DOWNLOAD": 1101,
+    "REPLAY_MODIFY_MATCH": 1102,
+    "REPLAY_DELETE_MATCH": 1103,
+    "REPLAY_GET_CODE": 1104,
+    "REPLAY_SUBMIT_CODE": 1105
+   }
+  },
+  "SessionEvent.SessionEventType": {
+   "file": "session_event.proto",
+   "doc": "",
+   "values": {
+    "SERVER_IDENTIFICATION": 500,
+    "SERVER_COMPLETE_LIST": 600,
+    "SERVER_MESSAGE": 1000,
+    "SERVER_SHUTDOWN": 1001,
+    "CONNECTION_CLOSED": 1002,
+    "USER_MESSAGE": 1003,
+    "LIST_ROOMS": 1004,
+    "ADD_TO_LIST": 1005,
+    "REMOVE_FROM_LIST": 1006,
+    "USER_JOINED": 1007,
+    "USER_LEFT": 1008,
+    "GAME_JOINED": 1009,
+    "NOTIFY_USER": 1010,
+    "REPLAY_ADDED": 1100
+   }
+  }
+ }
+}

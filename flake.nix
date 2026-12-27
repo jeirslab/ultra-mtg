@@ -16,6 +16,7 @@
         portal = pkgs.callPackage ./nix/portal.nix { };
         webatrice = pkgs.callPackage ./nix/webatrice.nix { inherit servatrice; };
         grimorio = pkgs.callPackage ./nix/grimorio.nix { };
+        protocol-docs = pkgs.callPackage ./nix/protocol-docs.nix { inherit servatrice; };
         mtg-mcp = import ./nix/mtg-mcp-package.nix { pkgs = nixpkgs-mcp.legacyPackages.${pkgs.stdenv.hostPlatform.system}; };
         default = portal;
       });
@@ -26,6 +27,10 @@
           cp -r ${./portal}/. . && ${pkgs.python3.withPackages (ps: [ ps.pillow ps.reportlab ])}/bin/python3 -m unittest -v test_portal test_feed test_custom_cards test_proxies test_friends test_card_maker test_card_chat test_moxfield test_ai test_plugin test_sync test_bots test_bans && touch $out
         '';
         command-zone = pkgs.callPackage ./nix/protocol-test.nix { inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) servatrice; test = "command_zone"; };
+        # docs/protocol/ is generated; this fails when it is out of date: nix build .#protocol-docs, copy result/* there.
+        protocol-docs = pkgs.runCommand "ultra-mtg-protocol-docs-current" { } ''
+          diff -r ${self.packages.${pkgs.stdenv.hostPlatform.system}.protocol-docs} ${./docs/protocol} && touch $out
+        '';
         match-log = pkgs.callPackage ./nix/protocol-test.nix { inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) servatrice; test = "match_log"; };
         mtg-mcp = pkgs.runCommand "ultra-mtg-mcp-tests" { } ''
           cp ${./portal}/*mtg_mcp.py . && HOME=$TMPDIR SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt ${self.packages.${pkgs.stdenv.hostPlatform.system}.mtg-mcp.py}/bin/python3 -m unittest -v test_mtg_mcp && touch $out
