@@ -12,7 +12,8 @@ let
 in
 # The first player at a table is asked for a name even when the page has one, because they may become its host. Ours
 # always has one (portal/forge.py), so take the seat and the name at once. Deck lists and new games start on Commander:
-# they start on Constructed otherwise, which hides everyone's decks. Decks of the other players get a tab of their own.
+# they start on Constructed otherwise, which hides everyone's decks. Decks of the other players get a tab of their own, and
+# the player's own tab is picked once the decks are there, which takes seconds after a cold start.
 runCommand build.name { nativeBuildInputs = [ unzip zip ]; } ''
   mkdir $out && ln -s ${build}/* $out/ && rm $out/forge-web.jar
   js=$(unzip -Z1 ${build}/forge-web.jar 'web/js/chunks/main-*.js')
@@ -21,6 +22,7 @@ runCommand build.name { nativeBuildInputs = [ unzip zip ]; } ''
     --replace-fail 'function uW(){let e=Ds();e&&(' 'function uW(c){let e=Ds();e&&(c&&na({t:"claimHost",password:""}),' \
     --replace-fail '$.matchScore=[],Vp(),na({t:"decks"}))' '$.matchScore=[],Vp(),e.screen==="menu"&&na({t:"browseFormat",format:"Commander"}),na({t:"decks"}))' \
     --replace-fail 'V(r=>{r.browse={format:"Constructed"}}),t.browseFormat("Constructed")' 'V(r=>{r.browse={format:"Commander"}}),t.browseFormat("Commander")' \
+    --replace-fail 'G(()=>D({query:te}),[te])' 'G(()=>D({query:te}),[te]),G(()=>{e.decks?.some(L=>L.source==="yours")&&D({source:"yours"})},[!!e.decks?.length])' \
     --replace-fail 'onClick:()=>n.openLobby(!r)' 'onClick:()=>{n.openLobby(!r),n.setFormat("Commander")}' \
     --replace-fail 'case"decks":$.decks=e.decks,' 'case"decks":$.decks=umtgDecks(e.decks),'
   cat >> "$js" <<'EOF'
