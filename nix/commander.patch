@@ -1,0 +1,128 @@
+diff --git a/libcockatrice_network/libcockatrice/network/server/remote/game/server_player.cpp b/libcockatrice_network/libcockatrice/network/server/remote/game/server_player.cpp
+index 1175e4b..74052e2 100644
+--- a/libcockatrice_network/libcockatrice/network/server/remote/game/server_player.cpp
++++ b/libcockatrice_network/libcockatrice/network/server/remote/game/server_player.cpp
+@@ -48,6 +48,12 @@
+ #include <libcockatrice/utility/color.h>
+ #include <libcockatrice/utility/trice_limits.h>
+ #include <libcockatrice/utility/zone_names.h>
++#include <QDebug>
++#include <QFile>
++#include <QJsonArray>
++#include <QJsonDocument>
++#include <QJsonObject>
++#include <QSet>
+ 
+ Server_Player::Server_Player(Server_Game *_game,
+                              int _playerId,
+@@ -73,6 +79,74 @@ int Server_Player::newCounterId() const
+     return id + 1;
+ }
+ 
++// ultra-mtg: the name a card is compared by: its front face, in lower case.
++static QString frontName(const QString &name)
++{
++    return name.section(" // ", 0, 0).trimmed().toLower();
++}
++
++// ultra-mtg: the deck's commanders (partners, backgrounds and companions of a Doctor too), wherever they are in it.
++// 1. The deck's comments name them ({"commanders": [...]}): Webatrice and the portal's Moxfield/Archidekt sync.
++// 2. Otherwise, for a Commander deck, look for cards that can be one ($ULTRA_MTG_COMMANDERS, a name per line):
++//    the banner card in the main deck, up to three in the sideboard, the banner card in the sideboard, one or two
++//    sideboard cards that make the deck 100 (custom cards are not in the list), the only one in the main deck.
++// None of these: nothing is moved, and the player takes the commander out by hand.
++static QList<Server_Card *> findCommanders(const DeckList *deck, Server_CardZone *mainZone, Server_CardZone *sideZone)
++{
++    const QList<Server_Card *> mainCards = mainZone->getCards(), sideCards = sideZone->getCards();
++    QList<Server_Card *> found;
++    const QJsonArray named =
++        QJsonDocument::fromJson(deck->getComments().toUtf8()).object().value("commanders").toArray();
++    for (const auto &value : named) {
++        const QString name = frontName(value.toString());
++        for (Server_Card *card : mainCards + sideCards) {
++            if (frontName(card->getName()) == name && !found.contains(card)) {
++                found.append(card);
++                break;
++            }
++        }
++    }
++    const int size = mainCards.size() + sideCards.size();
++    if (!found.isEmpty() || (size < 98 && deck->getGameFormat().compare("commander", Qt::CaseInsensitive) != 0)) {
++        return found;
++    }
++
++    QSet<QString> eligible;
++    QFile file(qEnvironmentVariable("ULTRA_MTG_COMMANDERS"));
++    if (file.open(QIODevice::ReadOnly)) {
++        for (const QString &line : QString::fromUtf8(file.readAll()).split('\n', Qt::SkipEmptyParts)) {
++            eligible.insert(frontName(line));
++        }
++    } else {
++        qWarning() << "commanders: cannot open" << file.fileName();
++    }
++    const QString banner = frontName(deck->getBannerCard().name);
++    auto pick = [&eligible](const QList<Server_Card *> &cards, const QString &only = QString()) {
++        QList<Server_Card *> picked;
++        for (Server_Card *card : cards) {
++            const QString name = frontName(card->getName());
++            if (eligible.contains(name) && (only.isEmpty() || name == only)) {
++                picked.append(card);
++            }
++        }
++        return picked;
++    };
++    const QList<Server_Card *> mainPicks = pick(mainCards), sidePicks = pick(sideCards);
++    if (!banner.isEmpty() && !pick(mainCards, banner).isEmpty()) {
++        return pick(mainCards, banner).mid(0, 1);
++    }
++    if (!sidePicks.isEmpty() && sidePicks.size() <= 3) {
++        return sidePicks;
++    }
++    if (!banner.isEmpty() && !pick(sideCards, banner).isEmpty()) {
++        return pick(sideCards, banner).mid(0, 1);
++    }
++    if (size == 100 && !sideCards.isEmpty() && sideCards.size() <= 2) {
++        return sideCards;
++    }
++    return mainPicks.size() == 1 ? mainPicks : QList<Server_Card *>();
++}
++
+ void Server_Player::setupZones()
+ {
+     Server_AbstractPlayer::setupZones();
+@@ -85,7 +159,8 @@ void Server_Player::setupZones()
+     addZone(deckZone);
+     auto *sbZone = new Server_CardZone(this, ZoneNames::SIDEBOARD, false, ServerInfo_Zone::HiddenZone);
+     addZone(sbZone);
+-    addZone(new Server_CardZone(this, ZoneNames::TABLE, true, ServerInfo_Zone::PublicZone));
++    auto *tableZone = new Server_CardZone(this, ZoneNames::TABLE, true, ServerInfo_Zone::PublicZone);
++    addZone(tableZone);
+     addZone(new Server_CardZone(this, ZoneNames::HAND, false, ServerInfo_Zone::PrivateZone));
+     addZone(new Server_CardZone(this, ZoneNames::STACK, false, ServerInfo_Zone::PublicZone));
+     addZone(new Server_CardZone(this, ZoneNames::GRAVE, false, ServerInfo_Zone::PublicZone));
+@@ -144,6 +219,25 @@ void Server_Player::setupZones()
+         }
+     }
+ 
++    // ultra-mtg: commanders start on the table, in the middle row. A plain table card works in every client.
++    const QList<Server_Card *> commanders = findCommanders(deck, deckZone, sbZone);
++    int column = 0;
++    for (Server_Card *card : commanders) {
++        Server_CardZone *from = card->getZone();
++        from->getCard(from->getCards().indexOf(card), nullptr, true);
++        card->setAnnotation("Commander");
++        tableZone->insertCard(card, 3 * column++, 1);
++    }
++    if (!commanders.isEmpty()) {
++        // Commander tax, raised by hand (+2 per cast after the first).
++        addCounter(new Server_Counter(8, "tax", makeColor(200, 170, 255), 20, 0));
++        // A commander means a Commander game: 40 life, unless the creator changed the total from the usual 20.
++        Server_Counter *life = counters.value(0);
++        if (life->getCount() == 20) {
++            life->setCount(40);
++        }
++    }
++
+     deckZone->shuffle();
+ }
+ 

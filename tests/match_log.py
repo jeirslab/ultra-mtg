@@ -7,10 +7,10 @@ import json
 import os
 import tempfile
 
-import command_zone as cz
+import commander as cz
 
 cz.MODULES["Event_DrawCards"] = "event_draw_cards"
-cz.PORT = 47491  # not command_zone's: the two checks may run at once on one builder
+cz.PORT = 47491  # not commander's: the two checks may run at once on one builder
 
 
 def main():

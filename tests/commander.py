@@ -1,11 +1,11 @@
-"""The command zone against a real servatrice (no database): python3 command_zone.py SERVATRICE PB2_DIR.
+"""Commanders start on the table, against a real servatrice (no database): python3 commander.py SERVATRICE PB2_DIR.
 
-Two players and a late spectator talk the websocket protocol: a commander named in the deck comments (Webatrice)
-or in the sideboard of a 100-card deck (desktop) starts in zone "command", is re-announced with create-token
-events (what desktop Cockatrice 3.0 reads), and can be cast and returned.
+Players talk the websocket protocol, one deck each: a commander is found by its name in the deck comments (Webatrice,
+Moxfield and Archidekt sync), as the banner card, or in the sideboard, and is an ordinary table card for everyone.
 """
 import importlib
 import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -32,8 +32,8 @@ PORT = 47481
 
 
 MODULES = {c: c.replace("Event_", "event_").replace("GameStateChanged", "game_state_changed")
-           .replace("CreateToken", "create_token").replace("MoveCard", "move_card")
-           for c in ("Event_GameStateChanged", "Event_CreateToken", "Event_MoveCard")}
+           .replace("MoveCard", "move_card")
+           for c in ("Event_GameStateChanged", "Event_MoveCard")}
 
 
 class Client:
@@ -102,10 +102,11 @@ class Client:
         return [(e.player_id, e.Extensions[ext]) for e in self.events if e.HasExtension(ext)]
 
 
-def cod(main, side, commanders=()):
+def cod(main, side, commanders=(), banner="", fmt=""):
     cards = lambda rows: "".join(f'<card number="{n}" name="{escape(c)}"/>' for n, c in rows)
     meta = escape(json.dumps({"commanders": list(commanders)}))
-    return (f'<?xml version="1.0"?><cockatrice_deck version="1"><deckname>t</deckname><comments>{meta}</comments>'
+    return (f'<?xml version="1.0"?><cockatrice_deck version="1"><deckname>t</deckname><format>{fmt}</format>'
+            f'<bannerCard providerId="">{escape(banner)}</bannerCard><comments>{meta}</comments>'
             f'<zone name="main">{cards(main)}</zone><zone name="side">{cards(side)}</zone></cockatrice_deck>')
 
 
@@ -126,57 +127,65 @@ def start(env=None):
                             env=env), tmp
 
 
+# (deck, commanders on the table, cards left in the library, cards left in the sideboard, life)
+CASES = [
+    (cod([(1, "Atraxa"), (99, "Island")], [], ["atraxa"]), ["Atraxa"], 99, 0, 40),
+    (cod([(1, "Tymna"), (98, "Island")], [(1, "Thrasios"), (3, "Duress")], ["Thrasios", "Tymna"]),
+     ["Thrasios", "Tymna"], 98, 3, 40),
+    (cod([(1, "Esika // Bridge"), (9, "Island")], [], ["Esika"]), ["Esika // Bridge"], 9, 0, 40),  # one face named
+    (cod([(98, "Swamp")], [(5, "Duress"), (1, "Tymna"), (1, "Thrasios")]), ["Thrasios", "Tymna"], 98, 5, 40),
+    (cod([(99, "Swamp")], [(1, "My Own Card")]), ["My Own Card"], 99, 0, 40),  # custom: not in the list
+    (cod([(1, "Tymna"), (1, "Atraxa"), (98, "Swamp")], [(1, "Thrasios")], banner="Atraxa"), ["Atraxa"], 99, 1, 40),
+    (cod([(96, "Swamp")], [(1, n) for n in ("Atraxa", "Tymna", "Thrasios", "Esika // Bridge")], banner="Tymna"),
+     ["Tymna"], 96, 3, 40),
+    (cod([(1, "Atraxa"), (30, "Swamp")], [], fmt="commander"), ["Atraxa"], 30, 0, 40),  # unfinished deck
+    (cod([(1, "Tymna"), (1, "Atraxa"), (98, "Swamp")], []), [], 100, 0, 20),  # which one? the player's call
+    (cod([(60, "Swamp")], [(1, "Atraxa"), (14, "Duress")], banner="Atraxa"), [], 60, 15, 20),  # not Commander
+]
+
+
 def main():
-    server, _ = start()
+    names = pathlib.Path(tempfile.mkdtemp()) / "commanders.txt"
+    names.write_text("Atraxa\nTymna\nThrasios\nEsika // Bridge\n")
+    server, _ = start(dict(os.environ, ULTRA_MTG_COMMANDERS=str(names)))
     try:
-        alice, bob = Client("alice"), Client("bob")
-        alice.room("Command_CreateGame", description="g", max_players=2, spectators_allowed=True,
-                   spectators_see_everything=False)
-        assert alice.game_id is not None
-        bob.room("Command_JoinGame", game_id=alice.game_id)
-        decks = {alice: cod([(1, "Atraxa"), (59, "Island")], [], ["atraxa"]),  # Webatrice: named, in main
-                 bob: cod([(99, "Swamp")], [(1, "Sheoldred")])}                # desktop: sideboard of 100
-        for c, deck in decks.items():
-            c.game("command_deck_select", "Command_DeckSelect", lambda m, d=deck: setattr(m, "deck", d))
-        for c in decks:
-            c.game("command_ready_start", "Command_ReadyStart", lambda m: setattr(m, "ready", True))
-        for c in (alice, bob):
+        players = [Client(f"player{i}") for i in range(len(CASES))]
+        first = players[0]
+        first.room("Command_CreateGame", description="g", max_players=len(CASES), spectators_allowed=True)
+        assert first.game_id is not None
+        for p in players[1:]:
+            p.room("Command_JoinGame", game_id=first.game_id)
+        for p, case in zip(players, CASES):
+            p.game("command_deck_select", "Command_DeckSelect", lambda m, d=case[0]: setattr(m, "deck", d))
+        for p in players:
+            p.game("command_ready_start", "Command_ReadyStart", lambda m: setattr(m, "ready", True))
+        watcher = Client("watcher")
+        watcher.room("Command_JoinGame", game_id=first.game_id, spectator=True)
+
+        for c in (first, players[1], watcher):  # an owner, an opponent and a late spectator see the same
             c.read(1)
-
-        ids = {}
-        for c in (alice, bob):
             state = [s for _, s in c.of("Event_GameStateChanged") if s.game_started][-1]
-            announced = {pid: e for pid, e in c.of("Event_CreateToken")}
-            assert len(announced) == 2, announced
-            for pid, name, library in ((0, "Atraxa", 59), (1, "Sheoldred", 99)):
-                z, counters = zones(state, pid)
-                assert [x.name for x in z["command"].card_list] == [name], z["command"]
-                assert z["deck"].card_count == library and z["sb"].card_count == 0
-                assert "tax" in counters and counters["life"].count == 40, counters["life"]
-                assert announced[pid].card_name == name and announced[pid].zone_name == "command"
-                assert announced[pid].card_id == z["command"].card_list[0].id
-                ids[pid] = announced[pid].card_id
+            for i, (_, commanders, library, side, life) in enumerate(CASES):
+                z, counters = zones(state, i)
+                table = z["table"].card_list
+                assert sorted(x.name for x in table) == commanders, (i, table)
+                assert [(x.x, x.y) for x in table] == [(3 * n, 1) for n in range(len(table))], (i, table)
+                assert all(x.annotation == "Commander" for x in table), (i, table)
+                assert (z["deck"].card_count, z["sb"].card_count) == (library, side), (i, z["deck"], z["sb"])
+                assert counters["life"].count == life and ("tax" in counters) == bool(commanders), (i, counters)
+                assert "command" not in z, z
 
-        watcher = Client("carol")
-        watcher.room("Command_JoinGame", game_id=alice.game_id, spectator=True)
-        watcher.read(1)
-        assert sorted(e.card_name for _, e in watcher.of("Event_CreateToken")) == ["Atraxa", "Sheoldred"]
+        card = [s for _, s in first.of("Event_GameStateChanged") if s.game_started][-1]
+        card = zones(card, 0)[0]["table"].card_list[0]
 
-        def move(card_id, start, target):
-            def fill(m):
-                m.start_zone, m.target_zone, m.target_player_id = start, target, 0
-                m.cards_to_move.card.add().card_id = card_id
-                m.x = m.y = 0
-            bob.events.clear()
-            alice.game("command_move_card", "Command_MoveCard", fill)
-            bob.read(1)
-            return bob.of("Event_MoveCard")[-1][1]
-
-        cast = move(ids[0], "command", "stack")
-        assert cast.card_name == "Atraxa" and cast.start_zone == "command"
-        back = move(cast.new_card_id, "stack", "command")
-        assert back.target_zone == "command" and back.card_name == "Atraxa"
-        print("command zone: ok")
+        def fill(m):
+            m.start_zone, m.target_zone, m.target_player_id, m.x, m.y = "table", "grave", 0, 0, 0
+            m.cards_to_move.card.add().card_id = card.id
+        first.game("command_move_card", "Command_MoveCard", fill)
+        players[1].read(1)
+        moved = players[1].of("Event_MoveCard")[-1][1]
+        assert (moved.card_name, moved.target_zone) == ("Atraxa", "grave"), moved
+        print(f"commanders: ok ({len(CASES)} decks)")
     finally:
         server.terminate()
         server.wait(10)

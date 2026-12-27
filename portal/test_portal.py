@@ -172,6 +172,10 @@ class DeckImport(unittest.TestCase):
                           card("Nope", ["Maybeboard"]), card("Loose", None)]}
         self.assertEqual(portal.deck_text("archidekt.com", deck),
                          "Commander\n2 Boss\n\nDeck\n2 Elf\n2 Loose\n\nSideboard\n2 Side\n")
+        # A renamed commander category is still the premier one.
+        deck = {"deckFormat": 3, "categories": [{"name": "Dog", "isPremier": True, "includedInDeck": True}],
+                "cards": [card("Boss", ["Dog"]), card("Elf", ["Ramp"])]}
+        self.assertEqual(portal.deck_text("archidekt.com", deck), "Commander\n2 Boss\n\nDeck\n2 Elf\n")
 
     def test_fetch_caps_and_errors(self):
         link = "https://moxfield.com/decks/a"

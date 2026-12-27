@@ -14,6 +14,12 @@ class Fake:
 
     def __call__(self, url, dest):
         self.calls.append(url.rsplit("/", 1)[1])
+        if "scryfall" in url:
+            page = {"data": [{"name": "Esika // Bridge"}]} if url.endswith("p2") else {
+                "data": [{"name": "Atraxa"}], "next_page": "https://api.scryfall.com/p2"}
+            with open(dest, "w") as f:
+                json.dump(page, f)
+            return
         body = {"Meta.json": json.dumps({"data": {"version": self.version}}).encode(),
                 "tokens.xml": self.tokens,
                 "AllPrintings.json.xz": self.cards if self.cards is not None else lzma.compress(b'{"data":{}}')}[url.rsplit("/", 1)[1]]
@@ -35,6 +41,7 @@ class Sync(unittest.TestCase):
         f = Fake("1")
         self.assertIn("none -> 1", feed.sync(self.d, f, now=lambda: 5))
         self.assertEqual(json.loads(self.read("meta.json")), {"version": "1", "updated": 5})
+        self.assertEqual(self.read("commanders.txt"), b"Atraxa\nEsika // Bridge\n")
         f.calls.clear()
         self.assertIn("current", feed.sync(self.d, f))
         self.assertNotIn("AllPrintings.json.xz", f.calls)
@@ -48,7 +55,7 @@ class Sync(unittest.TestCase):
             feed.sync(self.d, Fake("2", cards=b"<html>rate limited</html>"))
         self.assertEqual(self.read("AllPrintings.json.xz"), old)
         self.assertEqual(json.loads(self.read("meta.json"))["version"], "1")
-        self.assertEqual(sorted(os.listdir(self.d)), ["AllPrintings.json.xz", "meta.json", "tokens.xml"])  # no .part left
+        self.assertEqual(sorted(os.listdir(self.d)), ["AllPrintings.json.xz", "commanders.txt", "meta.json", "tokens.xml"])  # no .part left
         with self.assertRaises(OSError):
             feed.sync(self.d, Fake("2", tokens=OSError))
 

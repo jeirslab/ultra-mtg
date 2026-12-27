@@ -80,5 +80,5 @@ here reaches the host by moving that input's pin in fleet and deploying the gues
 
 Tracked in Linear (team LAB, initiative *Cockatrice for friends*): open self-registration, a card feed that
 stays current (missing cards such as Gwen Stacy), custom artwork, players' custom cards and sets,
-a Commander zone, Webatrice in the browser, Forge or Grimorio against AI, a public MTG MCP, MPC
+Webatrice in the browser, Forge or Grimorio against AI, a public MTG MCP, MPC
 proxies, and an AI card maker.

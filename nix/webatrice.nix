@@ -5,11 +5,11 @@
 { buildNpmPackage, fetchgit, nodejs_22, servatrice }:
 buildNpmPackage {
   pname = "webatrice";
-  version = "0-unstable-2026-12-22";
+  version = "0-unstable-2026-12-27";
   src = fetchgit {
     url = "https://git.jeirslab.xyz/jeirslab/webatrice.git";
-    rev = "f6010926305ef84ef1da430c603c0dcd44774b81";
-    hash = "sha256-4GF7/qXlhN4tQfzAUSQP0nvaP0SDiSOWnFWzNoWMbzk=";
+    rev = "27ba7f0bdfbefd65d91edb6f6c8c223157163ef3";
+    hash = "sha256-gp9n4nNxRW9P4bFavNUl8s73IKK1kC1NrICBTdYNVt8=";
   };
   nodejs = nodejs_22;
   npmDepsHash = "sha256-aW5OTdsxNF7bym8kQZ+PBPCbij4X9xot9GjVpvoK3Ts=";

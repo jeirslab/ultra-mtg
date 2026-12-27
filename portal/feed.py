@@ -7,6 +7,7 @@ custom cards and sets will be merged in (LAB-6), so they reach clients the same 
 
   AllPrintings.json.xz   MTGJSON's card data; downloaded again only when MTGJSON's version changes
   tokens.xml             Cockatrice's token list; downloaded on every run (it is small)
+  commanders.txt         names of the cards that can be a commander, from Scryfall; servatrice reads it at game start
   meta.json              {"version": MTGJSON version, "updated": unix time this mirror last changed}
 
 Usage: feed.py <directory>
@@ -21,11 +22,12 @@ import urllib.request
 MTGJSON = "https://mtgjson.com/api/v5/"
 TOKENS_URL = "https://raw.githubusercontent.com/Cockatrice/Magic-Token/master/tokens.xml"
 CARDS = "AllPrintings.json.xz"
+COMMANDERS_URL = "https://api.scryfall.com/cards/search?q=is%3Acommander+or+t%3Abackground"
 
 
 def download(url: str, dest: str) -> None:
     """Download url to dest whole, or raise. A short body counts as a failure."""
-    req = urllib.request.Request(url, headers={"User-Agent": "ultra-mtg-feed"})
+    req = urllib.request.Request(url, headers={"User-Agent": "ultra-mtg-feed", "Accept": "*/*"})
     with urllib.request.urlopen(req, timeout=120) as r, open(dest, "wb") as f:
         expected, n = r.headers.get("Content-Length"), 0
         while chunk := r.read(1 << 20):
@@ -60,6 +62,22 @@ def _replace(d: str, name: str, url: str, ok, get) -> None:
             os.remove(part)
 
 
+def _get_commanders(get):
+    """A `get` for _replace that follows Scryfall's pages and writes one card name per line."""
+    def pages(url, dest):
+        names = []
+        while url:
+            get(url, dest)
+            with open(dest, encoding="utf-8") as f:
+                page = json.load(f)
+            names += [c["name"] for c in page["data"]]
+            url = page.get("next_page")
+            time.sleep(0.1)  # Scryfall asks for 50-100 ms between requests
+        with open(dest, "w", encoding="utf-8") as f:
+            f.write("\n".join(names) + "\n")
+    return pages
+
+
 def sync(d: str, get=download, now=time.time) -> str:
     """Bring directory d up to date. Returns what happened, for the log."""
     meta_path = os.path.join(d, "meta.json")
@@ -76,6 +94,7 @@ def sync(d: str, get=download, now=time.time) -> str:
         os.remove(meta_path + ".part")
 
     _replace(d, "tokens.xml", TOKENS_URL, _tokens_ok, get)
+    _replace(d, "commanders.txt", COMMANDERS_URL, os.path.getsize, _get_commanders(get))
     if meta.get("version") == version and os.path.exists(os.path.join(d, CARDS)):
         return f"cards current at MTGJSON {version}; tokens refreshed"
     _replace(d, CARDS, MTGJSON + CARDS, _cards_ok, get)

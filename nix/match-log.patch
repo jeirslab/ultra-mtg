@@ -1,5 +1,5 @@
 diff --git a/libcockatrice_network/libcockatrice/network/server/remote/game/server_game.cpp b/libcockatrice_network/libcockatrice/network/server/remote/game/server_game.cpp
-index 12df3e9..b63c877 100644
+index 28d06c6..143fdd3 100644
 --- a/libcockatrice_network/libcockatrice/network/server/remote/game/server_game.cpp
 +++ b/libcockatrice_network/libcockatrice/network/server/remote/game/server_game.cpp
 @@ -31,10 +31,14 @@
@@ -17,7 +17,7 @@ index 12df3e9..b63c877 100644
  #include <libcockatrice/deck_list/deck_list.h>
  #include <libcockatrice/protocol/pb/context_connection_state_changed.pb.h>
  #include <libcockatrice/protocol/pb/context_ping_changed.pb.h>
-@@ -318,6 +322,11 @@ void Server_Game::sendGameStateToPlayers()
+@@ -294,6 +298,11 @@ void Server_Game::sendGameStateToPlayers()
      // call for each one.
      Event_GameStateChanged spectatorNormalEvent;
      createGameStateChangedEvent(&spectatorNormalEvent, nullptr, false, false);
@@ -29,7 +29,7 @@ index 12df3e9..b63c877 100644
  
      // send game state info to clients according to their role in the game
      for (auto *participant : participants.values()) {
-@@ -806,6 +815,9 @@ void Server_Game::sendGameEventContainer(GameEventContainer *cont,
+@@ -772,6 +781,9 @@ void Server_Game::sendGameEventContainer(GameEventContainer *cont,
              (recipients.testFlag(GameEventStorageItem::SendToOthers) && !playerPrivate))
              participant->sendGameEvent(*cont);
      }
@@ -39,7 +39,7 @@ index 12df3e9..b63c877 100644
      if (recipients.testFlag(GameEventStorageItem::SendToPrivate)) {
          cont->set_seconds_elapsed(secondsElapsed - startTimeOfThisGame);
          cont->clear_game_id();
-@@ -815,6 +827,61 @@ void Server_Game::sendGameEventContainer(GameEventContainer *cont,
+@@ -781,6 +793,61 @@ void Server_Game::sendGameEventContainer(GameEventContainer *cont,
      delete cont;
  }
  
@@ -102,14 +102,14 @@ index 12df3e9..b63c877 100644
  Server_Game::prepareGameEvent(const ::google::protobuf::Message &gameEvent, int playerId, GameEventContext *context)
  {
 diff --git a/libcockatrice_network/libcockatrice/network/server/remote/game/server_game.h b/libcockatrice_network/libcockatrice/network/server/remote/game/server_game.h
-index 18a04d3..7df88fa 100644
+index 1c658f2..5b7bfe6 100644
 --- a/libcockatrice_network/libcockatrice/network/server/remote/game/server_game.h
 +++ b/libcockatrice_network/libcockatrice/network/server/remote/game/server_game.h
-@@ -215,6 +215,7 @@ public:
+@@ -214,6 +214,7 @@ public:
      GameEventContext prepareGameEventContext(const ::google::protobuf::Message &gameEventContext);
  
      void sendGameStateToPlayers();
 +    void logPublicEvent(const GameEventContainer &cont);
-     QList<QPair<int, Event_CreateToken>> commandZoneEvents();
      void sendGameEventContainer(GameEventContainer *cont,
                                  GameEventStorageItem::EventRecipients recipients = GameEventStorageItem::SendToPrivate |
+                                                                                    GameEventStorageItem::SendToOthers,

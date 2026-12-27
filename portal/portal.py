@@ -146,13 +146,17 @@ def deck_text(site: str, deck: dict) -> str:
     else:
         # A category left out of the deck (Maybeboard, or the player's own) is not imported.
         out = {c["name"] for c in deck.get("categories") or [] if not c.get("includedInDeck", True)}
+        # The commander's category is the "premier" one: players rename it.
+        lead = {"Commander"}
+        if deck.get("deckFormat") == 3:
+            lead |= {c["name"] for c in deck.get("categories") or [] if c.get("isPremier")}
         for e in deck.get("cards") or []:
             first = (e.get("categories") or [""])[0]
             if e.get("deletedAt") or (first in out and first != "Sideboard"):
                 continue
             c = e["card"]
             oracle = c["oracleCard"]
-            zone = first if first in ("Commander", "Sideboard") else "Deck"
+            zone = "Commander" if first in lead else "Sideboard" if first == "Sideboard" else "Deck"
             zones[zone].append(card_line(e["quantity"], oracle["name"], oracle.get("layout"),
                                          (c.get("edition") or {}).get("editioncode"), c.get("collectorNumber")))
     text = "\n\n".join("\n".join([zone, *lines]) for zone, lines in zones.items() if lines)
