@@ -101,7 +101,7 @@ function viewPlay() {
       ["/web/", "webatrice", "Webatrice", "Play friends the Cockatrice way: you move the cards and agree on the rules."],
       ["/forge/", "forge", "Forge", "Play friends or the computer with the rules done for you. Good on a phone.", ME.forge],
       ["/ai/", "grimorio", "Grimorio", "Build and tune a deck, then play it alone against the computer.", ME.ai],
-      ["#/connect", "ai", "Connect your AI", "Let Claude, ChatGPT or Grok help you build and test decks."],
+      ["#/connect", "ai", "Connect your AI", "Let Claude, ChatGPT or Grok build and test decks with you, or play against you."],
       ["#/help", "cockatrice", "Desktop Cockatrice", "Prefer the classic app? Set it up once and join this server."]].map(tile).join("")}</ul>
     ${ME.forge ? `<p class="small muted"><span id="fg-now" role="status"></span> Forge has one shared table, takes about 15 seconds to start, and shows everyone at it the group's decks. <button type="button" class="small ghost" id="fg-stop" hidden>Close the table</button></p>
     <section class="card" id="fg-test"><h2>Test a deck</h2><p>The computer plays your Commander deck against others and counts the wins. It plays simply, so read the result as a hint.</p><div id="fg-form"></div><div id="fg-result" aria-live="polite"></div></section>` : ""}`;
@@ -266,15 +266,41 @@ const mcpSteps = url => ({
   "Codex": ["Run this once in a terminal, then follow the sign-in link.", `codex mcp add ultra-mtg --url ${url}`],
   "Grok": ["In Grok, add a custom connector and paste this address.", url],
 });
+// The AI player players run themselves: github.com/jeirslab/ultra-mtg-player.
+const PLAYER = "https://github.com/jeirslab/ultra-mtg-player", IMAGE = "ghcr.io/jeirslab/ultra-mtg-player";
+const KEYS = {
+  "Claude": ["claude", "<code>CLAUDE_CODE_OAUTH_TOKEN</code>, made with <code>claude setup-token</code> from your subscription, or <code>ANTHROPIC_API_KEY</code>"],
+  "ChatGPT": ["codex", "<code>OPENAI_API_KEY</code>"],
+  "Grok": ["grok", "<code>XAI_API_KEY</code>"],
+};
+const RUNS = {
+  "docker run": ai => [`docker run -it --rm -v ultra-mtg-player:/data ${IMAGE} login ${ai}`, `docker run -d --name ultra-mtg-player --restart on-failure -v ultra-mtg-player:/data ${IMAGE}`],
+  "Docker Compose": ai => [`docker compose run --rm player login ${ai}`, "docker compose up -d"],
+};
+let playerAi = "Claude", playerRun = "docker run";
+const seg = (label, name, options, on) => `<div class="seg" role="group" aria-label="${label}">${options.map(k => `<button type="button" data-${name}="${k}" aria-pressed="${on === k}">${k}</button>`).join("")}</div>`;
 function viewConnect() {
-  const steps = mcpSteps(ME.mcpUrl);
+  const steps = mcpSteps(ME.mcpUrl), [cli, keys] = KEYS[playerAi], [login, start] = RUNS[playerRun](cli);
   main.innerHTML = helpTabs("#/connect") + `<h1>Connect your AI</h1><p class="lead">Use your own subscription with this server.</p><div class="work even">
-    <section class="card"><h2>Your chat app</h2><p>It looks up cards, rules and combos, reads your Moxfield decks${ME.forge ? ", and has the computer test your saved Commander decks" : ""}. It cannot see or touch a game.</p>
-      <div class="seg" role="group" aria-label="Assistant">${Object.keys(steps).map(k => `<button type="button" data-mcp="${k}" aria-pressed="${mcpTab === k}">${k}</button>`).join("")}</div>
+    <section class="card"><h2>Basic: in your chat app</h2><p>It looks up cards, rules and combos, reads your Moxfield decks${ME.forge ? ", and has the computer test your saved Commander decks" : ""}. It cannot see or touch a game.</p>
+      ${seg("Assistant", "mcp", Object.keys(steps), mcpTab)}
       <p style="margin-top:.75rem">${steps[mcpTab][0]}</p>${copyLine(steps[mcpTab][1])}</section>
+    <section class="card"><h2>Advanced: an opponent at your table</h2><p>Your AI sits down in a Webatrice or Cockatrice game you host and plays one of your saved decks. It runs on your computer and needs <a href="https://docs.docker.com/get-started/get-docker/">Docker</a>.</p>
+      <div class="row">${seg("AI", "pai", Object.keys(KEYS), playerAi)}${seg("Run with", "prun", Object.keys(RUNS), playerRun)}</div>
+      ${playerRun === "docker run" ? "" : `<p style="margin-top:.75rem">Get the Compose file, in a folder of its own.</p>${copyLine(`curl -O https://raw.githubusercontent.com/jeirslab/ultra-mtg-player/main/compose.yaml`)}`}
+      <p style="margin-top:.75rem">Sign in once, here and to ${playerAi}. Both sign-ins are kept.</p>${copyLine(login)}
+      <p style="margin-top:.75rem">Start it.</p>${copyLine(start)}
+      <p style="margin-top:.75rem">Host a game with the word <b>AI</b> in its name, a free seat and no password. It joins and gets ready.</p>
+      <details><summary>Use a key instead of signing in to ${playerAi}</summary><p class="small">Set ${keys}, with ${playerRun === "docker run" ? "<code>-e NAME=value</code> when you start it" : "a line <code>NAME=value</code> in a file called <code>.env</code> beside the Compose file"}. You still sign in here once: the link is in its log.</p></details>
+      <p class="small muted">It gets only the table, never your files. <a href="${PLAYER}#settings">Choose its deck or model</a>.</p></section>
     </div>`;
   wire(); const copy = main.onclick;
-  main.onclick = e => { const k = e.target.closest("button")?.dataset.mcp; if (k) { mcpTab = k; viewConnect(); return $(`[data-mcp="${k}"]`).focus(); } copy(e); };
+  main.onclick = e => {
+    const { mcp, pai, prun } = e.target.closest("button")?.dataset ?? {}, now = mcp || pai || prun;
+    if (!now) return copy(e);
+    if (mcp) mcpTab = mcp; else if (pai) playerAi = pai; else playerRun = prun;
+    viewConnect(); $(`[data-${mcp ? "mcp" : pai ? "pai" : "prun"}="${now}"]`).focus();
+  };
 }
 function viewHelp(tab) {
   if (tab === "chat") return location.replace("#/connect");
