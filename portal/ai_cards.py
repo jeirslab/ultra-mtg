@@ -37,24 +37,30 @@ class _Pinned(http.client.HTTPSConnection):
         self.sock = self._context.wrap_socket(socket.create_connection((self.ip, 443), self.timeout), server_hostname=self.host)
 
 
-def public_ip(host: str) -> str:
-    """The host's IPv4 address, only if every one of them is on the public internet: players choose these links."""
+def _ips(host: str) -> set:
     try:
-        ips = {x[4][0] for x in socket.getaddrinfo(host, 443, socket.AF_INET, socket.SOCK_STREAM)}
+        return {x[4][0] for x in socket.getaddrinfo(host, 443, socket.AF_INET, socket.SOCK_STREAM)}
     except OSError as ex:
         raise cc.CardError(f"Could not find {host}.") from ex
-    if not ips or not all(ipaddress.ip_address(ip).is_global for ip in ips):
+
+
+def public_ip(host: str, own: str = "") -> str:
+    """The host's IPv4 address, only if every one of them is on the public internet: players choose these links.
+    Not our own public address (`own` is the portal's name) either: from in here it reaches the sites that are
+    only for the home network."""
+    ips = _ips(host)
+    if not ips or not all(ipaddress.ip_address(ip).is_global for ip in ips) or (own and ips & _ips(own)):
         raise cc.CardError("That picture's address is not on the public internet.")
     return min(ips)
 
 
-def download(url: str, connect=_Pinned) -> bytes:
+def download(url: str, own: str = "", connect=_Pinned) -> bytes:
     until = time.monotonic() + FETCH_SECONDS
     for _ in range(4):
         u = urllib.parse.urlsplit(url)
         if u.scheme != "https" or not u.hostname or u.port not in (None, 443) or u.username:
             raise cc.CardError("The picture needs a plain https:// link.")
-        conn = connect(u.hostname, public_ip(u.hostname))
+        conn = connect(u.hostname, public_ip(u.hostname, own))
         try:
             conn.request("GET", urllib.parse.quote(u.path or "/", safe="/%:@!$&'()*+,;=~") + (f"?{u.query}" if u.query else ""),
                          headers={"User-Agent": "ultra-mtg/1.0", "Accept": "image/*"})
@@ -140,7 +146,7 @@ def post_ai_card(r) -> dict:
         fields["art"] = b["art"]
     data = cards_api.clean(fields)  # before the picture, which costs a download
     if b.get("art_url"):
-        picture = jpeg(download(str(b["art_url"])))
+        picture = jpeg(download(str(b["art_url"]), r.portal.cfg.get("host", "")))
         data["art"] = cards_api.store_art(r, picture, "jpg")
     else:
         picture = jpeg(_stored(r, data["art"])) if data["art"] else _blank()

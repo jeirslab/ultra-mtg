@@ -49,25 +49,27 @@ class Download(unittest.TestCase):
                 ai_cards.public_ip("x.example")
         with dns({"x.example": ["93.184.216.34"]}):
             self.assertEqual(ai_cards.public_ip("x.example"), "93.184.216.34")
+        with dns({"x.example": ["93.184.216.34"], "us.example": ["93.184.216.34"]}), self.assertRaises(cc.CardError):
+            ai_cards.public_ip("x.example", "us.example")
 
     def test_redirects_are_checked_too(self):
         Site.pages = {"/a": (302, {"Location": "https://inside.example/b"}, b""), "/b": (200, {}, b"hi"), "/loop": (302, {"Location": "/loop"}, b"")}
         with dns({"x.example": ["93.184.216.34"], "inside.example": ["10.1.1.1"]}), self.assertRaises(cc.CardError):
-            ai_cards.download("https://x.example/a", Site)
+            ai_cards.download("https://x.example/a", connect=Site)
         with dns({"x.example": ["93.184.216.34"], "inside.example": ["93.184.216.35"]}):
-            self.assertEqual(ai_cards.download("https://x.example/a", Site), b"hi")
+            self.assertEqual(ai_cards.download("https://x.example/a", connect=Site), b"hi")
             for bad in ("http://x.example/b", "https://x.example:8443/b", "file:///etc/passwd", "https://a@x.example/b", "https://x.example/loop"):
                 with self.assertRaises(cc.CardError, msg=bad):
-                    ai_cards.download(bad, Site)
+                    ai_cards.download(bad, connect=Site)
 
 
 class Cards(Base):
     def post(self, who="ann", **body):
-        r = types.SimpleNamespace(who=who, is_admin=False, body=body, portal=types.SimpleNamespace(custom=self.c))
+        r = types.SimpleNamespace(who=who, is_admin=False, body=body, portal=types.SimpleNamespace(custom=self.c, cfg={}))
         return ai_cards.post_ai_card(r)
 
     def test_preview_then_save_then_change(self):
-        with mock.patch.object(ai_cards, "download", lambda _url: picture()):
+        with mock.patch.object(ai_cards, "download", lambda _url, _own: picture()):
             seen = self.post(**CARD, art_url="https://x.example/a.png")
         self.assertEqual(Image.open(io.BytesIO(base64.b64decode(seen["image"]))).size, (745, 1040))
         self.assertEqual(self.c.list_cards(), [])  # a preview saves nothing
