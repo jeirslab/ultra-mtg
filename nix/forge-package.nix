@@ -11,13 +11,25 @@ let
   };
 in
 # The first player at a table is asked for a name even when the page has one, because they may become its host. Ours
-# always has one (portal/forge.py), so take the seat and the name at once.
+# always has one (portal/forge.py), so take the seat and the name at once. Deck lists and new games start on Commander:
+# they start on Constructed otherwise, which hides everyone's decks. Decks of the other players get a tab of their own.
 runCommand build.name { nativeBuildInputs = [ unzip zip ]; } ''
   mkdir $out && ln -s ${build}/* $out/ && rm $out/forge-web.jar
   js=$(unzip -Z1 ${build}/forge-web.jar 'web/js/chunks/main-*.js')
   unzip -q ${build}/forge-web.jar "$js"
   substituteInPlace "$js" --replace-fail '$.canClaimHost||uW()' 'uW($.canClaimHost&&!$.hostPassword)' \
-    --replace-fail 'function uW(){let e=Ds();e&&(' 'function uW(c){let e=Ds();e&&(c&&na({t:"claimHost",password:""}),'
+    --replace-fail 'function uW(){let e=Ds();e&&(' 'function uW(c){let e=Ds();e&&(c&&na({t:"claimHost",password:""}),' \
+    --replace-fail '$.matchScore=[],Vp(),na({t:"decks"}))' '$.matchScore=[],Vp(),e.screen==="menu"&&na({t:"browseFormat",format:"Commander"}),na({t:"decks"}))' \
+    --replace-fail 'V(r=>{r.browse={format:"Constructed"}}),t.browseFormat("Constructed")' 'V(r=>{r.browse={format:"Commander"}}),t.browseFormat("Commander")' \
+    --replace-fail 'onClick:()=>n.openLobby(!r)' 'onClick:()=>{n.openLobby(!r),n.setFormat("Commander")}' \
+    --replace-fail 'case"decks":$.decks=e.decks,' 'case"decks":$.decks=umtgDecks(e.decks),'
+  cat >> "$js" <<'EOF'
+function umtgDecks(decks) {
+  const mine = "yours:/players/" + (Ds() ?? "").replace(/[^\p{L}\p{N}_-]/gu, "_") + "/";
+  if (!decks.some(d => d.key.startsWith(mine))) return decks;
+  return decks.map(d => d.key.startsWith("yours:/players/") && !d.key.startsWith(mine) ? { ...d, source: "friends" } : d);
+}
+EOF
   touch -d @315532800 "$js"
   cp ${build}/forge-web.jar $out/ && chmod u+w $out/forge-web.jar && zip -qX $out/forge-web.jar "$js"
 ''
