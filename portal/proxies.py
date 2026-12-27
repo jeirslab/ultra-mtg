@@ -36,6 +36,8 @@ import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
 
+from custom_cards import ART_ID
+
 SCRYFALL = "https://api.scryfall.com/"
 IMAGE_HOST = "https://cards.scryfall.io/"
 MAX_IMAGE, MAX_JSON = 8 << 20, 8 << 20
@@ -109,7 +111,7 @@ def cod_text(content: str) -> str:
             continue
         for c in zone.iter("card"):
             line = f"{c.get('number', '1')} {c.get('name', '')}"
-            if c.get("setShortName") and c.get("collectorNumber"):
+            if c.get("setShortName") and c.get("collectorNumber"):  # shortcut: a player's own picture prints from the sheets, not here
                 line += f" ({c.get('setShortName')}) {c.get('collectorNumber')}"
             lines.append(line)
     return "\n".join(lines) + "\n"
@@ -161,7 +163,9 @@ def resolve(custom, cards: list, lookup=collection) -> list:
     faces, rest = {}, []
     for card in cards:
         key = card[1].lower()
-        if key in own:
+        if len(card) > 3 and (art := ART_ID.fullmatch(card[3])):
+            faces[card] = (("file", custom.art_path(art[1])), None)
+        elif key in own:
             faces[card] = (("file", own[key]), None)
         else:
             rest.append(card)

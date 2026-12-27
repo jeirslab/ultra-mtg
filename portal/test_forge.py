@@ -1,3 +1,4 @@
+import io
 import json
 import os
 import sys
@@ -63,6 +64,33 @@ class Tables(unittest.TestCase):
         ft.write_decks(self.home, [DECK, {**DECK, "main": {"Forest": 98, "Late Goblin": 1}}], KNOWN)
         found = [os.path.relpath(os.path.join(p, f), self.home) for p, _, fs in os.walk(self.home) for f in fs if f.endswith(".dck")]
         self.assertEqual(sorted(found), ["commander/made-in-forge.dck", "commander/players/eve___/0.dck"])
+
+    def test_artwork(self):
+        res = os.path.join(self.home, "editions")
+        os.makedirs(res)
+        with open(os.path.join(res, "x.txt"), "w") as f:
+            f.write("[metadata]\nCode=PMX\nScryfallCode=CMM\nDate=2020-01-01\n\n[cards]\n703 R Forest @Some One\n12\u2605 M Front | Flavour\n\n[tokens]\n1 c_1_1_x\n")
+        prints = ft.editions(res)
+        art = "00000000000a"
+        deck = {**DECK, "printings": {"Forest": {"set": "cmm", "cn": "703"}, "Front // Back": {"set": "CMM", "cn": "999"}, "Fire // Ice": {"own": art}}}
+        self.assertEqual(ft.dck(deck, KNOWN, prints),
+                         f"[metadata]\nName=A [Main]\n[Commander]\n1 Front|PMX\n[Main]\n1 Fire // Ice|UM{art.upper()}|[1]\n98 Forest|PMX|[703]\n")
+        self.assertNotIn("|", ft.dck({**deck, "printings": {"Forest": {"set": "zzz", "cn": "1"}}}, KNOWN, prints))
+        self.assertNotIn("|", ft.dck(deck, KNOWN))  # deck tests show no pictures
+        asked = []
+
+        def fetch(url, timeout):
+            asked.append(url)
+            return io.BytesIO(b"jpg")
+        for _ in range(2):
+            ft.write_art(self.home, [deck], KNOWN, "http://p/", fetch)
+        self.assertEqual(asked, [f"http://p/{art}.jpg"])
+        edition = os.path.join(self.home, ".forge", "custom", "editions", f"um-{art}.txt")
+        with open(edition) as f:
+            self.assertIn("1 R Fire // Ice\n", f.read())
+        self.assertTrue(os.path.isfile(os.path.join(self.home, ".cache", "forge", "pics", "cards", "UM" + art.upper(), "FireIce.fullborder.jpg")))
+        ft.write_art(self.home, [{**DECK, "printings": {"Forest": {"own": "../../x"}}}], KNOWN, "http://p/", fetch)
+        self.assertEqual((os.path.exists(edition), len(asked)), (False, 1))
 
     def test_table_starts_once_and_stops_when_idle(self):
         t = ft.Table([sys.executable, self.fake, self.home], self.home, self.home, KNOWN, idle=60, wait=10)

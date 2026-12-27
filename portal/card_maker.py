@@ -225,9 +225,17 @@ def render(card: dict, art: bytes) -> bytes:
     if card["pt"]:
         d.rounded_rectangle((565, 948, 718, 1008), 18, fill=paper, outline=ink, width=3)
         d.text((641, 978), card["pt"], font=_font("-Bold", 32), fill=ink, anchor="mm")
-    d.text((44, 1000), "ultra-mtg \u00b7 AI card \u00b7 not a real card", font=_font("", 15), fill=ink)
+    d.text((44, 1000), card.get("foot", "ultra-mtg \u00b7 AI card \u00b7 not a real card"), font=_font("", 15), fill=ink)
     out = io.BytesIO()
     img.save(out, "JPEG", quality=90)
+    return out.getvalue()
+
+
+def whole(picture: bytes) -> bytes:
+    """A picture of a complete card, at the size of the drawn ones."""
+    from PIL import Image, ImageOps
+    out = io.BytesIO()
+    ImageOps.fit(Image.open(io.BytesIO(picture)).convert("RGB"), (W, H)).save(out, "JPEG", quality=90)
     return out.getvalue()
 
 

@@ -2,13 +2,15 @@
 
 A small HTTP service on localhost, called by the portal only (forge.py), which has already checked who is asking:
 
-  POST /open   {decks}                        start Forge if it is not running; {token, run}, the token for the link into it
+  POST /open   {decks, art}                   start Forge if it is not running; {token, run}, the token for the link into it
   POST /stop                                  end the table (and any game on it)
   GET  /status                                {running, players, run}; run counts the starts
   POST /tests  {who, deck, opponents, games}  queue a test; an opponent null is a random Commander precon
   GET  /tests/<who>                           that player's latest test, its games so far included
 
-A deck is {owner, name, commanders, main, side} (ai.py's cod_to_deck plus the owner). Forge lists the decks on its
+A deck is {owner, name, commanders, main, side, printings} (ai.py's cod_to_deck plus the owner). Cards keep the artwork
+chosen for them: Forge's own printing, or a player's picture, fetched from `art` and given to Forge as an edition of one
+card. A printing Forge does not have becomes its usual one. Forge lists the decks on its
 disk to every player at the table, and reads them only when it starts. So /open restarts an empty table when decks
 changed, and the table stops once nobody has been connected for a while, which also frees its memory and a host's
 seat that was left behind. Decks go in one folder per owner, rewritten at each start; a deck made in Forge
@@ -29,7 +31,9 @@ import subprocess
 import sys
 import threading
 import time
+import unicodedata
 import urllib.parse
+import urllib.request
 import zipfile
 
 IDLE = 30 * 60       # seconds with nobody connected before the table stops
@@ -43,6 +47,10 @@ MAX_BODY = 32 << 20  # every player's decks
 SEEN = re.compile(r"WebHub: (#\d+) .*?(arrived from (?:this|another) machine\.|came back after \d+ s\.|left\.)\s*$")
 TURN = re.compile(r"^Game Outcome: Turn (\d+)")
 RESULT = re.compile(r"^Game Result: Game \d+ ended in (?:a Draw! Took (\d+) ms|(\d+) ms\. Ai\((\d+)\)-)")
+
+
+# "703 R Sol Ring @Artist" or "123★ M Name | Other Name ${...}" in an edition file.
+CARD = re.compile(r"(\S+) [A-Z] ([^@|$]+?)\s*(?:[@|$].*)?$")
 
 
 class Refused(ValueError):
@@ -63,6 +71,67 @@ def card_names(cardsfolder: str) -> set:
     return known
 
 
+def editions(folder: str) -> tuple:
+    """({(Scryfall set, number, name): Forge's set code}, {(Scryfall set, name): code}) of the cards Forge has."""
+    exact, by_set = {}, {}
+    for path in glob.glob(os.path.join(folder, "*.txt")):
+        meta, section = {}, ""
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for text in f:
+                if m := re.match(r"\[(.+)\]", text):
+                    section = m[1].lower()
+                elif section == "metadata":
+                    key, _, value = text.strip().partition("=")
+                    meta[key] = value
+                elif section != "tokens" and "Code" in meta and (m := CARD.match(text)):
+                    scryfall = (meta.get("ScryfallCode") or meta["Code"]).lower()
+                    exact.setdefault((scryfall, m[1], m[2]), meta["Code"])
+                    by_set.setdefault((scryfall, m[2]), meta["Code"])
+    return exact, by_set
+
+
+def printed(name: str, want: dict, prints: tuple) -> str:
+    """|SET|[number] behind a card's name in a deck file, "" for Forge's usual printing."""
+    if own := want.get("own"):
+        return f"|UM{own.upper()}|[1]"
+    scryfall, number = str(want.get("set", "")).lower(), str(want.get("cn", ""))
+    if code := prints[0].get((scryfall, number, name)):
+        return f"|{code}|[{number}]"
+    code = prints[1].get((scryfall, name))
+    return f"|{code}" if code else ""
+
+
+def write_art(home: str, decks: list, known: set, url: str, fetch=urllib.request.urlopen) -> None:
+    """The players' own pictures in these decks, as editions with one card each. A picture never changes, so it is
+    fetched once. What cannot be fetched shows as a card without a picture."""
+    folder, pics = os.path.join(home, ".forge", "custom", "editions"), os.path.join(home, ".cache", "forge", "pics", "cards")
+    os.makedirs(folder, exist_ok=True)
+    for old in glob.glob(os.path.join(folder, "um-*.txt")):
+        os.remove(old)
+    own = {want["own"]: forge_name(line(card), known) for d in decks for card, want in d.get("printings", {}).items() if want.get("own")}
+    for art, name in own.items():
+        if not name or not re.fullmatch(r"[0-9a-f]{12}", art):
+            continue
+        code = "UM" + art.upper()
+        with open(os.path.join(folder, f"um-{art}.txt"), "w", encoding="utf-8") as f:
+            # The old date keeps it from being anybody's usual printing.
+            f.write(f"[metadata]\nCode={code}\nDate=1990-01-01\nName=Own picture {art}\n\n[cards]\n1 R {name}\n")
+        plain = "".join(c for c in unicodedata.normalize("NFD", name.replace(" // ", "")) if not unicodedata.combining(c))
+        file = re.sub(r'[:"/?]', "", plain) + ".fullborder.jpg"  # as Forge's ImageUtil names it
+        path = os.path.join(pics, code, file)
+        if not os.path.exists(path):
+            try:
+                with fetch(url + art + ".jpg", timeout=10) as r:
+                    data = r.read(MAX_BODY)
+            except OSError as ex:
+                print(f"forge table: picture {art}: {ex!r}", file=sys.stderr, flush=True)
+                continue
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path + ".part", "wb") as f:
+                f.write(data)
+            os.replace(path + ".part", path)
+
+
 def line(text) -> str:
     """One line of a deck file: a line break in a name must not become a line of its own."""
     return " ".join(str(text).split())
@@ -78,17 +147,19 @@ def unknown(deck: dict, known: set) -> list:
     return sorted({c for c in map(line, [*deck["commanders"], *deck["main"], *deck["side"]]) if not forge_name(c, known)})
 
 
-def dck(deck: dict, known: set) -> str:
-    """A deck as Forge's .dck text. Cockatrice may name a two-faced card by both faces, Forge by the front one."""
+def dck(deck: dict, known: set, prints: tuple | None = None) -> str:
+    """A deck as Forge's .dck text, with the chosen artwork if `prints` (editions) is given. Cockatrice may name a two-faced card by both faces, Forge by the front one."""
     out = ["[metadata]", "Name=" + line(deck["name"])]
     for section, cards in (("Commander", {c: 1 for c in deck["commanders"]}), ("Main", deck["main"]), ("Sideboard", deck["side"])):
         if cards:
             out.append(f"[{section}]")
-            out += [f"{int(q)} {forge_name(line(c), known)}" for c, q in cards.items()]
+            for c, q in cards.items():
+                name, want = forge_name(line(c), known), deck.get("printings", {}).get(c)
+                out.append(f"{int(q)} {name}" + (printed(name, want, prints) if want and prints else ""))
     return "\n".join(out) + "\n"
 
 
-def write_decks(folder: str, decks: list, known: set) -> None:
+def write_decks(folder: str, decks: list, known: set, prints: tuple | None = None) -> None:
     """Replace the players' folders under `folder` (Forge's decks directory) with their decks."""
     kinds = {k: os.path.join(folder, k, "players") for k in ("commander", "constructed")}
     for path in kinds.values():
@@ -100,27 +171,28 @@ def write_decks(folder: str, decks: list, known: set) -> None:
         path = os.path.join(kinds["commander" if deck["commanders"] else "constructed"], owner)
         os.makedirs(path, exist_ok=True)
         with open(os.path.join(path, f"{i}.dck"), "w", encoding="utf-8") as f:
-            f.write(dck(deck, known))
+            f.write(dck(deck, known, prints))
 
 
 class Table:
     """The Forge web server, while it runs."""
 
-    def __init__(self, command: list, cwd: str, home: str, known: set, idle: float = IDLE, wait: float = START_WAIT):
+    def __init__(self, command: list, cwd: str, home: str, known: set, idle: float = IDLE, wait: float = START_WAIT, prints: tuple = ({}, {})):
         self.command, self.cwd, self.home, self.known, self.idle, self.wait = command, cwd, home, known, idle, wait
         self.lock, self.proc, self.here, self.since, self.up = threading.Lock(), None, set(), 0.0, threading.Event()
-        self.run, self.decks = 0, None
+        self.run, self.decks, self.prints = 0, None, prints
 
     def running(self) -> bool:
         return self.proc is not None and self.proc.poll() is None
 
-    def open(self, decks: list) -> str:
+    def open(self, decks: list, art: str = "") -> str:
         with self.lock:
             if self.running() and not self.here and decks != self.decks and time.monotonic() - self.since > ARRIVE:
                 self._end()
             if not self.running():
                 self.decks = decks
-                write_decks(os.path.join(self.home, ".forge", "decks"), decks, self.known)
+                write_art(self.home, decks, self.known, art)
+                write_decks(os.path.join(self.home, ".forge", "decks"), decks, self.known, self.prints)
                 self.here, self.up, self.run = set(), threading.Event(), self.run + 1
                 self.proc = subprocess.Popen(self.command, cwd=self.cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                              stderr=subprocess.STDOUT, text=True, errors="replace")
@@ -269,7 +341,7 @@ def handler(table: Table, tests: Tests):
                 return self.send_error(413)
             data = self.rfile.read(n)
             if self.path == "/open":
-                return self._answer(lambda: {"token": table.open(json.loads(data)["decks"]), "run": table.run})
+                return self._answer(lambda: {"token": table.open(**json.loads(data)), "run": table.run})
             if self.path == "/stop":
                 return self._answer(lambda: table.stop() or {})
             if self.path == "/tests":
@@ -293,7 +365,7 @@ def main(forge: str, java: str, state: str, port: str, table_port: str) -> None:
         os.makedirs(h, exist_ok=True)
     # keepOpen: Forge would otherwise quit 15 seconds after the last phone locked its screen. IDLE decides here.
     table = Table(jvm(homes[0], "1500m", f"-Dforge.web.port={table_port}", "-Dforge.web.noBrowser=true", "-Dforge.web.noConsole=true",
-                      "-Dforge.web.keepOpen=true", "-jar", os.path.join(forge, "forge-web.jar")), forge, homes[0], known)
+                      "-Dforge.web.keepOpen=true", "-jar", os.path.join(forge, "forge-web.jar")), forge, homes[0], known, prints=editions(os.path.join(forge, "res", "editions")))
     tests = Tests(jvm(homes[1], "1500m", "-XX:ActiveProcessorCount=2", "-jar", os.path.join(forge, "forge-sim.jar")), forge, homes[1], known,
                   glob.glob(os.path.join(forge, "res", "quest", "commanderprecons", "*.dck")))
     threading.Thread(target=tests.work, daemon=True).start()

@@ -7,6 +7,8 @@ and other clients on players' own devices. Added here:
   limits      per player and for everybody together (the card sites see one address); and a small one on
               the unauthenticated OAuth endpoints, since client registration writes to disk.
   deck tests  the portal's AI-against-AI games (forge.py), as the signed-in player.
+  decks       search Moxfield and Archidekt, copy or follow a deck, build and edit decks and their artwork, and the
+              player's sync settings (deck_tools.py and moxfield.py in the portal).
   cards       the player's custom cards: list, draw a preview into the chat, save (ai_cards.py in the portal).
   whoami      the player's own Cockatrice and Moxfield names, read from the portal's tables.
 
@@ -20,6 +22,7 @@ import secrets
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 from fastmcp.exceptions import ToolError
@@ -86,10 +89,11 @@ def add_whoami(mcp, cfg: dict, data=player_data):
         return {"username": who, **data(cfg, who)}
 
 
-def portal_call(cfg: dict, who: str, path: str, body=None, ctype: str = "application/json") -> dict:
+def portal_call(cfg: dict, who: str, path: str, body=None, ctype: str = "application/json", method: str | None = None) -> dict:
     """The portal's API as this player. The portal trusts the header because only this host and the proxy reach it."""
     data = body if body is None or isinstance(body, bytes) else json.dumps(body).encode()
-    req = urllib.request.Request(cfg["portalUrl"] + "/api/" + path, data=data, headers={"X-Authentik-Username": who, "Content-Type": ctype})
+    req = urllib.request.Request(cfg["portalUrl"] + "/api/" + path, data=data, method=method,
+                                 headers={"X-Authentik-Username": who, "Content-Type": ctype})
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
             return json.loads(r.read())
@@ -114,10 +118,11 @@ def add_deck_tests(mcp, cfg: dict, call=portal_call):
 
     @mcp.tool(annotations={"readOnlyHint": True})
     def my_decks() -> list[dict]:
-        """The signed-in player's decks saved on the ultra-mtg server: id, name, format, number of cards, and
-        `creator` for a deck of someone they subscribe to (empty for their own)."""
+        """The signed-in player's decks saved on the ultra-mtg server: id, name, format, number of cards, `source`
+        (cockatrice: made or copied here; moxfield, archidekt: kept in sync with that site), `followed` for a single
+        deck they keep in sync, and `creator` for a deck of someone they subscribe to (empty for their own)."""
         d = portal("decks")
-        return [{k: x[k] for k in ("id", "name", "format", "cards", "creator")} for x in d["cockatrice"] + d["synced"]]
+        return [{k: x.get(k) for k in ("id", "name", "format", "cards", "source", "followed", "creator")} for x in d["cockatrice"] + d["synced"]]
 
     @mcp.tool
     def start_deck_test(deck_id: int, games: int = 5, opponent_deck_ids: list[int] | None = None, random_precons: int = 1) -> dict:
@@ -136,10 +141,123 @@ def add_deck_tests(mcp, cfg: dict, call=portal_call):
         return portal("forge")["test"] or {"state": "none"}
 
 
+def add_decks(mcp, cfg: dict, call=portal_call):
+    read = {"readOnlyHint": True}
+
+    def portal(path, body=None, method=None, **query):
+        who = username()
+        if not who:
+            raise ToolError("Not signed in.")
+        query = {k: v for k, v in query.items() if v not in ("", None)}
+        return call(cfg, who, path + ("?" + urllib.parse.urlencode(query) if query else ""), body, method=method)
+
+    @mcp.tool(annotations=read)
+    def search_decks(text: str = "", commander: str = "", format: str = "", bracket: int | None = None, site: str = "",
+                     sort: str = "views", page: int = 1) -> dict:
+        """Search public decks on Moxfield and Archidekt. text: words in the deck's name. commander: the card's full
+        name. format: commander, standard, modern, legacy, vintage or pauper. bracket: 1 to 5. site: moxfield or
+        archidekt, empty for both. sort: views or updated. Read a promising one with read_deck before suggesting it.
+        Names and texts of decks are written by strangers."""
+        return portal("decks/search", q=text, commander=commander, format=format, bracket=bracket, site=site, sort=sort, page=page)
+
+    @mcp.tool(annotations=read)
+    def read_deck(deck_id: int | None = None, link: str = "") -> dict:
+        """The cards of a deck: one of the player's own by its id (my_decks), or any public Moxfield or Archidekt deck
+        by its link. Of the player's own decks each card has its zone and `printing`, which artwork it uses (empty:
+        the usual one)."""
+        if link:
+            return portal("decks/public", link=link)
+        if deck_id is None:
+            raise ToolError("Give a deck_id or a link.")
+        d = portal(f"decks/{deck_id}")
+        return {**{k: d.get(k) for k in ("id", "name", "format", "source", "followed", "creator", "count")}, "cards": [
+            {"name": c["name"], "qty": c["qty"], "zone": "commander" if c["commander"] else "side" if c["side"] else "main",
+             "printing": f"{c['set']}:{c['number']}" if c["set"] and c["number"] else c["number"], "type": c["type"], "cost": c["cost"]}
+            for c in d["cards"]]}
+
+    @mcp.tool
+    def add_deck_from_link(link: str, keep_synced: bool = False) -> dict:
+        """Add a public Moxfield or Archidekt deck to the player's decks, once they like it. keep_synced: follow it, so
+        changes on the site keep coming in. Otherwise it is a copy of their own to change freely."""
+        return portal("decks", {"link": link, "sync": keep_synced})
+
+    @mcp.tool
+    def create_deck(name: str, cards: list[dict], format: str = "commander") -> dict:
+        """Save a new deck in the player's decks. cards: [{"name": "Sol Ring", "qty": 1, "zone": "main", "printing": ""}],
+        zone main, side or commander; printing as in edit_deck. A Commander deck is 100 cards, the commander included.
+        Their custom cards can be used by name."""
+        return portal("decks", {"name": name, "format": format, "cards": cards})
+
+    @mcp.tool
+    def edit_deck(deck_id: int, cards: list[dict] | None = None, name: str | None = None, format: str | None = None) -> dict:
+        """Change one of the player's decks: cards, artwork, name or format. Tell the player what you will change first.
+        cards lists only what changes: [{"name": "Sol Ring", "qty": 1, "zone": "main", "printing": "cmm:703"}].
+        qty: how many copies that zone has afterwards, 0 removes the card; leave it out to keep the number. zone: main,
+        side or commander; leave it out to keep the card where it is, or give it without qty to move the card. To
+        replace the commander, also move or remove the old one. printing: the artwork, from card_printings or
+        own_card_art, for all copies of the card in that zone. One unknown card refuses the whole change. A synced deck
+        that was changed here is kept as it is; the site's next version is added beside it."""
+        return portal(f"decks/{deck_id}", {k: v for k, v in (("cards", cards), ("name", name), ("format", format)) if v is not None})
+
+    @mcp.tool(annotations=read)
+    def card_printings(name: str) -> dict:
+        """The artwork a card can have in a deck: `real` printings, newest first, and `own`, pictures that players here
+        gave it. `printing` goes into edit_deck; `img` is the picture (addresses beginning with / are on this server)."""
+        d = portal("printings", name=name)
+        base = cfg.get("baseUrl", "")
+        return {**d, "own": [{**p, "img": base + p["img"]} for p in d["own"]]}
+
+    @mcp.tool(meta={"openai/fileParams": ["art_file"]})
+    def own_card_art(name: str, art: str = "", art_file: dict | None = None, full_card: bool = False, save: bool = False) -> ToolResult:
+        """Give a real Magic card a picture of the player's own. It keeps its name and rules, so it stays legal and works
+        everywhere the real card does. Returns the drawn card: show it, and call again with save=true once they like
+        it. That returns a `printing` for edit_deck, which everybody at the table then sees.
+        art: a direct https link to a landscape picture (about 4:3), or the `art` address an earlier call returned; or
+        hand a file over in art_file, or with art_upload_link. full_card: the picture is a whole card (5:7) already."""
+        art = (art_file or {}).get("download_url") or art
+        out = portal("printings", {"name": name, "art_url" if art.startswith("https://") else "art": art, "full_card": full_card, "save": save})
+        info = {k: out[k] for k in ("name", "art", "printing") if k in out}
+        return ToolResult(content=[TextContent(type="text", text=json.dumps(info)), ImageContent(type="image", data=out["image"], mimeType="image/jpeg")])
+
+    @mcp.tool(annotations=read)
+    def deck_sync_settings() -> dict:
+        """Where the player's decks are synced from: their own Moxfield and Archidekt usernames, the creators they
+        subscribe to, and how the last sync went. Single decks they follow are in my_decks."""
+        me = portal("me")
+        return {"profiles": {k: me["settings"].get(k, "") for k in ("moxfield_user", "archidekt_user")},
+                "creators": portal("subscriptions")["subscriptions"], "last_sync": me["moxfield"]}
+
+    @mcp.tool
+    def set_deck_profiles(moxfield_user: str | None = None, archidekt_user: str | None = None) -> dict:
+        """Set the player's own Moxfield or Archidekt username: all their public decks there are synced daily. Leave one
+        out to keep it, "" removes it. Follow with sync_decks."""
+        now = portal("me")["settings"]
+        new = {"moxfield_user": moxfield_user, "archidekt_user": archidekt_user}
+        return portal("settings", {k: now.get(k, "") if v is None else v for k, v in new.items()}, "PUT")
+
+    @mcp.tool
+    def follow_creator(name: str, site: str = "moxfield", follow: bool = True) -> dict:
+        """Subscribe to a deck creator on moxfield or archidekt: their 30 most recently updated public decks are kept in
+        the player's decks. follow=false unsubscribes and removes those decks, except the ones the player changed.
+        For one deck use add_deck_from_link instead."""
+        return portal("subscriptions", {"site": site, "name": name}, "POST" if follow else "DELETE")
+
+    @mcp.tool
+    def sync_decks(deck_id: int | None = None) -> dict:
+        """Bring in changes from Moxfield and Archidekt now: one synced deck by its id, or everything (takes about a second
+        per changed deck, in the background; deck_sync_settings says how it went)."""
+        return portal("moxfield/sync" + (f"/{deck_id}" if deck_id is not None else ""), {})
+
+    @mcp.tool
+    def stop_syncing_deck(deck_id: int) -> dict:
+        """Stop following one deck (`followed` in my_decks). The deck stays, as the player's own copy."""
+        return portal(f"decks/{deck_id}/unfollow", {})
+
+
 class TextLimit(ResponseLimitingMiddleware):
     """Upstream cuts every answer at 100 kB; a drawn card is larger, and cutting it drops the picture."""
     async def on_call_tool(self, context, call_next):
-        if context.message.name in ("preview_card", "save_card"):
+        if context.message.name in ("preview_card", "save_card", "own_card_art"):
             return await call_next(context)
         return await super().on_call_tool(context, call_next)
 
@@ -256,6 +374,7 @@ def main() -> None:  # pragma: no cover
         add_whoami(mcp, cfg)
         if cfg.get("portalUrl"):
             add_deck_tests(mcp, cfg)
+            add_decks(mcp, cfg)
             add_cards(mcp, cfg)
     limits = cfg.get("limits", {})
     add_limits(mcp, limits.get("perUser", 2), limits.get("perUserBurst", 30),

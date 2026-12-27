@@ -3,7 +3,8 @@
 A player's profiles are their own (settings moxfield_user and archidekt_user, folders "Moxfield" and "Archidekt")
 and the creators they subscribe to (table ultra_mtg.deck_subscriptions, a folder per creator, their MAX_SUBSCRIBED
 most recently updated decks). In code a profile is its key: "moxfield" or "archidekt" for the player's own,
-"moxfield:SomeCreator" for a subscription. A deck two profiles list belongs to the first, the player's own before others.
+"moxfield:SomeCreator" for a subscription, "moxfield:" for single decks they follow. A deck two profiles list belongs to
+the first: followed decks, then the player's own, then others. A followed deck the player deletes is no longer followed.
 
 A folder is a mirror, but only of the files the sync itself wrote (table ultra_mtg.moxfield_decks, both sites). A
 player's own decks are never touched, and a synced deck they have edited is kept: a newer version is added next
@@ -24,13 +25,14 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 
-import portal
+import deck_links
 
 SITES = {"moxfield": "Moxfield", "archidekt": "Archidekt"}
 PROFILE = {"moxfield": r"https://(?:www\.)?moxfield\.com/users/([^/?#]+)/?", "archidekt": r"https://(?:www\.)?archidekt\.com/u/([^/?#]+)/?"}
 SEARCH = "https://api2.moxfield.com/v2/decks/search?"
 ARCHIDEKT_SEARCH = "https://archidekt.com/api/decks/v3/?"
 MAX_SUBSCRIPTIONS, MAX_SUBSCRIBED = 10, 30  # creators per player, decks per creator
+MAX_FOLLOWED = 50      # single decks per player: each is read on every sync
 PAGE_SIZE, MAX_PAGES = 100, 3
 DELAY = 1.0            # seconds between requests
 MAX_FAILURES = 3       # in a row
@@ -81,7 +83,7 @@ def _archidekt_decks(answer: dict) -> tuple:
     return decks, total, -(-total // PAGE_SIZE)
 
 
-def list_decks(site: str, username: str, pages=MAX_PAGES, open_=portal._DECK_OPENER.open, sleep=time.sleep) -> tuple:
+def list_decks(site: str, username: str, pages=MAX_PAGES, open_=deck_links._DECK_OPENER.open, sleep=time.sleep) -> tuple:
     """([{id, updated}] newest first, complete) of the public decks `username` made."""
     page, read = (_moxfield_page, _moxfield_decks) if site == "moxfield" else (_archidekt_page, _archidekt_decks)
     decks, total = {}, 0
@@ -91,8 +93,8 @@ def list_decks(site: str, username: str, pages=MAX_PAGES, open_=portal._DECK_OPE
         req = urllib.request.Request(page(username, number), headers={"User-Agent": "ultra-mtg/1.0", "Accept": "application/json"})
         try:
             with open_(req, timeout=20) as r:
-                body = r.read(portal.DECK_MAX_BYTES + 1)
-            if len(body) > portal.DECK_MAX_BYTES:
+                body = r.read(deck_links.DECK_MAX_BYTES + 1)
+            if len(body) > deck_links.DECK_MAX_BYTES:
                 raise ValueError("answer too large")
             found, total, last = read(json.loads(body))
             for authors, key, d in found:
@@ -113,7 +115,7 @@ def profile(site: str, name: str) -> tuple:
     for s, pattern in PROFILE.items():
         if m := re.fullmatch(pattern, name, re.I):
             site, name = s, urllib.parse.unquote(m.group(1))
-    if site not in SITES or not re.fullmatch(portal.USERNAME[site], name):
+    if site not in SITES or not re.fullmatch(deck_links.USERNAME[site], name):
         raise ValueError("Give a username, or a link like https://moxfield.com/users/... or https://archidekt.com/u/...")
     return site, name
 
@@ -125,7 +127,7 @@ def deck_url(public_id: str) -> str:
 
 def folder_name(source: str) -> str:
     site, _, creator = source.partition(":")
-    return f"{creator} ({SITES[site]})"[:50] if creator else SITES[site]
+    return f"{creator} ({SITES[site]})"[:30] if creator else SITES[site]
 
 
 def _clean(s: str) -> str:
@@ -137,9 +139,9 @@ def deck_name(name: str) -> str:
     return " ".join(_clean(name).split())[:50].rstrip() or "Unnamed deck"  # the column is VARCHAR(50)
 
 
-def cod(text: str, name: str, fmt: str, updated: str) -> str:
-    """portal.deck_text's list as a Cockatrice .cod. A commander is in the main zone, marked the way Webatrice
-    marks one (commander="1", meta.commanders in the comments, and the banner card)."""
+def cod(text: str, name: str, fmt: str, updated: str, ids: dict) -> str:
+    """deck_links.deck_text's list as a Cockatrice .cod, with Scryfall's ids of the printings (deck_links.deck_ids). A
+    commander is in the main zone, marked the way Webatrice marks one (commander="1", meta.commanders in the comments, and the banner card)."""
     zones, commanders, zone = {"main": [], "side": []}, [], "Deck"
     for line in text.splitlines():
         if line in ("Commander", "Deck", "Sideboard"):
@@ -152,6 +154,8 @@ def cod(text: str, name: str, fmt: str, updated: str) -> str:
         attrs = {"number": qty, "name": _clean(card)}
         if set_code:
             attrs.update(setShortName=set_code, collectorNumber=number)
+            if f"{set_code} {number}" in ids:
+                attrs["uuid"] = ids[f"{set_code} {number}"]
         if zone == "Commander":
             attrs["commander"] = "1"
             commanders.append(attrs["name"])
@@ -221,7 +225,8 @@ class DB:
 
     def players(self) -> list:
         return [r[0] for r in self._q("SELECT authentik_user FROM settings WHERE k IN ('moxfield_user','archidekt_user')"
-                                      " UNION SELECT authentik_user FROM deck_subscriptions")[0]]
+                                      " UNION SELECT authentik_user FROM deck_subscriptions"
+                                      " UNION SELECT authentik_user FROM moxfield_decks WHERE RIGHT(source, 1)=':'")[0]]
 
     def uid(self, who):
         """The player's Cockatrice user id, or None."""
@@ -300,7 +305,7 @@ class DB:
 
 # ── sync ────────────────────────────────────────────────────────────────────
 
-def sync(db, who, only=None, list_=list_decks, fetch=portal.fetch_deck, sleep=time.sleep):
+def sync(db, who, only=None, list_=list_decks, fetch=deck_links.fetch_deck, sleep=time.sleep):
     """Sync one player, or only one profile of theirs, which waits for a sync already running. Returns the message
     shown on the hub, or None if a sync of theirs is already running."""
     if not db.lock(who, 900 if only else 0):
@@ -322,7 +327,7 @@ def _store(db, who, uid, public_id, source, fetch) -> tuple:
     current = db.content(uid, row[0]) if row else None
     deck = fetch(deck_url(public_id))
     name = deck_name(deck["name"])
-    content = cod(deck["text"], deck["name"], deck["format"], deck["updated"])
+    content = cod(deck["text"], deck["name"], deck["format"], deck["updated"], deck.get("ids", {}))
     if len(content.encode("utf-8")) > MAX_COD_BYTES:
         raise ValueError("That deck is too large to sync.")
     edited = current is not None and sha(current) != row[2]
@@ -342,7 +347,7 @@ ONE_DECK = {"same": "Already up to date with {}.", "updated": "Updated from {}."
             "kept": "Added the {} version. The copy you edited here is kept under Cockatrice decks."}
 
 
-def sync_one(db, who, file_id, fetch=portal.fetch_deck) -> tuple:
+def sync_one(db, who, file_id, fetch=deck_links.fetch_deck) -> tuple:
     """Sync the deck behind one of the player's synced files; (file id now, message)."""
     if not db.lock(who):
         raise ValueError("A sync is already running; give it a minute.")
@@ -355,14 +360,28 @@ def sync_one(db, who, file_id, fetch=portal.fetch_deck) -> tuple:
 
 
 def _sync(db, who, only, list_, fetch, sleep) -> str:
-    profiles, uid = db.profiles(who), db.uid(who)
-    if not profiles:
+    profiles, uid, tracked = db.profiles(who), db.uid(who), db.tracked(who)
+    followed = {pid: row for pid, row in tracked.items() if row[3].endswith(":")}
+    if not profiles and not followed:
         return "Add your Moxfield or Archidekt username first."
     if uid is None:
         return "Create or link your Cockatrice account first."
-    tracked = db.tracked(who)
     total = new = changed = removed = failed = 0
-    problems, claimed = [], set()  # claimed: decks an earlier profile has
+    problems, claimed = [], set(followed)  # claimed: decks an earlier profile has
+
+    for pid, row in followed.items() if only is None else ():
+        if db.content(uid, row[0]) is None:
+            db.forget(who, pid)
+            continue
+        total += 1
+        sleep(DELAY)
+        try:
+            _, did = _store(db, who, uid, pid, row[3], fetch)
+        except ValueError as ex:  # also a deck that is private now: the copy here stays
+            print(f"moxfield: {who}: {pid}: {ex}", file=sys.stderr, flush=True)
+            failed += 1
+            continue
+        new, changed = new + (did == "kept"), changed + (did == "updated")
 
     for source, username in profiles:
         site, _, creator = source.partition(":")
@@ -457,6 +476,57 @@ def unsubscribe(db, who, site, name) -> str:
     return f"Unsubscribed from {name}. Decks of theirs that you edited are kept."
 
 
+def _public_id(link: str) -> str:
+    site, url = deck_links.deck_api_url(link)
+    number = url.rstrip("/").rsplit("/", 1)[1]
+    return f"archidekt:{number}" if site == "archidekt.com" else number
+
+
+def add(db, who, name, content) -> int:
+    """A new file in the root of the player's deck storage; its id."""
+    uid = db.uid(who)
+    if uid is None:
+        raise ValueError("Create or link your Cockatrice account first.")
+    if len(content.encode("utf-8")) > MAX_COD_BYTES:
+        raise ValueError("That deck is too large to save.")
+    return db.insert(uid, 0, name, content)
+
+
+def copy(db, who, link, fetch=deck_links.fetch_deck) -> tuple:
+    """Copy a public deck once; (file id, message)."""
+    deck = fetch(link)
+    name = deck_name(deck["name"])
+    return add(db, who, name, cod(deck["text"], deck["name"], deck["format"], deck["updated"], deck.get("ids", {}))), f"Copied {name}."
+
+
+def follow(db, who, link, fetch=deck_links.fetch_deck) -> tuple:
+    """Copy a public deck and keep it up to date with its site; (file id, message)."""
+    pid = _public_id(link)
+    if not db.lock(who, 5):
+        raise ValueError("A sync is running; give it a minute.")
+    uid, tracked = db.uid(who), db.tracked(who)
+    if uid is None:
+        raise ValueError("Create or link your Cockatrice account first.")
+    if pid in tracked and db.content(uid, tracked[pid][0]) is not None:
+        return tracked[pid][0], "That deck is already kept in sync here."
+    if sum(row[3].endswith(":") for row in tracked.values()) >= MAX_FOLLOWED:
+        raise ValueError(f"You can follow {MAX_FOLLOWED} single decks. Stop syncing one first.")
+    site = "archidekt" if pid.startswith("archidekt:") else "moxfield"
+    return _store(db, who, uid, pid, site + ":", fetch)[0], f"Added from {SITES[site]}. It is updated once a day, or with its Sync button."
+
+
+def unfollow(db, who, file_id) -> str:
+    if not db.lock(who, 5):
+        raise ValueError("A sync is running; give it a minute.")
+    row = next(((pid, row[3]) for pid, row in db.tracked(who).items() if row[0] == file_id), None)
+    if not row:
+        raise ValueError("That deck is not a synced one.")
+    if not row[1].endswith(":"):
+        raise ValueError("That deck comes with a profile or a subscription. Change that instead.")
+    db.forget(who, row[0])
+    return "It is no longer synced. The deck stays in your decks."
+
+
 def run(store, who, fn=sync, *args):
     """fn(db, who, *args) with a database connection of its own."""
     db = DB(store)
@@ -524,6 +594,7 @@ class Hub:
 def main() -> None:
     """The daily run: everyone with a profile or a subscription."""
     cfg = json.load(open(sys.argv[1], encoding="utf-8"))
+    import portal  # it imports this module's callers
     store = portal.Store(cfg["dbSocket"], cfg["dbUser"])
     store.migrate()
     db = DB(store)

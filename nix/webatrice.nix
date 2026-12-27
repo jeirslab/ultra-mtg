@@ -20,6 +20,14 @@ buildNpmPackage {
     cp -r ${servatrice.src}/libcockatrice_protocol vendor/cockatrice/
     chmod -R u+w vendor
     echo ultra-mtg > packages/webatrice/public/version.txt
+    # A player's own picture for a real card has an id of ours where Scryfall's would be (portal/deck_tools.py).
+    substituteInPlace packages/webatrice/src/ultraMtgCards.ts \
+      --replace-fail "  const img = e.target;" "  const img = e.target;
+      const own = img instanceof HTMLImageElement && /^https:\/\/api\.scryfall\.com\/cards\/c057a47e-0000-4000-8000-([0-9a-f]{12})/.exec(img.src);
+      if (own) {
+        (img as HTMLImageElement).src = '/feed/custom/art/' + own[1] + '.jpg';
+        return;
+      }"
     # The portal links to a deck as /web/#/deck/<id> (or #/decks). Webatrice routes in memory and only a
     # connected player may open a deck, so boot at the login and go there once signed in. The target is read
     # once, at load: a later reload is back to normal, and a re-render cannot lose it.

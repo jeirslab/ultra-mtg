@@ -39,7 +39,7 @@ def call(cfg: dict, path: str, body=None, timeout: float = 20) -> dict:
 def convert(rows) -> list:
     """(owner, deck name, .cod text) rows as the table's decks; what is not a deck is left out."""
     decks = ((owner, ai.cod_to_deck(content, name, {})) for owner, name, content in rows)
-    return [{"owner": owner, **{k: d[k] for k in ("name", "commanders", "main", "side")}} for owner, d in decks if d]
+    return [{"owner": owner, **{k: d[k] for k in ("name", "commanders", "main", "side", "printings")}} for owner, d in decks if d]
 
 
 def enter(portal, who: str, host: str) -> tuple:
@@ -56,7 +56,7 @@ def enter(portal, who: str, host: str) -> tuple:
 def open_table(portal, who: str) -> str:
     bots = portal.cfg.get("bots", [])
     decks = convert(row for row in portal.store.player_decks() if row[0] not in bots)
-    table = call(portal.cfg, "/open", {"decks": decks}, timeout=100)
+    table = call(portal.cfg, "/open", {"decks": decks, "art": f"http://127.0.0.1:{portal.cfg.get('port', 80)}/feed/custom/art/"}, timeout=100)
     portal.forge_runs[who] = table["run"]  # now.py: this player went there
     return portal.cfg["forgeUrl"] + "?token=" + urllib.parse.quote(table["token"])
 

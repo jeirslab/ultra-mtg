@@ -10,6 +10,7 @@ from socketserver import TCPServer
 
 import api
 import custom_cards
+import deck_links
 import portal
 
 
@@ -141,9 +142,9 @@ class Logic(unittest.TestCase):
 
 class DeckImport(unittest.TestCase):
     def test_only_the_deck_sites(self):
-        self.assertEqual(portal.deck_api_url(" https://www.moxfield.com/decks/aB_c-1 "),
+        self.assertEqual(deck_links.deck_api_url(" https://www.moxfield.com/decks/aB_c-1 "),
                          ("moxfield.com", "https://api.moxfield.com/v2/decks/all/aB_c-1"))
-        self.assertEqual(portal.deck_api_url("https://archidekt.com/decks/42/my_deck?x=1")[1],
+        self.assertEqual(deck_links.deck_api_url("https://archidekt.com/decks/42/my_deck?x=1")[1],
                          "https://archidekt.com/api/decks/42/")
         for bad in ("", "moxfield.com/decks/a", "http://moxfield.com/decks/a", "file:///etc/passwd",
                     "https://evil.example/decks/1", "https://moxfield.com.evil.example/decks/a",
@@ -151,7 +152,7 @@ class DeckImport(unittest.TestCase):
                     "https://moxfield.com:8080/decks/a", "https://moxfield.com/decks/../users",
                     "https://archidekt.com/decks/abc"):
             with self.assertRaises(ValueError, msg=bad):
-                portal.deck_api_url(bad)
+                deck_links.deck_api_url(bad)
 
     def test_moxfield_text(self):
         def card(name, layout="normal", s="tmp", cn="1"):
@@ -160,7 +161,7 @@ class DeckImport(unittest.TestCase):
                 "mainboard": {"b": card("Ral // Ral, Leyline Prodigy", "transform"),
                               "c": card("Fire // Ice", "split", cn="12†")},
                 "sideboard": {"d": card("Duress")}, "maybeboard": {"e": card("Nope")}}
-        self.assertEqual(portal.deck_text("moxfield.com", deck),
+        self.assertEqual(deck_links.deck_text("moxfield.com", deck),
                          "Commander\n1 Atraxa (TMP) 1\n\nDeck\n1 Ral (TMP) 1\n1 Fire // Ice\n\nSideboard\n1 Duress (TMP) 1\n")
 
     def test_archidekt_text(self):
@@ -170,19 +171,22 @@ class DeckImport(unittest.TestCase):
                                {"name": "Sideboard", "includedInDeck": False}],
                 "cards": [card("Boss", ["Commander"]), card("Elf", ["Ramp"]), card("Side", ["Sideboard"]),
                           card("Nope", ["Maybeboard"]), card("Loose", None)]}
-        self.assertEqual(portal.deck_text("archidekt.com", deck),
+        self.assertEqual(deck_links.deck_text("archidekt.com", deck),
                          "Commander\n2 Boss\n\nDeck\n2 Elf\n2 Loose\n\nSideboard\n2 Side\n")
         # A renamed commander category is still the premier one.
         deck = {"deckFormat": 3, "categories": [{"name": "Dog", "isPremier": True, "includedInDeck": True}],
                 "cards": [card("Boss", ["Dog"]), card("Elf", ["Ramp"])]}
-        self.assertEqual(portal.deck_text("archidekt.com", deck), "Commander\n2 Boss\n\nDeck\n2 Elf\n")
+        self.assertEqual(deck_links.deck_text("archidekt.com", deck), "Commander\n2 Boss\n\nDeck\n2 Elf\n")
 
     def test_fetch_caps_and_errors(self):
         link = "https://moxfield.com/decks/a"
-        for body in (b"x" * (portal.DECK_MAX_BYTES + 1), b"<html>", b"[]", b"{}"):
+        for body in (b"x" * (deck_links.DECK_MAX_BYTES + 1), b"<html>", b"[]", b"{}"):
             with self.assertRaises(ValueError):
-                portal.fetch_deck(link, lambda req, timeout: io.BytesIO(body))
-        self.assertIsNone(portal._NoRedirect().redirect_request(None, None, 302, "", {}, "https://evil.example"))
+                deck_links.fetch_deck(link, lambda req, timeout: io.BytesIO(body))
+        uid = "a624d656-207d-4e73-b615-59e7cf64ad64"
+        self.assertEqual(deck_links.deck_ids("moxfield.com", {"mainboard": {"x": {"card": {"set": "otj", "cn": "273", "scryfall_id": uid}}, "y": {"card": {}}}}), {"OTJ 273": uid})
+        self.assertEqual(deck_links.deck_ids("archidekt.com", {"cards": [{"card": {"uid": uid, "collectorNumber": "9", "edition": {"editioncode": "ddt"}}}]}), {"DDT 9": uid})
+        self.assertIsNone(deck_links._NoRedirect().redirect_request(None, None, 302, "", {}, "https://evil.example"))
 
 
 class Http(unittest.TestCase):

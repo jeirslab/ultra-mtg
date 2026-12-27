@@ -5,6 +5,7 @@
                                  Oracle downloads it on every card update, so desktop players get them unasked
   /feed/custom/cards.xml         only the custom ones, in Cockatrice's cards.xml v4 format (Webatrice, customsets/)
   /feed/custom/pics/<id>.<ext>   their images
+  /feed/custom/art/<id>.jpg      players' pictures for real cards (deck_tools.py); the token list has them as printings
 
 /feed/* is public, because neither Oracle nor the card picture loader can sign in.
 
@@ -36,6 +37,9 @@ MAX_UPLOAD = 50 << 20  # a whole set as one zip
 MAX_ZIP_ENTRIES = 1001
 MAX_XML = 1 << 20
 DEFAULT_SET = "CSTM"
+ART_SET = "UMART"
+ART_PREFIX = "c057a47e-0000-4000-8000-"  # deck_tools.py says what these are
+ART_ID = re.compile(re.escape(ART_PREFIX) + r"([0-9a-f]{12})")
 LIMITS = {"name": 100, "mana_cost": 50, "type_line": 100, "pt": 15, "text": 2000}
 TYPES = ("Creature", "Planeswalker", "Land", "Instant", "Sorcery", "Artifact", "Enchantment", "Battle")
 CTYPES = {"png": "image/png", "jpg": "image/jpeg"}
@@ -74,6 +78,8 @@ def migrate(store):
              "CREATE TABLE IF NOT EXISTS custom_entries ("
              " owner VARCHAR(150) NOT NULL, kind VARCHAR(10) NOT NULL, value VARCHAR(40) NOT NULL,"
              " PRIMARY KEY (owner, kind, value))")
+    store._q("ultra_mtg", "CREATE TABLE IF NOT EXISTS card_art (id CHAR(12) PRIMARY KEY, owner VARCHAR(150) NOT NULL,"
+             " name VARCHAR(150) NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)")
     # A set belongs to the whole group; whoever names it first can rename it.
     store._q("ultra_mtg",
              "CREATE TABLE IF NOT EXISTS custom_sets ("
@@ -173,7 +179,7 @@ class CustomCards:
             raise CardError("Custom cards are not set up.")
         card = clean_fields(fields)
         ext = image_type(image_bytes)
-        if card["set_code"] in self._real_sets():
+        if card["set_code"] in self._real_sets() | {ART_SET}:
             raise CardError(f"{card['set_code']} is a real set's code; pick another.")
         mine = self.store._q("ultra_mtg", "SELECT COUNT(*) FROM custom_cards WHERE owner=%s", (user,))[1][0][0]
         if mine >= self.max_per_user:
@@ -192,6 +198,37 @@ class CustomCards:
             os.remove(path)
             raise
         return card
+
+    # ── players' pictures for real cards ────────────────────────────────────
+
+    def arts(self) -> list:
+        return [dict(zip(("id", "owner", "name"), r))
+                for r in self.store._q("ultra_mtg", "SELECT id, owner, name FROM card_art ORDER BY created_at, id")[1]]
+
+    def art_path(self, art_id: str) -> str:
+        return os.path.join(self.dir, "printings", f"{art_id}.jpg")
+
+    def art(self, art_id: str) -> bytes:
+        with open(self.art_path(art_id), "rb") as f:
+            return f.read()
+
+    def add_art(self, user: str, name: str, picture: bytes) -> str:
+        if sum(a["owner"] == user for a in self.arts()) >= self.max_per_user:
+            raise CardError(f"You already have {self.max_per_user} pictures for cards, the most one player can save.")
+        art_id = secrets.token_hex(6)
+        os.makedirs(os.path.dirname(self.art_path(art_id)), mode=0o750, exist_ok=True)
+        with open(self.art_path(art_id), "wb") as f:
+            f.write(picture)
+        self.store._q("ultra_mtg", "INSERT INTO card_art (id, owner, name) VALUES (%s,%s,%s)", (art_id, user, name))
+        return art_id
+
+    def _art_xml(self) -> tuple:
+        """Cockatrice adds a printing of a card it already has to that card. Lowest priority: only for who picks it."""
+        body = "".join(
+            f"<card><name>{escape(a['name'])}</name><text></text><set uuid=\"{ART_PREFIX}{a['id']}\" num=\"{a['id']}\""
+            f" picURL={quoteattr(self.base.replace('/pics/', '/art/') + a['id'] + '.jpg')}>{ART_SET}</set></card>\n" for a in self.arts())
+        return (f"<set><name>{ART_SET}</name><longname>Players' own pictures</longname><settype>Custom</settype>"
+                "<priority>100</priority></set>\n" if body else ""), body
 
     def set_hidden(self, card_id, hidden: bool):
         self.store._q("ultra_mtg", "UPDATE custom_cards SET hidden=%s WHERE id=%s", (int(hidden), card_id))
@@ -274,7 +311,7 @@ class CustomCards:
                 f"<sets>\n{sets}</sets>\n<cards>\n{body}</cards>\n</cockatrice_carddatabase>\n")
 
     def merged_tokens(self, tokens: str) -> str:
-        sets, body = self._xml_parts()
+        sets, body = (a + b for a, b in zip(self._xml_parts(), self._art_xml()))
         start, end = tokens.find("<cards>"), tokens.rfind("</cards>")
         if not body or start < 0 or end < start:
             return tokens
@@ -295,6 +332,9 @@ class CustomCards:
                 return True
             m = re.fullmatch(r"custom/pics/([0-9a-f]{16})\.(png|jpg)", name)
             card = self.get_card(m.group(1)) if m else None
+            if art := re.fullmatch(r"custom/art/([0-9a-f]{12})\.jpg", name):
+                _bytes(h, self.art(art[1]), "image/jpeg", "public, max-age=604800")
+                return True
             if card and card["ext"] == m.group(2) and not card["hidden"]:
                 with open(self.image_path(card), "rb") as f:
                     _bytes(h, f.read(), CTYPES[card["ext"]], "public, max-age=3600")

@@ -56,6 +56,43 @@ class McpTest(unittest.TestCase):
         self.assertEqual(seen, [("ann", "forge/tests", {"deck": 7, "opponents": [None, None], "games": 5}),
                                 ("ann", "forge/tests", {"deck": 7, "opponents": [8], "games": 3}), ("ann", "forge", None)])
 
+    def test_deck_tools_ask_the_portal_as_the_player(self):
+        mcp, seen = FastMCP("t"), []
+        answers = {"me": {"settings": {"moxfield_user": "m"}, "moxfield": "Last sync"}, "subscriptions": {"subscriptions": []},
+                   "decks/7": {"id": 7, "name": "D", "cards": [
+                       {"name": "Sol Ring", "qty": 1, "commander": False, "side": True, "set": "cmm", "number": "703", "type": "Artifact", "cost": "{1}"}]},
+                   "printings?name=Sol+Ring": {"name": "Sol Ring", "own": [{"img": "/feed/a.jpg"}], "real": []},
+                   "printings": {"name": "Sol Ring", "art": "/api/cards/art/x.jpg", "image": "aGk="}}
+
+        def call(_cfg, who, path, body=None, method=None):
+            seen.append((who, path, body, method))
+            return answers.get(path, {"message": "ok"})
+        mtg_mcp.add_decks(mcp, {"baseUrl": "https://m"}, call)
+
+        async def go(tool, **args):
+            async with Client(mcp) as c:
+                return await c.call_tool(tool, args)
+        with self.assertRaises(Exception):
+            asyncio.run(go("edit_deck", deck_id=7, name="x"))
+        self.assertEqual(seen, [])
+        with mock.patch.object(mtg_mcp, "username", lambda: "ann"):
+            asyncio.run(go("search_decks", commander="Krenko, Mob Boss", bracket=3))
+            self.assertEqual(seen.pop()[1], "decks/search?commander=Krenko%2C+Mob+Boss&bracket=3&sort=views&page=1")
+            self.assertEqual(asyncio.run(go("read_deck", deck_id=7)).data["cards"], [
+                {"name": "Sol Ring", "qty": 1, "zone": "side", "printing": "cmm:703", "type": "Artifact", "cost": "{1}"}])
+            asyncio.run(go("edit_deck", deck_id=7, cards=[{"name": "Sol Ring", "printing": "neo:1"}]))
+            self.assertEqual(seen[-1], ("ann", "decks/7", {"cards": [{"name": "Sol Ring", "printing": "neo:1"}]}, None))
+            asyncio.run(go("add_deck_from_link", link="https://moxfield.com/decks/a", keep_synced=True))
+            self.assertEqual(seen[-1][1:3], ("decks", {"link": "https://moxfield.com/decks/a", "sync": True}))
+            asyncio.run(go("set_deck_profiles", archidekt_user="a"))  # the other one stays
+            self.assertEqual(seen[-1], ("ann", "settings", {"moxfield_user": "m", "archidekt_user": "a"}, "PUT"))
+            asyncio.run(go("follow_creator", name="c", follow=False))
+            self.assertEqual(seen[-1], ("ann", "subscriptions", {"site": "moxfield", "name": "c"}, "DELETE"))
+            self.assertEqual(asyncio.run(go("card_printings", name="Sol Ring")).data["own"], [{"img": "https://m/feed/a.jpg"}])
+            out = asyncio.run(go("own_card_art", name="Sol Ring", art="https://x.example/a.png"))
+            self.assertEqual([c.type for c in out.content], ["text", "image"])
+            self.assertEqual(seen[-1][2], {"name": "Sol Ring", "art_url": "https://x.example/a.png", "full_card": False, "save": False})
+
     def test_cards_are_drawn_and_uploaded_as_the_player(self):
         from starlette.testclient import TestClient
         mcp, seen, now = FastMCP("t"), [], [0.0]

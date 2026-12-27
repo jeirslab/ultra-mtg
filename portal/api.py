@@ -7,6 +7,7 @@ worked answers {"message": text}. portal.py has already checked sign-in and, for
   GET  /api/me                                who is signed in, settings, and the addresses the app shows
   GET  /api/decks                             {cockatrice: [deck], synced: [deck]}
   GET  /api/decks/<id>                        one deck with its cards
+  /api/decks/search, POST /api/decks...       find, copy, follow and edit decks; /api/printings: artwork (deck_tools.py)
   GET  /api/brewers?q=                        {brewers: [{name, avatar}]}
   GET  /api/avatar/<key>                      a player's picture
   PUT  /api/settings         {moxfield_user, archidekt_user}
@@ -42,6 +43,7 @@ import bots
 import ai_cards
 import cards_api
 import custom_cards
+import deck_tools
 import friends
 import proxies
 
@@ -202,12 +204,13 @@ def _summary(row: tuple) -> dict:
     deck_id, name, uploaded, content, profile = row
     site, _, creator = (profile or "cockatrice").partition(":")
     deck = ai.cod_to_deck(content, name, {})
-    return {"id": deck_id, "name": name, "updated": str(uploaded)[:19], "source": site, "creator": creator,
+    return {"id": deck_id, "name": name, "updated": str(uploaded)[:19], "source": site, "creator": creator, "followed": bool(profile) and profile.endswith(":"),
             "cards": deck["count"] if deck else 0, "format": (deck["format"].capitalize() if deck else "")}
 
 
 def cod_cards(content: str) -> list:
-    """[{name, qty, set, number, commander, side}] of a .cod file, the commander marked."""
+    """[{name, qty, set, number, commander, side}] of a .cod file, the commander marked. A player's own picture is
+    a printing without a set, its id as the number."""
     deck = ai.cod_to_deck(content, "", {})  # also refuses DTDs and anything that is not deck XML
     if not deck:
         return []
@@ -220,10 +223,11 @@ def cod_cards(content: str) -> list:
             if not name or not qty.isdigit() or not 0 < int(qty) <= 250:
                 continue
             commander = name in deck["commanders"]
+            own = custom_cards.ART_ID.fullmatch(c.get("uuid") or "")
             side = zone.get("name") == "side" and not commander
             card = out.setdefault((name, side), {
-                "name": name, "qty": 0, "set": (c.get("setShortName") or "").lower(),
-                "number": c.get("collectorNumber") or "", "commander": commander, "side": side})
+                "name": name, "qty": 0, "set": "" if own else (c.get("setShortName") or "").lower(),
+                "number": own[0] if own else c.get("collectorNumber") or "", "commander": commander, "side": side})
             card["qty"] = min(250, card["qty"] + int(qty))
     return list(out.values())
 
@@ -247,7 +251,7 @@ def card_data(cards: list, lookup, custom) -> tuple:
             for c in custom.list_cards():
                 url = f"/feed/custom/pics/{c['id']}.{c['ext']}"
                 own[c["name"].lower()] = {**NO_CARD, "cost": "".join(f"{{{s}}}" for s in re.findall(r"\d+|[WUBRGCXYZS]", c["mana_cost"])),
-                                          "type": c["type_line"], "img": url, "art": url}
+                                          "type": c["type_line"], "img": url, "art": url, "custom": True}
         except Exception as ex:  # noqa: BLE001 - only custom cards lose their pictures
             print(f"portal: api: custom cards: {ex!r}", file=sys.stderr, flush=True)
     if len(_cards) > CACHE_MAX:
@@ -271,7 +275,10 @@ def card_data(cards: list, lookup, custom) -> tuple:
                     _cards[key(c)] = _slim(p)
     except ValueError as ex:
         note = f"{ex} Some cards show without details."
-    return [{**c, **(own.get(c["name"].lower()) or _cards.get(key(c)) or NO_CARD)} for c in cards], note
+    def picture(c):
+        m = custom_cards.ART_ID.fullmatch(c["number"])
+        return {"img": f"/feed/custom/art/{m[1]}.jpg"} if m else {}
+    return [{**c, **(own.get(c["name"].lower()) or _cards.get(key(c)) or NO_CARD), **picture(c)} for c in cards], note
 
 
 def get_decks(r: Req) -> dict:
@@ -301,6 +308,13 @@ ROUTES = [
     ("GET", r"me", get_me, 0),
     ("GET", r"decks", get_decks, 0),
     ("GET", r"decks/(\d{1,10})", get_deck, 0),
+    ("POST", r"decks", deck_tools.post_deck, MAX_BODY),
+    ("GET", r"decks/search", deck_tools.get_search, 0),
+    ("GET", r"decks/public", deck_tools.get_public, 0),
+    ("POST", r"decks/(\d{1,10})", deck_tools.post_edit, MAX_BODY),
+    ("POST", r"decks/(\d{1,10})/unfollow", deck_tools.post_unfollow, MAX_BODY),
+    ("GET", r"printings", deck_tools.get_printings, 0),
+    ("POST", r"printings", deck_tools.post_printing, MAX_BODY),
     ("GET", r"brewers", get_brewers, 0),
     ("GET", r"avatar/([0-9a-f]{20})", get_avatar, 0),
     ("PUT", r"settings", put_settings, MAX_BODY),

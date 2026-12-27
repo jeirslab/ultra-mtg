@@ -173,13 +173,16 @@ async function viewDecks(key) {
   const deck = id === undefined ? null : await api("decks/" + id);
   if (mine !== turn) return;
   const list = (items, extra) => items.length ? `<ul class="list">${items.map(d => `<li><span><a class="dk-name" href="#/decks/${d.id}" ${d.id === id ? 'aria-current="page"' : ""}>${esc(d.name)}</a><span class="small muted">${d.cards} cards, ${when(d.updated)}</span></span><span class="dk-acts">${SITE[d.source] ? `<button type="button" class="small ghost" data-sync-deck="${d.id}" aria-label="Sync ${esc(d.name)} from ${SITE[d.source]}">Sync</button>` : ""}<a class="button small ghost" href="/web/#/deck/${d.id}">${extra}</a></span></li>`).join("")}</ul>` : `<p class="muted">None yet.</p>`;
-  const from = [...new Set(decks.synced.map(d => d.source + ":" + d.creator))].sort((a, b) => a.endsWith(":") ? -1 : b.endsWith(":") ? 1 : a.localeCompare(b));
+  const from = [...new Set(decks.synced.filter(d => !d.followed).map(d => d.source + ":" + d.creator))].sort((a, b) => a.endsWith(":") ? -1 : b.endsWith(":") ? 1 : a.localeCompare(b));
   const synced = from.map(k => {
-    const [site, creator] = k.split(":"), items = decks.synced.filter(d => d.source === site && d.creator === creator);
+    const [site, creator] = k.split(":"), items = decks.synced.filter(d => d.source === site && d.creator === creator && !d.followed);
     return creator ? `<details ${items.some(d => d.id === id) ? "open" : ""}><summary>${esc(creator)} on ${SITE[site]} (${items.length})</summary>${list(items, "Edit")}</details>` : `<h3>Your ${SITE[site]} decks</h3>${list(items, "Edit")}`;
   }).join("");
+  const followed = decks.synced.filter(d => d.followed);
   const lists = `<div class="work even"><section class="card"><h2>Cockatrice decks</h2><p class="small muted">Saved on this server.</p>${list(decks.cockatrice, "Edit")}<p><a class="button plain" href="/web/#/decks">New deck in Webatrice</a></p></section>
-    <section class="card"><h2>Synced decks</h2><p class="small muted">${decks.synced.length ? `Edits you make here are kept.` : `Bring in your Moxfield or Archidekt decks, or subscribe to a creator's.`} <a href="#/settings">Profiles and subscriptions</a></p>${synced}${decks.synced.length ? `<button type="button" class="plain" data-sync>Sync all</button><p class="small muted">Moxfield can take a while to list a recent edit. Sync that deck on its own to get it right away.</p>` : ""}</section></div>`;
+    <section class="card"><h2>Synced decks</h2><p class="small muted">${decks.synced.length ? `Edits you make here are kept.` : `Bring in your Moxfield or Archidekt decks, or subscribe to a creator's.`} <a href="#/settings">Profiles and subscriptions</a></p>
+    <form id="dk-link"><label for="dk-url">Add one deck from a link</label><input type="url" id="dk-url" required placeholder="https://moxfield.com/decks/..."><label class="check"><input type="checkbox" id="dk-sync" checked> Keep it in sync with the site</label><button>Add deck</button></form>
+    ${followed.length ? `<h3>Decks you follow</h3>${list(followed, "Edit")}` : ""}${synced}${decks.synced.length ? `<button type="button" class="plain" data-sync>Sync all</button><p class="small muted">Moxfield can take a while to list a recent edit. Sync that deck on its own to get it right away.</p>` : ""}</section></div>`;
   if (!deck) {
     main.innerHTML = `<div class="wrap"><h1>Decks</h1><p class="lead">No decks yet. Build one in Webatrice, or sync them from Moxfield or Archidekt.</p>${lists}</div>`;
     return wireDecks();
@@ -193,8 +196,8 @@ async function viewDecks(key) {
       <p class="pills">${["Private", deck.format, deck.creator ? `By ${deck.creator}` : SITE[deck.source] ? "Synced" : "This server", ...colors.map(x => COLOR[x])].filter(Boolean).map(t => `<span class="pill">${esc(t)}</span>`).join("")}</p>
       <p>${deck.count} cards.</p>
       <p class="stats"><span>Updated ${esc(when(deck.updated))}</span></p></div></header>
-    <div class="dk-bar"><div class="wrap" role="group" aria-label="Deck actions"><a class="button" href="/web/">Playtest</a><a class="button" href="/web/#/deck/${deck.id}">Open deck editor</a><a class="button" href="#/proxies/${deck.id}">Print proxies</a>${SITE[deck.source] ? `<button type="button" data-sync-deck="${deck.id}">Sync from ${SITE[deck.source]}</button>` : ""}</div></div>
-    <div class="wrap">${deck.note ? `<p class="msg err">${esc(deck.note)}</p>` : ""}<div class="head dk-head"><h2>Deck list</h2><div class="dk-opts">${opt("view", "View", [["text", "Text"], ["images", "Images"]])}${opt("group", "Group", [["type", "Type"], ["mv", "Mana value"]])}${opt("sort", "Sort", [["name", "Name"], ["mv", "Mana value"]])}</div></div>
+    <div class="dk-bar"><div class="wrap" role="group" aria-label="Deck actions"><a class="button" href="/web/">Playtest</a><a class="button" href="/web/#/deck/${deck.id}">Open deck editor</a><a class="button" href="#/proxies/${deck.id}">Print proxies</a>${SITE[deck.source] ? `<button type="button" data-sync-deck="${deck.id}">Sync from ${SITE[deck.source]}</button>` : ""}${deck.followed ? `<button type="button" data-unfollow="${deck.id}">Stop syncing</button>` : ""}</div></div>
+    <div class="wrap">${deck.note ? `<p class="msg err">${esc(deck.note)}</p>` : ""}${ME.forge && cards.some(c => c.custom) ? `<p class="msg">This deck has custom cards (${esc(cards.filter(c => c.custom).map(c => c.name).join(", "))}). Forge and Grimorio have no rules for them, so the deck is only in Webatrice and Cockatrice.</p>` : ""}<div class="head dk-head"><h2>Deck list</h2><div class="dk-opts">${opt("view", "View", [["text", "Text"], ["images", "Images"]])}${opt("group", "Group", [["type", "Type"], ["mv", "Mana value"]])}${opt("sort", "Sort", [["name", "Name"], ["mv", "Mana value"]])}</div></div>
     <div class="dk-body">${lead?.img ? `<figure><img class="pic" src="${esc(lead.img)}" alt="${esc(lead.name)}"><figcaption class="small muted">${lead.commander ? "Commander" : "Cover card"}</figcaption></figure>` : "<figure></figure>"}<div id="dk-list"></div></div>
     <p class="small muted">Editing happens in Webatrice. To build with your own assistant, see <a href="#/connect">Connect your AI</a>.</p>
     ${lists}</div>
@@ -227,20 +230,26 @@ async function viewDecks(key) {
 function wireDecks() {
   wire(); const act = main.onclick;
   main.onclick = e => {
-    const b = e.target.closest("[data-sync], [data-sync-deck]");
+    const b = e.target.closest("[data-sync], [data-sync-deck], [data-unfollow]");
     if (!b) return act(e);
+    if (b.dataset.unfollow) return deckAction(b, `decks/${b.dataset.unfollow}/unfollow`, {});
     b.dataset.syncDeck ? syncDeck(b) : syncMoxfield(b);
   };
+  $("#dk-link").onsubmit = e => {
+    e.preventDefault();
+    deckAction($("button", e.target), "decks", { link: $("#dk-url").value.trim(), sync: $("#dk-sync").checked });
+  };
 }
-// Sync one deck, then show it: it has a new id when an edited copy was kept.
-async function syncDeck(button) {
+const syncDeck = button => deckAction(button, "moxfield/sync/" + button.dataset.syncDeck, {});
+// Do something to one deck, then show it: it has a new id when an edited copy was kept.
+async function deckAction(button, path, body) {
   const mine = turn;
   button.disabled = true;
   try {
-    const got = await api("moxfield/sync/" + button.dataset.syncDeck, "POST", {});
+    const got = await api(path, "POST", body);
     toast(got.message);
     if (mine !== turn) return;
-    const to = "#/decks/" + got.id;
+    const to = got.id ? "#/decks/" + got.id : location.hash;
     if (location.hash !== to) location.hash = to; else await route();
   } catch (ex) { toast(ex.message); }
   button.disabled = false;
@@ -285,7 +294,7 @@ const seg = (label, name, options, on) => `<div class="seg" role="group" aria-la
 function viewConnect() {
   const steps = mcpSteps(ME.mcpUrl), [cli, keys] = KEYS[playerAi], [login, start] = RUNS[playerRun](cli);
   main.innerHTML = helpTabs("#/connect") + `<h1>Connect your AI</h1><p class="lead">Use your own subscription with this server.</p><div class="work even">
-    <section class="card"><h2>Basic: in your chat app</h2><p>It looks up cards, rules and combos, reads your decks, makes custom cards${ME.forge ? ", and has the computer test your saved Commander decks" : ""}. It cannot see or touch a game.</p>
+    <section class="card"><h2>Basic: in your chat app</h2><p>It looks up cards, rules and combos, finds decks on Moxfield and Archidekt, builds and edits your decks and their artwork, makes custom cards${ME.forge ? ", and has the computer test your saved Commander decks" : ""}. It cannot see or touch a game.</p>
       ${seg("Assistant", "mcp", Object.keys(steps), mcpTab)}
       <p style="margin-top:.75rem">${steps[mcpTab][0]}</p>${copyLine(steps[mcpTab][1])}</section>
     <section class="card"><h2>Advanced: an opponent at your table</h2><p>Your AI sits down in a Webatrice or Cockatrice game you host and plays one of your saved decks. It runs on your computer and needs <a href="https://docs.docker.com/get-started/get-docker/">Docker</a>.</p>

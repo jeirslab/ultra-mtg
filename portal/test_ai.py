@@ -20,7 +20,10 @@ class Fake:
         path = req.full_url.removeprefix("http://ai")
         assert req.get_header("Remote-user") == "alex"
         if path == "/data/cards.json":
-            out = [{"n": FULL}, {"n": "Forest"}, {"n": "Ezuri, Renegade Leader"}]
+            out = [{"n": "Sol Ring"}, {"n": FULL}, {"n": "Forest"}, {"n": "Ezuri, Renegade Leader"}]
+        elif path == "/api/arts":
+            assert req.get_header("Content-type") == "image/jpeg"
+            out = {"url": f"arts/{req.data.decode()}.jpg"}
         elif req.get_method() == "PUT":
             out = self.decks[path] = json.loads(req.data)
             self.puts += 1
@@ -56,6 +59,27 @@ class TestAi(unittest.TestCase):
         self.assertEqual(fake.puts, 1)
         (path,) = fake.decks
         self.assertRegex(path, r"^/api/decks/[a-z0-9-]{8,40}$")
+
+    def test_artwork_follows_cockatrice(self):
+        fake = Fake()
+        table, own = ai.Table("http://ai", "alex", fake), 'uuid="c057a47e-0000-4000-8000-00000000000a"'
+
+        def visit(attrs):
+            cod = f'<cockatrice_deck><zone name="main"><card number="1" name="Sol Ring" {attrs}/><card number="9" name="Forest"/></zone></cockatrice_deck>'
+            written = ai.sync(table, "alex", [(1, "D", cod)], lambda art: art.encode())
+            (deck,) = fake.decks.values()
+            return written, deck["prints"], deck["art"]
+        real = 'setShortName="CMM" collectorNumber="703" uuid="u1"'
+        want = {"Sol Ring": {"id": "u1", "set": "CMM", "cn": "703"}}
+        self.assertEqual(visit(real), (1, want, {}))
+        self.assertEqual(visit(real)[0], 0)
+        next(iter(fake.decks.values()))["art"] = {"Sol Ring": "arts/mine.jpg", "Forest": "arts/f.jpg"}  # chosen in Grimório
+        self.assertEqual(visit(real), (0, want, {"Sol Ring": "arts/mine.jpg", "Forest": "arts/f.jpg"}))
+        self.assertEqual(visit(own), (1, {"Sol Ring": {"own": "00000000000a"}}, {"Sol Ring": "arts/00000000000a.jpg", "Forest": "arts/f.jpg"}))
+        self.assertEqual(visit(own)[0], 0)
+        self.assertEqual(visit(""), (1, {}, {"Forest": "arts/f.jpg"}))
+        self.assertEqual(visit(own)[0], 1)
+        self.assertEqual(visit(real), (1, want, {"Forest": "arts/f.jpg"}))
 
     def test_open_table(self):
         class Portal:

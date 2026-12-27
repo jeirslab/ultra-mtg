@@ -16,7 +16,8 @@ tried before the stable jeirslab Cockatrice server gets it.
 Set your Moxfield and Archidekt usernames in the portal's settings, then press *Sync now*; it also runs daily
 (`ultra-mtg-moxfield`). Your public decks appear in the *Moxfield* and *Archidekt* folders of your server decks
 (Webatrice, or Cockatrice's *Online decks*). To follow a creator, subscribe to their profile in the same place: their
-30 most recently updated public decks appear in a folder of their own, for at most 10 creators per player.
+30 most recently updated public decks appear in a folder of their own, for at most 10 creators per player. One deck
+can be added by its link on the Decks page, as a copy or kept in sync (at most 50 per player).
 
 The sync only changes files it wrote: a synced deck you edited is kept, and a newer version is added next to it.
 Unsubscribing removes that creator's decks except the ones you edited. Both sites' APIs are unofficial, so expect
@@ -29,7 +30,12 @@ remote connector and sign in with Authentik. It is [mtg-mcp-server](https://gith
 Scryfall, EDHREC, Moxfield, combos, rules) behind `portal/mtg_mcp.py`, which adds that sign-in, rate limits and a
 `whoami` tool (the player's Cockatrice, Moxfield and Archidekt names). `checks.mtg-mcp` tests it. Its card
 tools (LAB-24, `portal/ai_cards.py`) let the player's AI draw a custom card into the chat (`preview_card`), save it
-(`save_card`) and hand over its own picture: a link, ChatGPT's file parameter, or a one-time upload address.
+(`save_card`) and hand over its own picture: a link, ChatGPT's file parameter, or a one-time upload address. The deck
+tools (`portal/deck_tools.py`) search Moxfield and Archidekt, copy or follow a deck, build and edit the player's decks,
+change their sync settings, and choose each card's artwork: a real printing, or the player's own picture on a real card.
+
+A deck goes to Forge and Grimório with its artwork, own pictures included. A deck with a custom card, which has no rules
+there, is not copied.
 
 ## Playing with your own Claude Code (LAB-17)
 
@@ -62,6 +68,7 @@ same player.
 | `portal/proxies.py` | `/proxies`: a deck as a print-ready PDF (3x3, 63x88 mm) or an MPC Autofill order (LAB-13) |
 | `portal/card_chat.py` | The card editor's chat with Claude (`services.ultra-mtg.cardChat`): an OpenAI-compatible endpoint suggests cards |
 | `portal/ai_cards.py` | Custom cards made in the player's own AI app, through the MCP (LAB-24) |
+| `portal/deck_tools.py`, `portal/deck_links.py` | Deck search, copying, following, editing and artwork, for the app and the MCP |
 | `portal/card_maker.py` | AI card maker at `/card-maker` (`services.ultra-mtg.cardMaker`): LLM text, ComfyUI art, our own frame; saved as set `AICM` |
 | `portal/moxfield.py`, `nix/moxfield.nix` | Moxfield and Archidekt deck sync and subscriptions: the app's buttons and the daily unit |
 | `portal/ai.py`, `nix/ai.nix`, `nix/grimorio.nix` | Play against the AI (LAB-11): Grimório + Forge (`services.ultra-mtg.ai`); Grimório is PolyForm Noncommercial |

@@ -7,7 +7,7 @@ import urllib.error
 import xml.etree.ElementTree as ET
 
 import moxfield
-import portal
+import deck_links
 
 FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures")
 
@@ -90,7 +90,7 @@ class Sync(unittest.TestCase):
         self.fetched.append(link)
         pid = link.rsplit("/", 1)[1]
         d = next((d for d in self.decks if d["id"] == pid), {"name": "Gone", "updated": ""})
-        deck = {**portal.fetch_deck(link, moxfield_answers), "updated": d["updated"], **({"name": d["name"]} if "name" in d else {})}
+        deck = {**deck_links.fetch_deck(link, moxfield_answers), "updated": d["updated"], **({"name": d["name"]} if "name" in d else {})}
         return {**deck, **self.live.get(pid, {})}
 
     def newer(self, n, text="Deck\n99 Swamp\n"):
@@ -307,9 +307,10 @@ class Subscriptions(unittest.TestCase):
             self.subscribe("moxfield", "Late")
 
     def test_recorded_archidekt_deck(self):
-        d = portal.fetch_deck("https://archidekt.com/decks/24997544", moxfield_answers)
+        d = deck_links.fetch_deck("https://archidekt.com/decks/24997544", moxfield_answers)
         self.assertEqual((d["format"], d["updated"]), ("commander", "2026-08-05T16:35:44.680595Z"))
-        self.assertIn('commander="1"', moxfield.cod(d["text"], d["name"], d["format"], d["updated"]))
+        self.assertIn('collectorNumber="1" uuid="u"', moxfield.cod("Deck\n1 X (ABC) 1\n", "n", "", "", {"ABC 1": "u"}))
+        self.assertIn('commander="1"', moxfield.cod(d["text"], d["name"], d["format"], d["updated"], {}))
 
 
 class Button(unittest.TestCase):
