@@ -77,6 +77,7 @@ let
     lanHost = cfg.lanHost;
     pluginUserinfoUrl = cfg.portal.plugin.userinfoUrl;
     pluginGroups = cfg.portal.plugin.groups;
+    mcpUrl = lib.optionalString cfg.mcp.enable "https://${cfg.mcp.host}/mcp"; # what Connect your AI shows
     inherit (cfg.portal.sync) accountUrl;
     syncSecretFile = cfg.portal.sync.secretFile;
     dbSocket = "/run/mysqld/mysqld.sock";

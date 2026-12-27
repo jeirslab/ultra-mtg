@@ -617,10 +617,10 @@ function viewHelp(tab) {
   wire();
 }
 const MCP = {
-  "Claude": ["In Claude, open Settings, then Connectors, then Add custom connector. Paste this address.", "https://mtg-mcp.jeirslab.xyz/mcp"],
-  "Claude Code": ["Run this once in a terminal, then sign in from /mcp.", "claude mcp add --transport http ultra-mtg https://mtg-mcp.jeirslab.xyz/mcp"],
-  "Codex": ["Run this once in a terminal, then follow the sign-in link.", "codex mcp add ultra-mtg --url https://mtg-mcp.jeirslab.xyz/mcp"],
-  "Grok": ["In Grok, add a custom connector and paste this address.", "https://mtg-mcp.jeirslab.xyz/mcp"],
+  "Claude": ["In Claude, open Settings, then Connectors, then Add custom connector. Paste this address.", "https://mtg.jeirslab.xyz/mcp"],
+  "Claude Code": ["Run this once in a terminal, then sign in from /mcp.", "claude mcp add --transport http ultra-mtg https://mtg.jeirslab.xyz/mcp"],
+  "Codex": ["Run this once in a terminal, then follow the sign-in link.", "codex mcp add ultra-mtg --url https://mtg.jeirslab.xyz/mcp"],
+  "Grok": ["In Grok, add a custom connector and paste this address.", "https://mtg.jeirslab.xyz/mcp"],
 };
 function viewSettings() {
   main.innerHTML = `<h1>Account settings</h1><p class="lead">Signed in as ${D.me}.</p><div class="work even"><div class="stack">

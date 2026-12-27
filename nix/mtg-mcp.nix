@@ -23,7 +23,10 @@ in
     };
     host = lib.mkOption {
       type = lib.types.str;
-      description = "Public name; players add https://<host>/mcp to their assistant.";
+      description = ''
+        Public name; players add https://<host>/mcp to their assistant. It may be the portal's: then the proxy sends
+        /mcp, /authorize, /token, /register, /consent, /auth/callback, /art/* and /.well-known/oauth-* here.
+      '';
       example = "mtg-mcp.example.com";
     };
     port = lib.mkOption { type = lib.types.port; default = 8090; };
