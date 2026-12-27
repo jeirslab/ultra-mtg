@@ -8,7 +8,8 @@
                              qty is the number of copies the zone then has, 0 takes the card out; what is left out stays
   POST /api/decks/<id>/unfollow               stop keeping it in sync; the deck stays
   GET  /api/printings?name=                   the printings of a card: real ones, and pictures players gave it
-  POST /api/printings        {name, art | art_url, full_card, save}   a picture of the player's own for a real card
+  POST /api/printings        {name, art | art_url, full_card, shown_name, flavor, save}   a picture of the player's own for a real
+                                                 card; shown_name and flavor are drawn on it (a reskin), the rules stay the real card's
 
 A printing is "neo:123" (set and collector number), or the id of a player's own picture: a UUID beginning with
 custom_cards.ART_PREFIX, which no Scryfall card has. It is the card's `uuid` in the .cod, where Cockatrice and Webatrice keep
@@ -159,7 +160,8 @@ def _cod_name(card: dict) -> str:
 def get_printings(r, ask_=None) -> dict:
     card = _real([{"name": r.query.get("name", "")}], r.portal.lookup)[0]
     name = _cod_name(card)
-    own = [{"printing": cc.ART_PREFIX + a["id"], "by": a["owner"], "img": f"/feed/custom/art/{a['id']}.jpg"}
+    own = [{"printing": cc.ART_PREFIX + a["id"], "by": a["owner"], "img": f"/feed/custom/art/{a['id']}.jpg",
+            **({"shown_name": a["shown"]} if a["shown"] else {})}
            for a in r.portal.custom.arts() if a["name"] == name]
     try:
         found = (ask_ or ask)(PRINTINGS + urllib.parse.urlencode(
@@ -184,6 +186,10 @@ def post_printing(r) -> dict:
         raise _bad("Custom pictures are not set up.", 503)
     card = _real([{"name": str(b.get("name") or "")}], r.portal.lookup)[0]
     full = b.get("full_card") is True
+    shown, flavor = cc._clean(b.get("shown_name")), cc._clean(b.get("flavor"))
+    if len(shown) > cc.LIMITS["name"] or len(flavor) > 300:
+        raise _bad(f"A shown name is at most {cc.LIMITS['name']} characters, flavour text at most 300.")
+    shown = "" if _front(shown) == _front(card["name"]) else shown
     if card.get("card_faces") and (not full or not card.get("image_uris")):
         raise _bad("A card with two faces cannot get a picture of your own here." if not card.get("image_uris")
                    else "This card has two sets of rules text: send a picture of the whole card, with full_card.")
@@ -198,11 +204,15 @@ def post_printing(r) -> dict:
         drawn = card_maker.whole(picture)
     else:
         pt = f"{card['power']}/{card['toughness']}" if card.get("power") is not None else card.get("loyalty") or card.get("defense") or ""
-        drawn = card_maker.render({"name": card["name"], "mana_cost": card.get("mana_cost") or "", "pt": pt, "type_line": card.get("type_line") or "",
-                                   "text": card.get("oracle_text") or "", "foot": "ultra-mtg \u00b7 a player's own picture"}, picture)
+        # A reskin keeps the real name in the foot, so whoever holds it can tell what the card is.
+        foot = (card["name"] + " \u00b7 " if shown else "") + "ultra-mtg \u00b7 a player's own picture"
+        drawn = card_maker.render({"name": shown or card["name"], "mana_cost": card.get("mana_cost") or "", "pt": pt, "type_line": card.get("type_line") or "",
+                                   "text": card.get("oracle_text") or "", "flavour": flavor, "foot": foot}, picture)
     out = {"name": _cod_name(card), "art": kept, "image": base64.b64encode(drawn).decode()}
+    if shown:
+        out["shown_name"] = f"{shown} // {out['name']}"
     if b.get("save") is True:
-        out["printing"] = cc.ART_PREFIX + custom.add_art(r.who, out["name"], drawn)
+        out["printing"] = cc.ART_PREFIX + custom.add_art(r.who, out["name"], drawn, shown)
     return out
 
 

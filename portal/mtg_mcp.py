@@ -208,15 +208,20 @@ def add_decks(mcp, cfg: dict, call=portal_call):
         return {**d, "own": [{**p, "img": base + p["img"]} for p in d["own"]]}
 
     @mcp.tool(meta={"openai/fileParams": ["art_file"]})
-    def own_card_art(name: str, art: str = "", art_file: dict | None = None, full_card: bool = False, save: bool = False) -> ToolResult:
-        """Give a real Magic card a picture of the player's own. It keeps its name and rules, so it stays legal and works
-        everywhere the real card does. Returns the drawn card: show it, and call again with save=true once they like
-        it. That returns a `printing` for edit_deck, which everybody at the table then sees.
+    def own_card_art(name: str, art: str = "", art_file: dict | None = None, full_card: bool = False, shown_name: str = "",
+                     flavor: str = "", save: bool = False) -> ToolResult:
+        """Give a real Magic card a picture of the player's own, and if they like a name and flavour text of their own
+        (a reskin: shown_name "Rhystic Muthafuckin Study" on name "Rhystic Study"). It keeps the real card's rules, so
+        it stays legal and works everywhere the real card does, Forge included; decks and the table know it by its real
+        name, the shown name is drawn on the picture. Returns the drawn card: show it, and call again with save=true
+        once they like it. That returns a `printing` for edit_deck, which everybody at the table then sees.
         art: a direct https link to a landscape picture (about 4:3), or the `art` address an earlier call returned; or
-        hand a file over in art_file, or with art_upload_link. full_card: the picture is a whole card (5:7) already."""
+        hand a file over in art_file, or with art_upload_link. full_card: the picture is a whole card (5:7) already,
+        name and text included, so shown_name and flavor are not drawn."""
         art = (art_file or {}).get("download_url") or art
-        out = portal("printings", {"name": name, "art_url" if art.startswith("https://") else "art": art, "full_card": full_card, "save": save})
-        info = {k: out[k] for k in ("name", "art", "printing") if k in out}
+        out = portal("printings", {"name": name, "art_url" if art.startswith("https://") else "art": art, "full_card": full_card,
+                                   "shown_name": shown_name, "flavor": flavor, "save": save})
+        info = {k: out[k] for k in ("name", "shown_name", "art", "printing") if k in out}
         return ToolResult(content=[TextContent(type="text", text=json.dumps(info)), ImageContent(type="image", data=out["image"], mimeType="image/jpeg")])
 
     @mcp.tool(annotations=read)
@@ -283,6 +288,14 @@ def add_cards(mcp, cfg: dict, call=portal_call, send_art=None, clock=time.monoto
             info["card_id"] = out["card"]["id"]
         elif not out["art"]:
             info["note"] = "No art yet: the grey area is a placeholder."
+        if out.get("real_card"):
+            info["real_card"] = out["real_card"]
+            info["warning"] = (f"This copies the real card {out['real_card']}; save_card will refuse it. For that card with a picture, a name "
+                               "or flavour text of the player's own, use own_card_art: it keeps the real rules and works in Forge.")
+        elif out.get("real_card") is None and "real_card" in out:
+            info["note_real"] = "Scryfall did not answer, so this was not checked against real cards."
+        if not out.get("real_card"):
+            info["forge"] = "An original card: Cockatrice and Webatrice play it by hand, Forge and Grimorio cannot (no rules for it)."
         return ToolResult(content=[TextContent(type="text", text=json.dumps(info)),
                                    ImageContent(type="image", data=out["image"], mimeType="image/jpeg")])
 
@@ -304,7 +317,9 @@ def add_cards(mcp, cfg: dict, call=portal_call, send_art=None, clock=time.monoto
         art: a direct https link to a landscape picture (about 4:3), or the `art` address an earlier call returned: pass
         that one on, links from AI apps expire. If you can generate pictures, make one without text or a frame and
         hand it over in art_file, as a link, or, when it is a file on this computer, with art_upload_link. If you
-        cannot, leave art empty: the player can add a picture in the card editor."""
+        cannot, leave art empty: the player can add a picture in the card editor.
+        Only for cards that are new: a real card with another picture, name or flavour text (a reskin, "Rhystic
+        Muthafuckin Study" on Rhystic Study) goes through own_card_art, so it keeps its rules and works in Forge."""
         return draw({"name": name, "type_line": type_line, "mana_cost": mana_cost, "text": text, "keywords": keywords or [],
                      "flavor": flavor, "pt": pt, "save": False}, art, art_file)
 

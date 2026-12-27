@@ -16,6 +16,7 @@ import re
 import socket
 import ssl
 import time
+import urllib.error
 import urllib.parse
 
 import card_maker
@@ -127,6 +128,33 @@ def _cost(text) -> str:
     return "".join(x if x[0] == "{" else f"{{{x}}}" for x in re.findall(r"\{[^{}]*\}|\d+|.", s))
 
 
+def _rules(text, name) -> str:
+    """Rules text to compare: the card's own name as ~, case and spacing ignored."""
+    return " ".join(re.sub(re.escape(str(name)), "~", str(text or ""), flags=re.I).lower().split()) if name else ""
+
+
+def real_card(name: str, text: str, lookup, ask_=None) -> str | None:
+    """The real card a custom one copies, by its name or its whole rules text: "" for none, None when Scryfall did not answer."""
+    import deck_tools  # it imports api, which imports this module
+    try:
+        if found := lookup([{"name": name}]):
+            return found[0]["name"]
+        mine = _rules(text, name)
+        if len(mine) < 12:  # "Flying" alone is half the creatures in the game
+            return ""
+        line = max(str(text).splitlines(), key=len)
+        line = re.sub(re.escape(name), "~", line, flags=re.I).replace('"', "")[:120]
+        try:
+            hits = (ask_ or deck_tools.ask)(deck_tools.PRINTINGS + urllib.parse.urlencode({"q": f'o:"{line}"', "unique": "cards"}))["data"]
+        except urllib.error.HTTPError as ex:
+            if ex.code == 404:  # Scryfall's answer for no cards
+                return ""
+            raise
+        return next((c["name"] for c in hits if _rules(c.get("oracle_text"), c["name"]) == mine), "")
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def post_ai_card(r) -> dict:
     b, old = r.body, None
     fields, card_id, set_code = {}, str(b.get("id") or ""), str(b.get("set") or "")
@@ -150,9 +178,15 @@ def post_ai_card(r) -> dict:
         data["art"] = cards_api.store_art(r, picture, "jpg")
     else:
         picture = jpeg(_stored(r, data["art"])) if data["art"] else _blank()
+    name, rules = " ".join(data["name"].split()), "\n".join(x for x in (", ".join(data["keywords"]), data["text"]) if x)
+    # A copy of a real card belongs on the real card (own_card_art): Forge has rules only for real cards.
+    real = real_card(name, rules, r.portal.lookup)
+    if real and b.get("save") is True:
+        raise cc.CardError(f"This is the real card {real}, by its name or its rules text. Give {real} a picture, and a name of your own "
+                           "if you like, with own_card_art instead: then it keeps its rules, its legality and works in Forge.")
     drawn = card_maker.render({
-        "name": " ".join(data["name"].split()), "mana_cost": data["cost"], "pt": data["pt"], "flavour": data["flavor"],
+        "name": name, "mana_cost": data["cost"], "pt": data["pt"], "flavour": data["flavor"],
         "type_line": " ".join(data["supertypes"] + data["types"]) + (" \u2014 " + " ".join(data["subs"]) if data["subs"] else ""),
-        "text": "\n".join(x for x in (", ".join(data["keywords"]), data["text"]) if x)}, picture)
+        "text": rules}, picture)
     card = cards_api.save(r, data, set_code, drawn, card_id) if b.get("save") is True else data
-    return {"card": card, "art": data["art"], "image": base64.b64encode(drawn).decode()}
+    return {"card": card, "art": data["art"], "image": base64.b64encode(drawn).decode(), "real_card": real}

@@ -91,7 +91,7 @@ class McpTest(unittest.TestCase):
             self.assertEqual(asyncio.run(go("card_printings", name="Sol Ring")).data["own"], [{"img": "https://m/feed/a.jpg"}])
             out = asyncio.run(go("own_card_art", name="Sol Ring", art="https://x.example/a.png"))
             self.assertEqual([c.type for c in out.content], ["text", "image"])
-            self.assertEqual(seen[-1][2], {"name": "Sol Ring", "art_url": "https://x.example/a.png", "full_card": False, "save": False})
+            self.assertEqual(seen[-1][2], {"name": "Sol Ring", "art_url": "https://x.example/a.png", "full_card": False, "shown_name": "", "flavor": "", "save": False})
 
     def test_cards_are_drawn_and_uploaded_as_the_player(self):
         from starlette.testclient import TestClient

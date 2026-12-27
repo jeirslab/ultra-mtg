@@ -3,6 +3,7 @@ import base64
 import io
 import socket
 import types
+import urllib.error
 import unittest
 from unittest import mock
 
@@ -15,6 +16,27 @@ from test_custom_cards import Base
 
 CARD = {"name": "Late Goblin", "type_line": "Legendary Creature - Goblin Wizard", "mana_cost": "1R", "pt": "2/1",
         "keywords": ["Haste"], "text": "{T}: Late Goblin arrives.", "flavor": "Sorry!"}
+
+
+class REAL:
+    """Scryfall, knowing one card."""
+    STUDY = ("Whenever an opponent casts a spell, you may draw a card unless that player pays {1}.")
+    cards = [{"name": "Rhystic Study", "oracle_text": STUDY}]
+
+    @staticmethod
+    def lookup(ids):
+        if REAL.cards is None:
+            raise ValueError("Could not reach Scryfall.")
+        return [c for c in REAL.cards if c["name"].lower() == ids[0]["name"].lower()]
+
+    @staticmethod
+    def ask(url):
+        import urllib.parse
+        q = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)["q"][0][3:-1].lower()
+        hits = [c for c in REAL.cards if q in c["oracle_text"].lower()]
+        if not hits:
+            raise urllib.error.HTTPError(url, 404, "no cards", {}, None)
+        return {"data": hits}
 
 
 def picture(size=(2000, 1200), kind="PNG"):
@@ -65,8 +87,20 @@ class Download(unittest.TestCase):
 
 class Cards(Base):
     def post(self, who="ann", **body):
-        r = types.SimpleNamespace(who=who, is_admin=False, body=body, portal=types.SimpleNamespace(custom=self.c, cfg={}))
-        return ai_cards.post_ai_card(r)
+        r = types.SimpleNamespace(who=who, is_admin=False, body=body, portal=types.SimpleNamespace(custom=self.c, cfg={}, lookup=REAL.lookup))
+        with mock.patch("deck_tools.ask", REAL.ask):
+            return ai_cards.post_ai_card(r)
+
+    def test_a_copy_of_a_real_card_is_refused(self):
+        study = {"name": "Rhystic Muthafuckin Study", "type_line": "Enchantment", "mana_cost": "2U", "text": REAL.STUDY}
+        seen = self.post(**study)
+        self.assertEqual(seen["real_card"], "Rhystic Study")
+        self.assertRaisesRegex(cc.CardError, "own_card_art", lambda: self.post(**study, save=True))
+        self.assertRaises(cc.CardError, self.post, **{**CARD, "name": "rhystic study"}, save=True)
+        self.assertEqual(self.post(**CARD)["real_card"], "")
+        self.assertEqual(self.c.list_cards(), [])
+        with mock.patch.object(REAL, "cards", None):  # Scryfall down: not checked, not refused
+            self.assertIsNone(self.post(**CARD, save=True)["real_card"])
 
     def test_preview_then_save_then_change(self):
         with mock.patch.object(ai_cards, "download", lambda _url, _own: picture()):

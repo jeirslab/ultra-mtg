@@ -220,7 +220,14 @@ class Decks(Base):
         self.assertEqual(sets[printing], ("Sol Ring", f"https://h.example/feed/custom/art/{art}.jpg"))
         self.assertNotIn("Sol Ring", self.c.cards_xml())  # Webatrice has the real card
         self.assertTrue(os.path.isfile(self.c.art_path(art)))
-        post(save=True)
+        reskin = post(shown_name="Sol Muthafuckin Ring", flavor="Enough is enough.", save=True)
+        self.assertEqual(reskin["shown_name"], "Sol Muthafuckin Ring // Sol Ring")
+        got = deck_tools.get_printings(self.r(name="sol ring"), lambda url: {"data": []})
+        self.assertEqual([p.get("shown_name") for p in got["own"]], [None, None, "Sol Muthafuckin Ring"])
+        feed = ET.fromstring(self.c.merged_tokens(TOKENS))
+        self.assertIn(("Sol Ring", reskin["printing"]), {(c.findtext("name"), c.find("set").get("uuid")) for c in feed.find("cards")})
+        self.assertNotIn("shown_name", post(shown_name="sol ring"))  # its own name is no reskin
+        self.assertRaises(api.ApiError, post, shown_name="x" * 101)
         self.assertRaises(cc.CardError, post, save=True)  # customMaxPerUser is 3 here
 
     def test_custom_cards_go_in_decks_without_a_printing(self):

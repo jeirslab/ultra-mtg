@@ -80,6 +80,11 @@ def migrate(store):
              " PRIMARY KEY (owner, kind, value))")
     store._q("ultra_mtg", "CREATE TABLE IF NOT EXISTS card_art (id CHAR(12) PRIMARY KEY, owner VARCHAR(150) NOT NULL,"
              " name VARCHAR(150) NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)")
+    # shown: the name drawn on the picture of a reskin ("Rhystic Muthafuckin Study" on Rhystic Study), else empty.
+    try:
+        store._q("ultra_mtg", "SELECT shown FROM card_art LIMIT 0")
+    except Exception:  # noqa: BLE001 - the column is not there yet
+        store._q("ultra_mtg", "ALTER TABLE card_art ADD COLUMN shown VARCHAR(100) NOT NULL DEFAULT ''")
     # A set belongs to the whole group; whoever names it first can rename it.
     store._q("ultra_mtg",
              "CREATE TABLE IF NOT EXISTS custom_sets ("
@@ -202,8 +207,8 @@ class CustomCards:
     # ── players' pictures for real cards ────────────────────────────────────
 
     def arts(self) -> list:
-        return [dict(zip(("id", "owner", "name"), r))
-                for r in self.store._q("ultra_mtg", "SELECT id, owner, name FROM card_art ORDER BY created_at, id")[1]]
+        return [dict(zip(("id", "owner", "name", "shown"), r))
+                for r in self.store._q("ultra_mtg", "SELECT id, owner, name, shown FROM card_art ORDER BY created_at, id")[1]]
 
     def art_path(self, art_id: str) -> str:
         return os.path.join(self.dir, "printings", f"{art_id}.jpg")
@@ -212,14 +217,14 @@ class CustomCards:
         with open(self.art_path(art_id), "rb") as f:
             return f.read()
 
-    def add_art(self, user: str, name: str, picture: bytes) -> str:
+    def add_art(self, user: str, name: str, picture: bytes, shown: str = "") -> str:
         if sum(a["owner"] == user for a in self.arts()) >= self.max_per_user:
             raise CardError(f"You already have {self.max_per_user} pictures for cards, the most one player can save.")
         art_id = secrets.token_hex(6)
         os.makedirs(os.path.dirname(self.art_path(art_id)), mode=0o750, exist_ok=True)
         with open(self.art_path(art_id), "wb") as f:
             f.write(picture)
-        self.store._q("ultra_mtg", "INSERT INTO card_art (id, owner, name) VALUES (%s,%s,%s)", (art_id, user, name))
+        self.store._q("ultra_mtg", "INSERT INTO card_art (id, owner, name, shown) VALUES (%s,%s,%s,%s)", (art_id, user, name, shown))
         return art_id
 
     def _art_xml(self) -> tuple:
