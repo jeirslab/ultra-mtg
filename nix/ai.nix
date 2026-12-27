@@ -22,8 +22,8 @@ in
     port = lib.mkOption { type = lib.types.port; default = 8107; };
     url = lib.mkOption {
       type = lib.types.str;
-      description = "Public address of the AI table. The reverse proxy there must do forward-auth, drop any Remote-User the caller sent and set it to the Authentik username.";
-      example = "https://ultra-mtg-ai.example.com/";
+      description = "Public address of the AI table. The reverse proxy there must do forward-auth, drop any Remote-User the caller sent and set it to the Authentik username. / without a synced query goes to the portal's /ai/, which copies the decks in.";
+      example = "https://grimorio.mtg.example.com/";
     };
     maxMemory = lib.mkOption { type = lib.types.str; default = "5G"; description = "Cap for the server and its games."; };
   };

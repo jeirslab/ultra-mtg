@@ -1,7 +1,8 @@
 """Play against the AI (LAB-11): copy the player's Cockatrice deck storage into Grimório, then send them there.
 
-GET /ai/ on the portal syncs and redirects. Cockatrice is the source of truth: a synced deck is overwritten by the
-next visit; decks deleted in Cockatrice stay in Grimório until removed there. Deck owner = Authentik username, which
+GET /ai/ syncs and redirects, on the portal and on Grimório's own hostname, where the proxy sends / without ?synced. Cockatrice is the source of truth: a synced deck is overwritten by the
+next visit; decks deleted in Cockatrice stay in Grimório until removed there. A deck with a card Grimório has no
+rules for (a custom card) is not copied. Deck owner = Authentik username, which
 the portal passes to Grimório as Remote-User (the same header the reverse proxy sets for the browser).
 """
 import hashlib
@@ -72,7 +73,9 @@ class Table:
 
 
 def full_names(table) -> dict:
-    return {c["n"].split(" // ")[0]: c["n"] for c in table.call("GET", "/data/cards.json") if " // " in c["n"]}
+    """{name or front face: Grimório's name} of every card it knows."""
+    names = [c["n"] for c in table.call("GET", "/data/cards.json")]
+    return {**{n.split(" // ")[0]: n for n in names if " // " in n}, **{n: n for n in names}}
 
 
 def sync(table, who: str, rows) -> int:
@@ -83,7 +86,7 @@ def sync(table, who: str, rows) -> int:
     owner = hashlib.sha256(who.encode()).hexdigest()[:12]
     for file_id, file_name, content in rows:
         deck = cod_to_deck(content, file_name, names)
-        if not deck:
+        if not deck or not all(c in names for c in (*deck["main"], *deck["side"], *deck["commanders"])):
             continue
         path = f"/api/decks/cod-{owner}-{file_id}"
         try:
@@ -113,7 +116,7 @@ def open_table(portal, who: str) -> tuple:
         except (OSError, ValueError) as ex:
             print(f"portal: ai: {ex!r}", file=sys.stderr, flush=True)
             return "", "The AI table is not answering. Try again in a minute, or tell an admin."
-    return url, ""
+    return url + "?synced=1", ""
 
 
 def card(cfg: dict) -> str:

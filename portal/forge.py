@@ -4,7 +4,8 @@ forge_table.py runs both on this host; this side decides who may ask for what. C
 source of truth: the table gets every linked player's decks each time it starts. Forge lists them to everybody
 at the table, so they carry their owner's folder. A test only takes the asking player's own decks.
 
-  GET  /forge/           start the table if needed and go there
+  GET  /forge/           start the table if needed and go there. On Forge's own hostname, where the proxy sends / without a
+                         token, it is a page that tells Forge the player's name first
   GET  /api/forge        {running, players, run, test}
   POST /api/forge/stop   end the table, also when a host left it stuck
   POST /api/forge/tests  {deck: id, opponents: [id or null], games}; null is a random Commander precon
@@ -39,6 +40,17 @@ def convert(rows) -> list:
     """(owner, deck name, .cod text) rows as the table's decks; what is not a deck is left out."""
     decks = ((owner, ai.cod_to_deck(content, name, {})) for owner, name, content in rows)
     return [{"owner": owner, **{k: d[k] for k in ("name", "commanders", "main", "side")}} for owner, d in decks if d]
+
+
+def enter(portal, who: str, host: str) -> tuple:
+    """(redirect, "") from the portal, or ("", page) on Forge's hostname. Forge keeps a player's name in the browser, and
+    only a page of its own origin can write it there."""
+    link, home = open_table(portal, who), portal.cfg["forgeUrl"]
+    if host != urllib.parse.urlsplit(home).netloc:
+        return home, ""
+    name = json.dumps(portal.store.link_of(who) or who).replace("<", "\\u003c")
+    return "", ("<!doctype html><meta charset=utf-8><title>Forge</title><script>"
+                f"localStorage.setItem('forge.playerName', {name}); location.replace({json.dumps(link)})</script>")
 
 
 def open_table(portal, who: str) -> str:

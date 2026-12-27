@@ -20,8 +20,8 @@ in
     controlPort = lib.mkOption { type = lib.types.port; default = 8110; description = "forge_table.py, on localhost for the portal."; };
     url = lib.mkOption {
       type = lib.types.str;
-      description = "Public address of Forge. The reverse proxy there must do forward-auth.";
-      example = "https://mtg-forge.example.com/";
+      description = "Public address of Forge. The reverse proxy there must do forward-auth, and send / without a token query to the portal's /forge/ with the player's headers: that page signs them in.";
+      example = "https://forge.mtg.example.com/";
     };
     maxMemory = lib.mkOption { type = lib.types.str; default = "4G"; description = "Cap for the table and a deck test together, about 2 GB each."; };
   };

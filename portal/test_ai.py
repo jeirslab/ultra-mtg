@@ -20,7 +20,7 @@ class Fake:
         path = req.full_url.removeprefix("http://ai")
         assert req.get_header("Remote-user") == "alex"
         if path == "/data/cards.json":
-            out = [{"n": FULL}, {"n": "Forest"}]
+            out = [{"n": FULL}, {"n": "Forest"}, {"n": "Ezuri, Renegade Leader"}]
         elif req.get_method() == "PUT":
             out = self.decks[path] = json.loads(req.data)
             self.puts += 1
@@ -50,7 +50,7 @@ class TestAi(unittest.TestCase):
     def test_sync_only_writes_changes(self):
         fake = Fake()
         table = ai.Table("http://ai", "alex", fake)
-        rows = [(1, "Elves", COD), (2, "empty", "<cockatrice_deck/>")]
+        rows = [(1, "Elves", COD), (2, "empty", "<cockatrice_deck/>"), (3, "custom", COD.replace("Forest", "Late Goblin"))]
         self.assertEqual(ai.sync(table, "alex", rows), 1)
         self.assertEqual(ai.sync(table, "alex", rows), 0)
         self.assertEqual(fake.puts, 1)

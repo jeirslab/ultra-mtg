@@ -60,7 +60,7 @@ class Tables(unittest.TestCase):
         os.makedirs(os.path.dirname(own))
         open(own, "w").close()
         ft.write_decks(self.home, [DECK, DECK], KNOWN)
-        ft.write_decks(self.home, [DECK], KNOWN)
+        ft.write_decks(self.home, [DECK, {**DECK, "main": {"Forest": 98, "Late Goblin": 1}}], KNOWN)
         found = [os.path.relpath(os.path.join(p, f), self.home) for p, _, fs in os.walk(self.home) for f in fs if f.endswith(".dck")]
         self.assertEqual(sorted(found), ["commander/made-in-forge.dck", "commander/players/eve___/0.dck"])
 
@@ -81,6 +81,16 @@ class Tables(unittest.TestCase):
         self.assertTrue(t.stop_if_idle())
         self.assertFalse(t.running())
 
+    def test_an_empty_table_restarts_for_changed_decks(self):
+        t = ft.Table([sys.executable, self.fake, self.home], self.home, self.home, KNOWN, wait=10)
+        self.addCleanup(t.stop)
+        t.open([DECK])
+        until(self, lambda: not t.here)
+        for decks, age, here, run in (([], 0, (), 1), ([], 100, ("#2",), 1), ([DECK], 100, (), 1), ([], 100, (), 2)):
+            t.since, t.here = time.monotonic() - age, set(here)
+            t.open(decks)
+            self.assertEqual(t.run, run, (age, here))
+
     def test_table_that_dies_is_an_error(self):
         t = ft.Table([sys.executable, "-c", "pass"], self.home, self.home, KNOWN, wait=10)
         with self.assertRaises(ft.Refused):
@@ -92,7 +102,7 @@ class Tables(unittest.TestCase):
             f.write("[metadata]\nName=Some Precon\n")
         t = ft.Tests([sys.executable, self.fake], self.home, self.home, KNOWN, [precon])
         for deck, opponents, games in ((DECK, [None], 0), (DECK, [None], 21), (DECK, [None], True), (DECK, [], 1), (DECK, [None] * 4, 1),
-                                       ({**DECK, "commanders": []}, [None], 1)):
+                                       ({**DECK, "commanders": []}, [None], 1), ({**DECK, "side": {"Late Goblin": 1}}, [None], 1)):
             with self.assertRaises(ft.Refused):
                 t.add("ann", deck, opponents, games)
         test = t.add("ann", DECK, [None, DECK], 3)
@@ -124,6 +134,14 @@ class Side(unittest.TestCase):
         with mock.patch.object(forge, "call", return_value={"token": "t&k", "run": 1}) as call:
             self.assertEqual(forge.open_table(self.p, "a"), "https://f/?token=t%26k")
         self.assertEqual([(d["owner"], d["name"]) for d in call.call_args[0][2]["decks"]], [("ann", "Elves")])
+
+    def test_forge_learns_the_name_on_its_own_hostname(self):
+        self.p.store.link("x", "</script>")
+        with mock.patch.object(forge, "call", return_value={"token": "t", "run": 1}):
+            self.assertEqual(forge.enter(self.p, "a", "mtg"), ("https://f/", ""))
+            to, page = forge.enter(self.p, "a", "f")
+            self.assertEqual((to, "'forge.playerName', \"ann\"" in page, '"https://f/?token=t"' in page), ("", True, True))
+            self.assertEqual(forge.enter(self.p, "x", "f")[1].count("</script>"), 1)
 
     def test_what_you_are_doing_now(self):
         def join(i, name): return {"type": "Event_Join", "v": {"player_properties": {"player_id": i, "user_info": {"name": name}}}}
@@ -172,8 +190,9 @@ class Side(unittest.TestCase):
     def test_the_service_answers_over_http(self):
         with self.assertRaises(api.ApiError):
             forge.call({}, "/status")
-        table = ft.Table([], "", "", set())
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), ft.handler(table, ft.Tests([], "", "", set(), [])))
+        known = {"Forest", "Delver of Secrets", "Ezuri, Renegade Leader"}
+        table = ft.Table([], "", "", known)
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), ft.handler(table, ft.Tests([], "", "", known, [])))
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)

@@ -742,9 +742,10 @@ def make_handler(portal: Portal):
                     return self._send(503, page("AI table", note("err", err) + "<p><a href=/#/play>Back</a></p>"))
                 if path in ("/forge", "/forge/") and not post:
                     try:
-                        return self._send(302, location=forge.open_table(portal, who))
+                        to, body = forge.enter(portal, who, self.headers.get("Host", ""))
+                        return self._send(302 if to else 200, body, to)
                     except api.ApiError as ex:
-                        return self._send(ex.code, page("Forge", note("err", str(ex)) + "<p><a href=/#/play>Back</a></p>"))
+                        return self._send(ex.code, page("Forge", note("err", str(ex)) + f"<p><a href='https://{portal.cfg['host']}/#/play'>Back</a></p>"))
                 if path == "/web/session.json" and not post:
                     return self._json(portal.web_session(who))
                 if path == "/web/deck-import" and not post:

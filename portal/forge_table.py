@@ -9,10 +9,11 @@ A small HTTP service on localhost, called by the portal only (forge.py), which h
   GET  /tests/<who>                           that player's latest test, its games so far included
 
 A deck is {owner, name, commanders, main, side} (ai.py's cod_to_deck plus the owner). Forge lists the decks on its
-disk to every player at the table, and reads them only when it starts. So the table stops once nobody has been
-connected for a while, which also frees its memory and a host's seat that was left behind; the next /open starts
-it with everyone's current decks. Decks go in one folder per owner, rewritten at each start; a deck made in Forge
-itself lives outside those folders and stays.
+disk to every player at the table, and reads them only when it starts. So /open restarts an empty table when decks
+changed, and the table stops once nobody has been connected for a while, which also frees its memory and a host's
+seat that was left behind. Decks go in one folder per owner, rewritten at each start; a deck made in Forge
+itself lives outside those folders and stays. A deck with a card Forge has no rules for (a custom card, or one too
+new) is left out whole: without the card it would be a different deck.
 
 Run: forge_table.py <forge dir> <java> <state dir> <port> <table port>
 """
@@ -33,6 +34,7 @@ import zipfile
 
 IDLE = 30 * 60       # seconds with nobody connected before the table stops
 START_WAIT = 90
+ARRIVE = 60          # seconds whoever opened the table has to connect before an empty one may be restarted
 GAME_CAP = 300       # seconds before Forge calls a test game a draw
 MAX_GAMES = 20
 MAX_OPPONENTS = 3
@@ -66,13 +68,23 @@ def line(text) -> str:
     return " ".join(str(text).split())
 
 
+def forge_name(card: str, known: set):
+    """The name Forge has this card under, or None."""
+    return next((n for n in (card, card.split(" // ")[0]) if n in known), None)
+
+
+def unknown(deck: dict, known: set) -> list:
+    """The deck's cards that Forge has no rules for."""
+    return sorted({c for c in map(line, [*deck["commanders"], *deck["main"], *deck["side"]]) if not forge_name(c, known)})
+
+
 def dck(deck: dict, known: set) -> str:
     """A deck as Forge's .dck text. Cockatrice may name a two-faced card by both faces, Forge by the front one."""
     out = ["[metadata]", "Name=" + line(deck["name"])]
     for section, cards in (("Commander", {c: 1 for c in deck["commanders"]}), ("Main", deck["main"]), ("Sideboard", deck["side"])):
         if cards:
             out.append(f"[{section}]")
-            out += [f"{int(q)} {c if c in known else c.split(' // ')[0]}" for c, q in ((line(c), q) for c, q in cards.items())]
+            out += [f"{int(q)} {forge_name(line(c), known)}" for c, q in cards.items()]
     return "\n".join(out) + "\n"
 
 
@@ -82,6 +94,8 @@ def write_decks(folder: str, decks: list, known: set) -> None:
     for path in kinds.values():
         shutil.rmtree(path, ignore_errors=True)
     for i, deck in enumerate(decks):
+        if unknown(deck, known):
+            continue
         owner = re.sub(r"[^\w-]", "_", str(deck["owner"]))
         path = os.path.join(kinds["commander" if deck["commanders"] else "constructed"], owner)
         os.makedirs(path, exist_ok=True)
@@ -95,14 +109,17 @@ class Table:
     def __init__(self, command: list, cwd: str, home: str, known: set, idle: float = IDLE, wait: float = START_WAIT):
         self.command, self.cwd, self.home, self.known, self.idle, self.wait = command, cwd, home, known, idle, wait
         self.lock, self.proc, self.here, self.since, self.up = threading.Lock(), None, set(), 0.0, threading.Event()
-        self.run = 0
+        self.run, self.decks = 0, None
 
     def running(self) -> bool:
         return self.proc is not None and self.proc.poll() is None
 
     def open(self, decks: list) -> str:
         with self.lock:
+            if self.running() and not self.here and decks != self.decks and time.monotonic() - self.since > ARRIVE:
+                self._end()
             if not self.running():
+                self.decks = decks
                 write_decks(os.path.join(self.home, ".forge", "decks"), decks, self.known)
                 self.here, self.up, self.run = set(), threading.Event(), self.run + 1
                 self.proc = subprocess.Popen(self.command, cwd=self.cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
@@ -128,16 +145,19 @@ class Table:
         proc.wait()  # the output closes just before the process is gone
         up.set()  # it ended: whoever waits for it looks again
 
+    def _end(self) -> None:
+        if self.running():
+            self.proc.terminate()
+            try:
+                self.proc.wait(20)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+                self.proc.wait()
+        self.here = set()
+
     def stop(self) -> None:
         with self.lock:
-            if self.running():
-                self.proc.terminate()
-                try:
-                    self.proc.wait(20)
-                except subprocess.TimeoutExpired:
-                    self.proc.kill()
-                    self.proc.wait()
-            self.here = set()
+            self._end()
 
     def stop_if_idle(self) -> bool:
         if self.running() and not self.here and time.monotonic() - self.since > self.idle:
@@ -160,6 +180,9 @@ class Tests:
             raise Refused(f"Choose 1 to {MAX_OPPONENTS} opponents.")
         if not all(d is None or d["commanders"] for d in [deck, *opponents]) or deck is None:
             raise Refused("Only Commander decks can be tested, and each needs its commander marked.")
+        for d in [deck, *opponents]:
+            if d and (cards := unknown(d, self.known)):
+                raise Refused(f"Forge has no rules for {', '.join(cards[:5])}, so it cannot play {line(d['name'])}.")
         with self.lock:
             if self.latest.get(who, {}).get("state") in ("waiting", "running"):
                 raise Refused("Your last test is still going. Wait for it to finish.")
