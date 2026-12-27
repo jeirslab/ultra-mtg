@@ -20,6 +20,7 @@ worked answers {"message": text}. portal.py has already checked sign-in and, for
   /api/proxies...            proxy sheets (proxies.py)
   /api/groups...             friend groups and their feed (friends.py)
   /api/bots, /api/bot/order  the bot players (bots.py)
+  /api/bans                  admins: GET, POST {name, minutes, reason}, DELETE {name} (bans.py)
 """
 import hashlib
 import json
@@ -32,6 +33,7 @@ import xml.etree.ElementTree as ET
 from typing import NamedTuple
 
 import ai
+import bans
 import bots
 import cards_api
 import custom_cards
@@ -124,6 +126,7 @@ def post_avatar(r: Req) -> dict:
 
 def get_me(r: Req) -> dict:
     p, c = r.portal, r.portal.cfg
+    p.store.see_admin(r.who, r.is_admin)  # Authentik's groups are only known for who is asking (bans.py)
     base = f"https://{c.get('host', '')}"
     return {"user": r.who, "name": r.display or r.who, "isAdmin": r.is_admin, "avatar": avatar_url(p, r.who),
             "cockatrice": p.store.link_of(r.who), "suggestedName": p.suggested_name(r.who),
@@ -297,6 +300,9 @@ ROUTES = [
     ("PUT", r"proxies/(\d{1,10}|custom|paste)", proxies.put_sheet, MAX_BODY),
     ("POST", r"proxies/(\d{1,10}|custom|paste)/add", proxies.post_add, MAX_BODY),
     ("POST", r"proxies/(\d{1,10}|custom|paste)/order", proxies.post_order, MAX_BODY),
+    ("GET", r"bans", bans.get_bans, 0),
+    ("POST", r"bans", bans.post_ban, MAX_BODY),
+    ("DELETE", r"bans", bans.delete_ban, MAX_BODY),
     ("GET", r"bots", bots.get_bots, 0),
     ("POST", r"bots/([A-Za-z0-9_.-]{3,35})", bots.post_bot, MAX_BODY),
     ("POST", r"bot/order", bots.post_order, MAX_BODY),

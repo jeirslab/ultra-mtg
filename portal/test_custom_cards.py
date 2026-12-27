@@ -21,6 +21,9 @@ class SqliteStore:
     def __init__(self):
         self.db = sqlite3.connect(":memory:", check_same_thread=False)
         cc.migrate(self)
+        self.db.execute("CREATE TABLE ai_seats (authentik_user TEXT, cockatrice_name TEXT)")  # the portal's ban check
+
+    def link_of(self, who): return None
 
     def _q(self, _db, sql, args=()):
         cur = self.db.execute(sql.replace("%s", "?"), args)

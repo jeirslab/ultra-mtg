@@ -46,6 +46,11 @@ def is_seat(store, name: str) -> bool:
     return bool(rows)
 
 
+def seat_owner(store, name: str):
+    _, rows = store._q("ultra_mtg", "SELECT authentik_user FROM ai_seats WHERE cockatrice_name=%s", (name,))
+    return rows[0][0] if rows else None
+
+
 def userinfo(url: str, token: str) -> dict:
     """Authentik's answer for this access token; PluginError 401 when it is not a live token."""
     req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}", "Accept": "application/json"})
@@ -118,6 +123,9 @@ def handle(portal, method: str, path: str, authorization: str) -> tuple:
         if (method, path) not in (("GET", "/plugin/whoami"), ("POST", "/plugin/seat")):
             raise PluginError(404, "No such endpoint.")
         who, display = player(portal.cfg, authorization)
+        import bans  # imports this module
+        if ban := bans.of_player(portal, who):
+            raise PluginError(403, f"You are banned: {ban['reason']}")
         out = describe(portal, who, display) if method == "GET" else post_seat(portal, who, display)
         return 200, json.dumps(out).encode(), "application/json"
     except PluginError as ex:

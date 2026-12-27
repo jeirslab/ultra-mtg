@@ -20,6 +20,8 @@ class FakeStore:
         self.settings = {}  # (authentik user, key) -> value
         self.decks_ = {}   # cockatrice name -> [(id, name, uploaded, .cod, from Moxfield)]
 
+    def see_admin(self, who, is_admin): pass
+    def ban_of(self, name): return None
     def decks(self, who): return self.decks_.get(self.links.get(who), [])
     def _q(self, db, sql, args=()): return 0, []  # plugin.py's ai_seats: none here
 

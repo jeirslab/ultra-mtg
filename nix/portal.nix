@@ -19,6 +19,7 @@ runCommand "ultra-mtg-portal" { nativeBuildInputs = [ makeWrapper ]; meta.mainPr
   cp ${../portal/moxfield.py} $out/share/ultra-mtg/moxfield.py
   cp ${../portal/ai.py} $out/share/ultra-mtg/ai.py
   cp ${../portal/bots.py} $out/share/ultra-mtg/bots.py
+  cp ${../portal/bans.py} $out/share/ultra-mtg/bans.py
   cp ${../portal/plugin.py} $out/share/ultra-mtg/plugin.py
   cp ${../portal/sync.py} $out/share/ultra-mtg/sync.py
   makeWrapper ${py}/bin/python3 $out/bin/ultra-mtg-portal --add-flags "-I $out/share/ultra-mtg/portal.py" --set ULTRA_MTG_FONTS ${dejavu_fonts}/share/fonts/truetype

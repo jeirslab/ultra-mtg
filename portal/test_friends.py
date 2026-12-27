@@ -27,6 +27,7 @@ class SqlStore(test_portal.FakeStore):
         self.db.executescript(
             "CREATE TABLE cockatrice_users (id INTEGER PRIMARY KEY, name TEXT);"
             "CREATE TABLE cockatrice_decklist_files (id INTEGER, id_user INTEGER, name TEXT, upload_time TEXT, content TEXT);"
+            "CREATE TABLE ai_seats (authentik_user TEXT, cockatrice_name TEXT);"  # the portal's ban check
             "CREATE TABLE cockatrice_games (id INTEGER, descr TEXT, game_types TEXT, time_started TEXT, time_finished TEXT);"
             "CREATE TABLE cockatrice_games_players (id_game INTEGER, player_name TEXT);"
             "CREATE TABLE custom_cards (id TEXT, owner TEXT, name TEXT, set_code TEXT DEFAULT 'CSTM', mana_cost TEXT DEFAULT '2W',"

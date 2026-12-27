@@ -283,7 +283,7 @@ function viewSettings() {
     <div class="stack"><section class="card"><h2>Your AI accounts</h2><p class="preview-note">Preview: nothing is connected yet.</p><ul class="list">${Object.entries(D.conn).map(([n, on]) => `<li><span><b>${n}</b><span class="small ${on ? "tag" : "muted"}">${on ? "Connected" : "Not connected"}</span></span><button type="button" class="small ghost" data-say="connecting ${n} comes later">Connect</button></li>`).join("")}</ul></section>
     <section class="card" id="groups"><h2>Friend groups</h2><p role="status">Loading&hellip;</p></section>
     <section class="card"><h2>Chat tools</h2><p class="small">Connect Claude, Codex or Grok to the deck-building tools: <a href="#/help/chat">setup in Help</a>.</p></section>
-    ${ME.isAdmin ? `<section class="card"><h2>Admin</h2><p><a href="/admin">Manage accounts</a> &middot; <a href="#/bots">Bots</a></p></section>` : ""}</div></div>`;
+    ${ME.isAdmin ? `<section class="card"><h2>Admin</h2><p><a href="/admin">Manage accounts</a> &middot; <a href="#/bots">Bots</a> &middot; <a href="#/bans">Bans</a></p></section>` : ""}</div></div>`;
   const again = async message => { await loadMe(); route(); toast(message); };
   wire(); const act = main.onclick;
   main.onclick = e => {
@@ -336,9 +336,31 @@ async function viewBots() {
   };
 }
 
+async function viewBans() {
+  const mine = turn;
+  main.innerHTML = `<h1>Bans</h1><p role="status">Loading&hellip;</p>`;
+  const { bans, players } = await api("bans");
+  if (mine !== turn) return;
+  const day = s => new Date(s * 1000).toLocaleString();
+  main.innerHTML = `<h1>Bans</h1><p class="lead">A banned player is disconnected, cannot log in to the server and sees only why in the portal.</p><div class="work even">
+    <section class="card"><h2>Ban a player</h2><form><label for="bn">Player</label><select id="bn" name="name" required><option value="">Choose&hellip;</option>${players.map(p => `<option>${esc(p)}</option>`).join("")}</select>
+      <label for="bt">For</label><select id="bt" name="minutes">${[["60", "1 hour"], ["1440", "1 day"], ["10080", "1 week"], ["43200", "30 days"], ["0", "Permanently"]].map(([m, t]) => `<option value="${m}">${t}</option>`).join("")}</select>
+      <label for="br">Reason (the player sees it)</label><input type="text" id="br" name="reason" maxlength="255" required><button>Ban</button></form></section>
+    <section class="card"><h2>Current bans</h2>${bans.length ? `<ul class="list">${bans.map(b => `<li><span><b>${esc(b.name)}</b><span class="small muted">${b.until ? "until " + esc(day(b.until)) : "permanent"} &middot; by ${esc(b.by)} &middot; ${esc(b.reason)}</span></span><button type="button" class="small ghost" data-lift="${esc(b.name)}" aria-label="Lift the ban on ${esc(b.name)}">Lift</button></li>`).join("")}</ul>` : `<p class="muted">Nobody is banned.</p>`}</section></div>`;
+  const done = r => { toast(r.message); route(); }, failed = ex => toast(ex.message);
+  main.onsubmit = e => {
+    e.preventDefault(); const f = e.target.elements;
+    if (confirm(`Ban ${f.name.value}?`)) api("bans", "POST", { name: f.name.value, minutes: +f.minutes.value, reason: f.reason.value }).then(done, failed);
+  };
+  main.onclick = e => {
+    const name = e.target.closest("[data-lift]")?.dataset.lift;
+    if (name && confirm(`Lift the ban on ${name}?`)) api("bans", "DELETE", { name }).then(done, failed);
+  };
+}
+
 /* ── router ── */
-const VIEWS = { home: viewHome, play: viewPlay, decks: viewDecks, custom: viewEditor, collection: viewCollection, community: viewCommunity, proxies: viewProxies, help: viewHelp, settings: viewSettings, join: viewJoin, bots: viewBots };
-const TITLES = { home: "Home", play: "Play", decks: "Decks", custom: "Card editor", collection: "My collection", community: "Community cards", proxies: "Proxies", help: "Help", settings: "Settings", join: "Join a group", bots: "Bots" };
+const VIEWS = { home: viewHome, play: viewPlay, decks: viewDecks, custom: viewEditor, collection: viewCollection, community: viewCommunity, proxies: viewProxies, help: viewHelp, settings: viewSettings, join: viewJoin, bots: viewBots, bans: viewBans };
+const TITLES = { home: "Home", play: "Play", decks: "Decks", custom: "Card editor", collection: "My collection", community: "Community cards", proxies: "Proxies", help: "Help", settings: "Settings", join: "Join a group", bots: "Bots", bans: "Bans" };
 async function route() {
   const [first, arg] = location.hash.slice(2).split("/");
   const v = Object.hasOwn(VIEWS, first) ? first : "home";

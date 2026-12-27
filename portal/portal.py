@@ -223,6 +223,33 @@ class Store:
         sync.migrate(self)
         import bots
         bots.migrate(self)
+        import bans
+        bans.migrate(self)
+
+    def see_admin(self, who, is_admin):
+        self._q("ultra_mtg", "REPLACE INTO seen_admins (authentik_user) VALUES (%s)" if is_admin
+                else "DELETE FROM seen_admins WHERE authentik_user=%s", (who,))
+
+    def is_seen_admin(self, who):
+        return bool(self._q("ultra_mtg", "SELECT 1 FROM seen_admins WHERE authentik_user=%s", (who,))[1])
+
+    # A ban runs while minutes is 0 (permanent) or time_from + minutes is ahead; servatrice reads the same.
+    BANS = ("SELECT user_name, visible_reason, reason, UNIX_TIMESTAMP(time_from), minutes FROM cockatrice_bans"
+            " WHERE (minutes=0 OR time_from + INTERVAL minutes MINUTE > NOW())")
+
+    def _bans(self, more="", args=()):
+        return [{"name": n, "reason": why, "by": by, "since": int(since),
+                 "until": int(since) + minutes * 60 if minutes else None}
+                for n, why, by, since, minutes in self._q("servatrice", self.BANS + more, args)[1]]
+
+    def bans(self):
+        return self._bans(" AND user_name<>'' ORDER BY time_from DESC LIMIT 500")
+
+    def ban_of(self, name):
+        return next(iter(self._bans(" AND user_name=%s ORDER BY time_from DESC LIMIT 1", (name,))), None)
+
+    def lift_ban(self, name):
+        self._q("servatrice", "DELETE FROM cockatrice_bans WHERE user_name=%s", (name,))
 
     def settings_of(self, who):
         return dict(self._q("ultra_mtg", "SELECT k, v FROM settings WHERE authentik_user=%s", (who,))[1])
@@ -379,6 +406,12 @@ def note(kind: str, text: str) -> str:
     return f"<div class='msg {kind}' id=say role=status>{html.escape(text)}</div>" if text else ""
 
 
+def banned_page(ban: dict) -> str:
+    until = (time.strftime("until %Y-%m-%d %H:%M UTC", time.gmtime(ban["until"])) if ban["until"] else "permanently")
+    return page("Banned", f"<h1>You are banned</h1><p class=lead>You are banned {until}.</p>"
+                          f"<p>Reason: {html.escape(ban['reason'])}</p>")
+
+
 class Portal:
     moxfield = None  # moxfield.Hub, set in main()
 
@@ -472,16 +505,16 @@ class Portal:
                 ask = f' data-confirm="{ask} {n}?"' if ask else ""
                 return (f"<form class=inline method=post action=/admin><input type=hidden name=action value={action}>"
                         f"<input type=hidden name=name value='{n}'><button class=plain{ask}>{label}</button></form> ")
-            tags = ("<span class=tag>admin</span> " if adm else "") + ("" if active else "<span class='tag off'>banned</span>")
+            tags = ("<span class=tag>admin</span> " if adm else "") + ("" if active else "<span class='tag off'>disabled</span>")
             rows += (f"<tr><td>{n}</td><td>{e(owner or '')}</td><td>{tags}</td><td>{e(str(reg))}</td><td>"
                      + (btn("demote", "unadmin") if adm else btn("promote", "make admin"))
-                     + (btn("unban", "unban") if not active else btn("ban", "ban", "Ban"))
+                     + (btn("unban", "enable") if not active else btn("ban", "disable", "Disable"))
                      + btn("delete", "delete", "Delete the account")
                      + f"<form class=inline method=post action=/admin><input type=hidden name=action value=setpw>"
                        f"<input type=hidden name=name value='{n}'><input type=password name=password placeholder='new password' aria-label='New password for {n}' "
                        f"autocomplete=new-password required> <button class=plain>set password</button></form></td></tr>")
         return page("Cockatrice admin",
-                    f"<h1>Cockatrice accounts</h1><p class=lead>Signed in as {e(who)}.</p>{msg}"
+                    f"<h1>Cockatrice accounts</h1><p class=lead>Signed in as {e(who)}. <a href='/#/bans'>Ban a player</a></p>{msg}"
                     "<section class='card wide'><div data-filter='.wide tr+tr' data-placeholder='Find a player'></div><table>"
                     "<tr><th>Cockatrice</th><th>Authentik</th><th>Flags</th><th>Registered</th><th>Actions</th></tr>"
                     f"{rows}</table></section>")
@@ -498,7 +531,7 @@ class Portal:
             n = self.store.set_hash(name, compute_hash(pw, gen_salt()))
             return ("ok", f"Password for {name} set.") if n else ("err", f"No account {name}.")
         flags = {"promote": ("admin", 1, "is now an admin"), "demote": ("admin", 0, "is no longer an admin"),
-                 "ban": ("active", 0, "is banned"), "unban": ("active", 1, "is unbanned")}
+                 "ban": ("active", 0, "is disabled"), "unban": ("active", 1, "is enabled")}
         if action in flags:
             col, val, verb = flags[action]
             n = self.store.set_flag(name, col, val)
@@ -624,6 +657,14 @@ def make_handler(portal: Portal):
                          or self.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none")):
                 return self._send(403, page("Forbidden", "<p>Cross-site request refused.</p>"))
             is_admin = bool(groups & portal.admin_groups)
+            # A banned player gets one page, whatever they ask for. Admins stay in, so they can lift it.
+            import bans
+            if not is_admin and (ban := bans.of_player(portal, who)):
+                if path.startswith("/api/"):
+                    return self._json({"error": f"You are banned: {ban['reason']}"}, 403)
+                if path.startswith("/static/") and not post:
+                    return self._static(path.removeprefix("/static/"))
+                return self._send(403, banned_page(ban))
             if path.startswith("/api/"):
                 return self._bytes(*api.handle(self, portal, method, who, display, email, is_admin))
             if method not in ("GET", "POST"):

@@ -202,6 +202,7 @@ in
           name = "ultra-mtg-portal";
           ensurePermissions = {
             "servatrice.cockatrice_users" = "SELECT, INSERT, UPDATE, DELETE";
+            "servatrice.cockatrice_bans" = "SELECT, DELETE"; # portal/bans.py; servatrice writes them
             "ultra_mtg.*" = "ALL PRIVILEGES";
           };
         }
