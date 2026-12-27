@@ -11,6 +11,7 @@ from unittest import mock
 import api
 import forge
 import forge_table as ft
+import now
 import portal
 from test_ai import COD
 from test_portal import CFG, FakeStore
@@ -120,9 +121,41 @@ class Side(unittest.TestCase):
         return api.Req(self.p, who, "", "", False, {}, body)
 
     def test_open_sends_everyones_decks_but_the_bots(self):
-        with mock.patch.object(forge, "call", return_value={"token": "t&k"}) as call:
+        with mock.patch.object(forge, "call", return_value={"token": "t&k", "run": 1}) as call:
             self.assertEqual(forge.open_table(self.p, "a"), "https://f/?token=t%26k")
         self.assertEqual([(d["owner"], d["name"]) for d in call.call_args[0][2]["decks"]], [("ann", "Elves")])
+
+    def test_what_you_are_doing_now(self):
+        def join(i, name): return {"type": "Event_Join", "v": {"player_properties": {"player_id": i, "user_info": {"name": name}}}}
+        with tempfile.TemporaryDirectory() as d:
+            self.p.cfg["matchDir"] = d
+            log = os.path.join(d, "7.jsonl")
+
+            def write(*events):
+                with open(log, "a") as f:
+                    f.write("".join(json.dumps({"events": [e]}) + "\n" for e in events) + '{"events":[{"type":"Event_Join')
+                    f.write("\n")
+            answer = {"running": True, "players": 2, "run": 3, "test": {"state": "running", "deck": "Elves", "games": 5, "results": [1, 2]}}
+
+            def texts():
+                with mock.patch.object(forge, "call", return_value=answer):
+                    return [n["text"] for n in now.get_now(self.req())["now"]]
+            self.assertEqual(texts(), ["Testing Elves: game 3 of 5"])
+            self.p.forge_runs["a"] = 3
+            answer["test"] = None
+            self.assertEqual(texts(), ["At the Forge table, 2 connected"])
+            answer["run"] = 4
+            self.assertEqual(texts(), [], "that was an earlier table")
+            write(join(0, "ann"))
+            self.assertEqual(texts(), ["In a Cockatrice game, waiting for players"])
+            write(join(1, "bob"))
+            self.assertEqual(texts(), ["In a Cockatrice game with bob"])
+            write({"type": "Event_Leave", "player_id": 1, "v": {}})
+            self.assertEqual(texts(), ["In a Cockatrice game, waiting for players"])
+            os.utime(log, (1, 1))
+            self.assertEqual(texts(), [], "a log nobody wrote to for long")
+            write({"type": "Event_GameClosed", "v": {}})
+            self.assertEqual(texts(), [])
 
     def test_only_your_own_decks_are_tested(self):
         with mock.patch.object(forge, "call", return_value={}) as call:
@@ -145,7 +178,7 @@ class Side(unittest.TestCase):
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
         self.p.cfg["forgeApi"] = f"http://127.0.0.1:{server.server_port}"
-        self.assertEqual(forge.get_forge(self.req()), {"running": False, "players": 0, "test": None})
+        self.assertEqual(forge.get_forge(self.req()), {"running": False, "players": 0, "run": 0, "test": None})
         with self.assertRaises(api.ApiError) as e:
             forge.post_test(self.req(deck=1, opponents=[None], games=99))
         self.assertEqual((e.exception.code, str(e.exception)), (400, "Choose 1 to 20 games."))

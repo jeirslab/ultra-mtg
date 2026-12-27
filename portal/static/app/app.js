@@ -75,3 +75,29 @@ async function loadMe() {
   a.style.backgroundImage = ME.avatar ? `url("${ME.avatar}")` : "";
   a.textContent = ME.avatar ? "" : ME.name.slice(0, 2);
 }
+
+/* ── games open in a tab of their own ── */
+// One named tab per app: a second click brings that tab back instead of reloading the game in it.
+document.addEventListener("click", e => {
+  const a = e.target.closest('a[href^="/web/"], a[href^="/ai/"], a[href^="/forge/"]');
+  if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  const path = a.getAttribute("href"), deck = path.includes("#");
+  const tab = deck ? null : window.open("", "ultra-" + path.split("/")[1]);
+  if (!tab) { a.target = "_blank"; return; }                     // a deck link, or a blocked pop-up: the browser opens it itself
+  e.preventDefault();
+  let fresh = false;
+  try { fresh = tab.location.href === "about:blank"; } catch { /* the app is open there, on its own hostname */ }
+  if (fresh) { tab.document.body.textContent = "Opening\u2026"; tab.location = new URL(path, location.href).href; }
+  tab.focus();
+});
+
+/* ── what you are doing right now, under the header ── */
+async function showNow() {
+  if (document.hidden) return;
+  const now = await api("now").then(d => d.now, () => null);
+  if (!now) return;                                             // a missed answer keeps the last one on screen
+  const html = now.map(n => `<span class="now-item"><i aria-hidden="true"></i>${esc(n.text)}${n.href ? ` <a href="${esc(n.href)}">${esc(n.link)}</a>` : ""}</span>`).join("");
+  const bar = $("#now");
+  if (bar.dataset.html !== html) { bar.dataset.html = html; bar.innerHTML = html; bar.hidden = !html; }
+}
+addEventListener("focus", showNow);

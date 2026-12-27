@@ -2,9 +2,9 @@
 
 A small HTTP service on localhost, called by the portal only (forge.py), which has already checked who is asking:
 
-  POST /open   {decks}                        start Forge if it is not running; {token} for the link into it
+  POST /open   {decks}                        start Forge if it is not running; {token, run}, the token for the link into it
   POST /stop                                  end the table (and any game on it)
-  GET  /status                                {running, players}
+  GET  /status                                {running, players, run}; run counts the starts
   POST /tests  {who, deck, opponents, games}  queue a test; an opponent null is a random Commander precon
   GET  /tests/<who>                           that player's latest test, its games so far included
 
@@ -95,6 +95,7 @@ class Table:
     def __init__(self, command: list, cwd: str, home: str, known: set, idle: float = IDLE, wait: float = START_WAIT):
         self.command, self.cwd, self.home, self.known, self.idle, self.wait = command, cwd, home, known, idle, wait
         self.lock, self.proc, self.here, self.since, self.up = threading.Lock(), None, set(), 0.0, threading.Event()
+        self.run = 0
 
     def running(self) -> bool:
         return self.proc is not None and self.proc.poll() is None
@@ -103,7 +104,7 @@ class Table:
         with self.lock:
             if not self.running():
                 write_decks(os.path.join(self.home, ".forge", "decks"), decks, self.known)
-                self.here, self.up = set(), threading.Event()
+                self.here, self.up, self.run = set(), threading.Event(), self.run + 1
                 self.proc = subprocess.Popen(self.command, cwd=self.cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                              stderr=subprocess.STDOUT, text=True, errors="replace")
                 threading.Thread(target=self._read, args=(self.proc, self.here, self.up), daemon=True).start()
@@ -234,7 +235,7 @@ def handler(table: Table, tests: Tests):
 
         def do_GET(self):
             if self.path == "/status":
-                return self._answer(lambda: {"running": table.running(), "players": len(table.here)})
+                return self._answer(lambda: {"running": table.running(), "players": len(table.here), "run": table.run})
             if self.path.startswith("/tests/"):
                 return self._answer(lambda: {"test": tests.latest.get(urllib.parse.unquote(self.path.removeprefix("/tests/")))})
             self.send_error(404)
@@ -245,7 +246,7 @@ def handler(table: Table, tests: Tests):
                 return self.send_error(413)
             data = self.rfile.read(n)
             if self.path == "/open":
-                return self._answer(lambda: {"token": table.open(json.loads(data)["decks"])})
+                return self._answer(lambda: {"token": table.open(json.loads(data)["decks"]), "run": table.run})
             if self.path == "/stop":
                 return self._answer(lambda: table.stop() or {})
             if self.path == "/tests":

@@ -72,6 +72,7 @@ let
     cardMaker = if cfg.cardMaker.enable then { inherit (cfg.cardMaker) llmUrl llmModel comfyUrl; } else null;
     cardChat = if cfg.cardChat.enable then { inherit (cfg.cardChat) url model; } else null;
     webDir = cfg.webatrice;
+    matchDir = "/var/lib/servatrice/matches";
     playHost = cfg.playHost;
     lanHost = cfg.lanHost;
     pluginUserinfoUrl = cfg.portal.plugin.userinfoUrl;

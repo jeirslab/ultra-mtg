@@ -20,6 +20,7 @@ worked answers {"message": text}. portal.py has already checked sign-in and, for
   /api/proxies...            proxy sheets (proxies.py)
   /api/groups...             friend groups and their feed (friends.py)
   /api/bots, /api/bot/order  the bot players (bots.py)
+  /api/now                   what the player is doing right now (now.py)
   /api/forge...              the Forge table and deck tests (forge.py)
   /api/bans                  admins: GET, POST {name, minutes, reason}, DELETE {name} (bans.py)
 """
@@ -268,6 +269,7 @@ def get_deck(r: Req, deck_id: str) -> dict:
 
 # (method, path after /api/, function, largest body)
 import forge  # noqa: E402 - it needs ApiError
+import now  # noqa: E402
 
 ROUTES = [
     ("GET", r"me", get_me, 0),
@@ -309,6 +311,7 @@ ROUTES = [
     ("GET", r"bots", bots.get_bots, 0),
     ("POST", r"bots/([A-Za-z0-9_.-]{3,35})", bots.post_bot, MAX_BODY),
     ("POST", r"bot/order", bots.post_order, MAX_BODY),
+    ("GET", r"now", now.get_now, 0),
     ("GET", r"forge", forge.get_forge, 0),
     ("POST", r"forge/stop", forge.post_stop, MAX_BODY),
     ("POST", r"forge/tests", forge.post_test, MAX_BODY),

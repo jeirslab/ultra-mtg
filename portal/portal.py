@@ -385,7 +385,7 @@ STATIC_DIR = os.path.join(os.path.dirname(os.path.realpath(__file__)), "static")
 STATIC = {"portal.css": "text/css; charset=utf-8", "portal.js": "text/javascript; charset=utf-8",
           "font.css": "text/css; charset=utf-8", "OFL.txt": "text/plain; charset=utf-8"}
 FOLDER_TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
-                ".svg": "image/svg+xml", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8"}
+                ".svg": "image/svg+xml", ".webp": "image/webp", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8"}
 NAV = [("/", "Home", ""), ("/#/play", "Play", ""), ("/#/decks", "Decks", ""), ("/custom", "Custom cards", "Custom cards"),
        ("/proxies", "Proxies", "Proxy printing"), ("/card-maker", "Card maker", "AI card maker"), ("/#/help", "Help", "")]
 # Browsers that opened Webatrice while card art picks existed have a service worker registered; this retires it.
@@ -426,6 +426,7 @@ class Portal:
 
     def __init__(self, store, cfg: dict):
         self.store, self.cfg = store, cfg
+        self.forge_runs = {}  # player -> the Forge table they opened last (forge.py)
         self.admin_groups = set(cfg.get("adminGroups", []))
         self.custom = custom_cards.CustomCards(store, cfg)
         self.maker = card_maker.CardMaker(self.custom, cfg)

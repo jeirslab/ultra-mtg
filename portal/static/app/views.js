@@ -93,15 +93,18 @@ async function viewHome() {
   await show();
 }
 
+// [link, picture, name, one line, switched on, shown when it is not]
+const tile = ([href, img, name, text, on = true, off = "Not switched on here"]) => `<li><${on ? `a href="${href}"` : "div"} class="tile" style="--img:url('/app/img/${img}.webp')"><span class="tile-in"><b>${name}</b><span>${on ? text : off}</span></span></${on ? "a" : "div"}></li>`;
 function viewPlay() {
-  const off = `<p class="muted small">Not switched on here.</p>`;
-  main.innerHTML = `<h1>Play</h1><p class="lead">Three ways to play in the browser, or bring the desktop app.</p>
-    ${ME.cockatrice ? "" : `<p class="msg err">You need a Cockatrice account first: <a href="#/settings">make one in settings</a>.</p>`}<div class="three">
-    <section class="card"><h2>Webatrice</h2><p>Play your friends the Cockatrice way: you move the cards and agree on the rules yourselves.</p><a class="button" href="/web/">Play people</a></section>
-    <section class="card"><h2>Forge</h2><p>Play your friends or the computer, with the rules done for you. Works well on a phone. There is one shared table.</p>${ME.forge ? `<p class="small muted" id="fg-now" role="status"></p><a class="button" href="/forge/">Open Forge</a> <button type="button" class="ghost" id="fg-stop" hidden>Close the table</button><p class="small muted">The first start takes about 15 seconds. Everyone at the table can see the group's decks.</p>` : off}</section>
-    <section class="card"><h2>Grimorio</h2><p>A deck workshop: build and tune a deck, and play it alone against the computer.</p>${ME.ai ? `<a class="button" href="/ai/">Open Grimorio</a>` : off}</section>
-    <section class="card"><h2>Desktop Cockatrice</h2><p>Prefer the classic app? Set it up once and connect to this server.</p><a class="button plain" href="#/help">Setup steps</a></section></div>
-    ${ME.forge ? `<section class="card" id="fg-test" style="margin-top:1.25rem"><h2>Test a deck</h2><p>The computer plays your Commander deck against others and counts the wins. It plays simply, so read the result as a hint.</p><div id="fg-form"></div><div id="fg-result" aria-live="polite"></div></section>` : ""}`;
+  main.innerHTML = `<h1>Play</h1><p class="lead">Each game opens in its own tab, so this page stays here.</p>
+    ${ME.cockatrice ? "" : `<p class="msg err">You need a Cockatrice account first: <a href="#/settings">make one in settings</a>.</p>`}<ul class="tiles">${[
+      ["/web/", "webatrice", "Webatrice", "Play friends the Cockatrice way: you move the cards and agree on the rules."],
+      ["/forge/", "forge", "Forge", "Play friends or the computer with the rules done for you. Good on a phone.", ME.forge],
+      ["/ai/", "grimorio", "Grimorio", "Build and tune a deck, then play it alone against the computer.", ME.ai],
+      ["#/connect", "ai", "Connect your AI", "Let Claude, ChatGPT or Grok help you build and test decks."],
+      ["#/help", "cockatrice", "Desktop Cockatrice", "Prefer the classic app? Set it up once and join this server."]].map(tile).join("")}</ul>
+    ${ME.forge ? `<p class="small muted"><span id="fg-now" role="status"></span> Forge has one shared table, takes about 15 seconds to start, and shows everyone at it the group's decks. <button type="button" class="small ghost" id="fg-stop" hidden>Close the table</button></p>
+    <section class="card" id="fg-test"><h2>Test a deck</h2><p>The computer plays your Commander deck against others and counts the wins. It plays simply, so read the result as a hint.</p><div id="fg-form"></div><div id="fg-result" aria-live="polite"></div></section>` : ""}`;
   if (ME.forge) forgeTable().catch(ex => toast(ex.message));
 }
 function forgeResult(t) {
@@ -123,7 +126,7 @@ async function forgeTable() {
   const show = async () => {
     const now = await api("forge");
     if (mine !== turn) return "";
-    $("#fg-now").textContent = !now.running ? "Nobody is playing." : now.players ? `Open now, ${now.players} connected.` : "Open now, nobody connected.";
+    $("#fg-now").textContent = !now.running ? "" : now.players ? `The Forge table is open, ${now.players} connected.` : "The Forge table is open, nobody connected.";
     $("#fg-stop").hidden = !now.running;
     $("#fg-result").innerHTML = forgeResult(now.test);
     const busy = ["waiting", "running"].includes(now.test?.state), go = $("#fg-form button");
@@ -190,7 +193,7 @@ async function viewDecks(key) {
     <div class="dk-bar"><div class="wrap" role="group" aria-label="Deck actions"><a class="button" href="/web/">Playtest</a><a class="button" href="/web/#/deck/${deck.id}">Open deck editor</a><a class="button" href="#/proxies/${deck.id}">Print proxies</a>${deck.source === "moxfield" ? `<button type="button" data-sync-deck="${deck.id}">Sync from Moxfield</button>` : ""}</div></div>
     <div class="wrap">${deck.note ? `<p class="msg err">${esc(deck.note)}</p>` : ""}<div class="head dk-head"><h2>Deck list</h2><div class="dk-opts">${opt("view", "View", [["text", "Text"], ["images", "Images"]])}${opt("group", "Group", [["type", "Type"], ["mv", "Mana value"]])}${opt("sort", "Sort", [["name", "Name"], ["mv", "Mana value"]])}</div></div>
     <div class="dk-body">${lead?.img ? `<figure><img class="pic" src="${esc(lead.img)}" alt="${esc(lead.name)}"><figcaption class="small muted">${lead.commander ? "Commander" : "Cover card"}</figcaption></figure>` : "<figure></figure>"}<div id="dk-list"></div></div>
-    <p class="small muted">Editing happens in Webatrice. To build with your own assistant, see <a href="#/help/chat">Help</a>.</p>
+    <p class="small muted">Editing happens in Webatrice. To build with your own assistant, see <a href="#/connect">Connect your AI</a>.</p>
     ${lists}</div>
     <div class="dk-foot"><div class="wrap"><span>${deck.count} cards</span>${deck.format ? `<span>${esc(deck.format)}</span>` : ""}
       <ul aria-label="Cards by type">${KINDS.slice(0, -1).map(([t, many, d]) => `<li title="${many}">${svg(d)}<span class="vh">${many} </span>${count(main_.filter(c => kindOf(c)[0] === t))}</li>`).join("")}</ul></div></div>`;
@@ -254,24 +257,27 @@ async function syncMoxfield(button) {
   button.disabled = false;
 }
 
-const helpTabs = here => `<nav class="sub" aria-label="Help">${[["#/help", "Desktop setup"], ["#/help/chat", "Connect your chat tools"]].map(([h, t]) => `<a href="${h}" ${h === here ? 'aria-current="page"' : ""}>${t}</a>`).join("")}</nav>`;
+const helpTabs = here => `<nav class="sub" aria-label="Help">${[["#/help", "Desktop setup"], ["#/connect", "Connect your AI"]].map(([h, t]) => `<a href="${h}" ${h === here ? 'aria-current="page"' : ""}>${t}</a>`).join("")}</nav>`;
 let mcpTab = "Claude";
 const mcpSteps = url => ({
   "Claude": ["In Claude, open Settings, then Connectors, then Add custom connector. Paste this address, then sign in.", url],
   "Claude Code": ["Run this once in a terminal, then sign in from /mcp.", `claude mcp add --transport http ultra-mtg ${url}`],
+  "ChatGPT": ["In ChatGPT on the web, open Settings, then Apps and connectors, turn on developer mode, then create a connector with this address and sign in.", url],
   "Codex": ["Run this once in a terminal, then follow the sign-in link.", `codex mcp add ultra-mtg --url ${url}`],
   "Grok": ["In Grok, add a custom connector and paste this address.", url],
 });
-function viewChatHelp() {
+function viewConnect() {
   const steps = mcpSteps(ME.mcpUrl);
-  main.innerHTML = helpTabs("#/help/chat") + `<h1>Connect your chat tools</h1><p class="lead">Advanced, and optional: give your own assistant the ultra-mtg deck-building tools (MCP): card search, rules, combos and Moxfield decks, and it knows your Cockatrice and Moxfield names.${ME.forge ? " It can also have the computer test your saved Commander decks." : ""}</p>
-    <section class="card" style="max-width:44rem"><div class="seg" role="group" aria-label="Assistant">${Object.keys(steps).map(k => `<button type="button" data-mcp="${k}" aria-pressed="${mcpTab === k}">${k}</button>`).join("")}</div>
-    <p style="margin-top:.75rem">${steps[mcpTab][0]}</p>${copyLine(steps[mcpTab][1])}</section>`;
+  main.innerHTML = helpTabs("#/connect") + `<h1>Connect your AI</h1><p class="lead">Use your own subscription with this server.</p><div class="work even">
+    <section class="card"><h2>Your chat app</h2><p>It looks up cards, rules and combos, reads your Moxfield decks${ME.forge ? ", and has the computer test your saved Commander decks" : ""}. It cannot see or touch a game.</p>
+      <div class="seg" role="group" aria-label="Assistant">${Object.keys(steps).map(k => `<button type="button" data-mcp="${k}" aria-pressed="${mcpTab === k}">${k}</button>`).join("")}</div>
+      <p style="margin-top:.75rem">${steps[mcpTab][0]}</p>${copyLine(steps[mcpTab][1])}</section>
+    </div>`;
   wire(); const copy = main.onclick;
-  main.onclick = e => { const k = e.target.closest("button")?.dataset.mcp; if (k) { mcpTab = k; viewChatHelp(); return $(`[data-mcp="${k}"]`).focus(); } copy(e); };
+  main.onclick = e => { const k = e.target.closest("button")?.dataset.mcp; if (k) { mcpTab = k; viewConnect(); return $(`[data-mcp="${k}"]`).focus(); } copy(e); };
 }
 function viewHelp(tab) {
-  if (tab === "chat") return viewChatHelp();
+  if (tab === "chat") return location.replace("#/connect");
   const shot = t => `<div class="shot">Screenshot placeholder<br>${t}</div>`;
   main.innerHTML = helpTabs("#/help") + `<h1>Desktop Cockatrice</h1><p class="lead">Set it up once. Playing in the browser needs none of this.</p><ol class="steps">
     <li class="card"><h2>Install Cockatrice</h2><p>Get the current release for Windows, macOS or Linux from the <a href="https://cockatrice.github.io/">Cockatrice site</a>.</p>${shot("the download page")}</li>
@@ -327,7 +333,7 @@ function viewSettings() {
     <section class="card"><h2>Theme</h2><span class="seg" role="group" aria-label="Theme">${["system", "light", "dark"].map(t => `<button type="button" data-theme-pick="${t}" aria-pressed="${getTheme() === t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join("")}</span></section></div>
     <div class="stack"><section class="card"><h2>Your AI accounts</h2><p class="preview-note">Preview: nothing is connected yet.</p><ul class="list">${Object.entries(D.conn).map(([n, on]) => `<li><span><b>${n}</b><span class="small ${on ? "tag" : "muted"}">${on ? "Connected" : "Not connected"}</span></span><button type="button" class="small ghost" data-say="connecting ${n} comes later">Connect</button></li>`).join("")}</ul></section>
     <section class="card" id="groups"><h2>Friend groups</h2><p role="status">Loading&hellip;</p></section>
-    <section class="card"><h2>Chat tools</h2><p class="small">Connect Claude, Codex or Grok to the deck-building tools: <a href="#/help/chat">setup in Help</a>.</p></section>
+    <section class="card"><h2>Your AI</h2><p class="small">Connect Claude, Codex or Grok to the deck-building tools: <a href="#/connect">setup in Help</a>.</p></section>
     ${ME.isAdmin ? `<section class="card"><h2>Admin</h2><p><a href="/admin">Manage accounts</a> &middot; <a href="#/bots">Bots</a> &middot; <a href="#/bans">Bans</a></p></section>` : ""}</div></div>`;
   const again = async message => { await loadMe(); route(); toast(message); };
   wire(); const act = main.onclick;
@@ -404,8 +410,8 @@ async function viewBans() {
 }
 
 /* ── router ── */
-const VIEWS = { home: viewHome, play: viewPlay, decks: viewDecks, custom: viewEditor, collection: viewCollection, community: viewCommunity, proxies: viewProxies, help: viewHelp, settings: viewSettings, join: viewJoin, bots: viewBots, bans: viewBans };
-const TITLES = { home: "Home", play: "Play", decks: "Decks", custom: "Card editor", collection: "My collection", community: "Community cards", proxies: "Proxies", help: "Help", settings: "Settings", join: "Join a group", bots: "Bots", bans: "Bans" };
+const VIEWS = { home: viewHome, play: viewPlay, decks: viewDecks, custom: viewEditor, collection: viewCollection, community: viewCommunity, proxies: viewProxies, help: viewHelp, connect: viewConnect, settings: viewSettings, join: viewJoin, bots: viewBots, bans: viewBans };
+const TITLES = { home: "Home", play: "Play", decks: "Decks", custom: "Card editor", collection: "My collection", community: "Community cards", proxies: "Proxies", help: "Help", connect: "Connect your AI", settings: "Settings", join: "Join a group", bots: "Bots", bans: "Bans" };
 async function route() {
   const [first, arg] = location.hash.slice(2).split("/");
   const v = Object.hasOwn(VIEWS, first) ? first : "home";
@@ -413,7 +419,7 @@ async function route() {
   main.onclick = main.oninput = main.onsubmit = null;
   if (dlg.open) dlg.close();
   main.dataset.view = v;
-  const section = ["collection", "community"].includes(v) ? "custom" : v;
+  const section = ["collection", "community"].includes(v) ? "custom" : v === "connect" ? "help" : v;
   $$(".top nav a, .top .avatar").forEach(a => a.getAttribute("href") === "#/" + section ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   document.title = `${TITLES[v]} - ultra-mtg`;
   try { await VIEWS[v](arg); }
@@ -421,4 +427,4 @@ async function route() {
 }
 addEventListener("hashchange", () => { route(); main.focus({ preventScroll: true }); scrollTo(0, 0); });
 $("#skip").onclick = e => { e.preventDefault(); main.focus(); };
-loadMe().then(route, ex => main.innerHTML = `<p class="msg err" role="alert">${esc(ex.message)}</p>`);
+loadMe().then(() => { route(); showNow(); setInterval(showNow, 15000); }, ex => main.innerHTML = `<p class="msg err" role="alert">${esc(ex.message)}</p>`);

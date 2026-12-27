@@ -416,9 +416,10 @@ class Api(unittest.TestCase):
         self.assertEqual(self.s.settings_of("eve"), {"moxfield_user": "old"})
         self.assertIn(b"/app/views.js", self.call("GET", "/")[1])
         for name in os.listdir(os.path.join(portal.STATIC_DIR, "app")):
-            if name not in ("fonts", "vendor"):
+            if name not in ("fonts", "vendor", "img"):
                 self.assertEqual(self.call("GET", "/app/" + name)[0], 200, name)
         self.assertEqual(self.call("GET", "/app/vendor/html-to-image.js")[0], 200)
+        self.assertEqual(self.call("GET", "/app/img/forge.webp")[0], 200)
         self.assertEqual(self.call("GET", "/app/../portal.css")[0], 404)
         self.assertEqual(self.call("GET", "/app/app.js", who="")[0], 403)
         self.assertIn(b"unregister", self.call("GET", "/web/art-sw.js")[1])

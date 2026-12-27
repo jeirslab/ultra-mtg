@@ -5,7 +5,7 @@ source of truth: the table gets every linked player's decks each time it starts.
 at the table, so they carry their owner's folder. A test only takes the asking player's own decks.
 
   GET  /forge/           start the table if needed and go there
-  GET  /api/forge        {running, players, test}
+  GET  /api/forge        {running, players, run, test}
   POST /api/forge/stop   end the table, also when a host left it stuck
   POST /api/forge/tests  {deck: id, opponents: [id or null], games}; null is a random Commander precon
 """
@@ -44,8 +44,9 @@ def convert(rows) -> list:
 def open_table(portal, who: str) -> str:
     bots = portal.cfg.get("bots", [])
     decks = convert(row for row in portal.store.player_decks() if row[0] not in bots)
-    token = call(portal.cfg, "/open", {"decks": decks}, timeout=100)["token"]
-    return portal.cfg["forgeUrl"] + "?token=" + urllib.parse.quote(token)
+    table = call(portal.cfg, "/open", {"decks": decks}, timeout=100)
+    portal.forge_runs[who] = table["run"]  # now.py: this player went there
+    return portal.cfg["forgeUrl"] + "?token=" + urllib.parse.quote(table["token"])
 
 
 def get_forge(r) -> dict:
