@@ -24,6 +24,7 @@ class FakeStore:
     def see_admin(self, who, is_admin): pass
     def ban_of(self, name): return None
     def decks(self, who): return self.decks_.get(self.links.get(who), [])
+    def brackets(self, who): return {}
     def _q(self, db, sql, args=()): return 0, []  # plugin.py's ai_seats: none here
 
     def settings_of(self, who): return {k: v for (w, k), v in self.settings.items() if w == who}
@@ -143,7 +144,7 @@ class Logic(unittest.TestCase):
 class DeckImport(unittest.TestCase):
     def test_only_the_deck_sites(self):
         self.assertEqual(deck_links.deck_api_url(" https://www.moxfield.com/decks/aB_c-1 "),
-                         ("moxfield.com", "https://api.moxfield.com/v2/decks/all/aB_c-1"))
+                         ("moxfield.com", "https://api2.moxfield.com/v3/decks/all/aB_c-1"))
         self.assertEqual(deck_links.deck_api_url("https://archidekt.com/decks/42/my_deck?x=1")[1],
                          "https://archidekt.com/api/decks/42/")
         for bad in ("", "moxfield.com/decks/a", "http://moxfield.com/decks/a", "file:///etc/passwd",

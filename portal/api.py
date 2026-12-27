@@ -5,7 +5,7 @@ returns a dict (sent as JSON) or a Raw; it refuses with ApiError. Errors are {"e
 worked answers {"message": text}. portal.py has already checked sign-in and, for anything but GET, the origin.
 
   GET  /api/me                                who is signed in, settings, and the addresses the app shows
-  GET  /api/decks                             {cockatrice: [deck], synced: [deck]}
+  GET  /api/decks                             {cockatrice: [deck], synced: [deck]}; Commander decks have a bracket (brackets.py)
   GET  /api/decks/<id>                        one deck with its cards
   /api/decks/search, POST /api/decks...       find, copy, follow and edit decks; /api/printings: artwork (deck_tools.py)
   GET  /api/brewers?q=                        {brewers: [{name, avatar}]}
@@ -41,6 +41,7 @@ from typing import NamedTuple
 import ai
 import bans
 import bots
+import brackets
 import ai_cards
 import cards_api
 import convoke
@@ -202,11 +203,35 @@ def post_account(r: Req, action: str) -> dict:
 
 # ── decks ───────────────────────────────────────────────────────────────────
 
-def _summary(row: tuple) -> dict:
+def _is_commander(deck: dict, content: str) -> bool:
+    if deck["format"] in ai.COMMANDER_FORMATS or deck["commanders"]:
+        return True
+    # Cockatrice's own decks often name no format; "casual" is cod_to_deck's word for that.
+    return deck["format"] == "casual" and (bool(deck_tools.commanders(content)) or deck["count"] + sum(deck["side"].values()) == 100)
+
+
+def _bracket(r: Req, deck: dict, content: str, given) -> dict:
+    """The deck site's bracket while the deck is as it was there, else an estimate; empty for other formats."""
+    if deck["format"] != "commander":
+        return {}  # brackets are for Commander, not Brawl or Pauper Commander
+    if given and given[0] == hashlib.sha256(content.encode()).hexdigest():
+        return {"bracket": given[1], "bracketEstimated": False, "bracketWhy": ""}
+    known = brackets.lists(r.portal.cfg.get("feedDir", ""))
+    if not known:
+        return {}
+    side = deck["side"] if sum(deck["side"].values()) <= 2 else ()  # a commander or a companion, else not in the game
+    level, why = brackets.estimate([*deck["main"], *deck["commanders"], *side], known)
+    return {"bracket": level, "bracketEstimated": True, "bracketWhy": why}
+
+
+def _summary(r: Req, row: tuple, given: dict) -> dict:
     deck_id, name, uploaded, content, profile = row
     site, _, creator = (profile or "cockatrice").partition(":")
     deck = ai.cod_to_deck(content, name, {})
-    return {"id": deck_id, "name": name, "updated": str(uploaded)[:19], "source": site, "creator": creator, "followed": bool(profile) and profile.endswith(":"),
+    commander = bool(deck) and _is_commander(deck, content)
+    if commander and deck["format"] == "casual":
+        deck["format"] = "commander"
+    return {"id": deck_id, "name": name, "commander": commander, **(_bracket(r, deck, content, given.get(deck_id)) if commander else {}), "updated": str(uploaded)[:19], "source": site, "creator": creator, "followed": bool(profile) and profile.endswith(":"),
             "cards": deck["count"] if deck else 0, "format": (deck["format"].capitalize() if deck else "")}
 
 
@@ -284,9 +309,9 @@ def card_data(cards: list, lookup, custom) -> tuple:
 
 
 def get_decks(r: Req) -> dict:
-    out = {"cockatrice": [], "synced": []}
+    out, given = {"cockatrice": [], "synced": []}, r.portal.store.brackets(r.who)
     for row in r.portal.store.decks(r.who):
-        d = _summary(row)
+        d = _summary(r, row, given)
         out["cockatrice" if d["source"] == "cockatrice" else "synced"].append(d)
     return out
 
@@ -295,7 +320,7 @@ def get_deck(r: Req, deck_id: str) -> dict:
     row = next((x for x in r.portal.store.decks(r.who) if x[0] == int(deck_id)), None)  # the player's own only
     if not row:
         raise ApiError(404, "No such deck of yours.")
-    s = _summary(row)
+    s = _summary(r, row, r.portal.store.brackets(r.who))
     cards, note = card_data(cod_cards(row[3]), r.portal.lookup, r.portal.custom)
     return {**s, "count": s["cards"], "cards": cards, "note": note}
 

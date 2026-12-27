@@ -118,11 +118,12 @@ def add_deck_tests(mcp, cfg: dict, call=portal_call):
 
     @mcp.tool(annotations={"readOnlyHint": True})
     def my_decks() -> list[dict]:
-        """The signed-in player's decks saved on the ultra-mtg server: id, name, format, number of cards, `source`
+        """The signed-in player's decks saved on the ultra-mtg server: id, name, format, a Commander deck's `bracket`
+        (bracketEstimated: worked out here from its cards, bracketWhy says how), number of cards, `source`
         (cockatrice: made or copied here; moxfield, archidekt: kept in sync with that site), `followed` for a single
         deck they keep in sync, and `creator` for a deck of someone they subscribe to (empty for their own)."""
         d = portal("decks")
-        return [{k: x.get(k) for k in ("id", "name", "format", "cards", "source", "followed", "creator")} for x in d["cockatrice"] + d["synced"]]
+        return [{k: x.get(k) for k in ("id", "name", "format", "bracket", "bracketEstimated", "bracketWhy", "cards", "source", "followed", "creator")} for x in d["cockatrice"] + d["synced"]]
 
     @mcp.tool
     def start_deck_test(deck_id: int, games: int = 5, opponent_deck_ids: list[int] | None = None, random_precons: int = 1) -> dict:

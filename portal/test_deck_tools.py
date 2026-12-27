@@ -48,6 +48,8 @@ class Store(FakeDB):
         source = {row[0]: row[3] for row in self.rows.values()}
         return [(i, n, "2026-12-27 00:00:00", c, source.get(i)) for i, (n, c) in self.files.items()] if who == "ann" else []
 
+    def brackets(self, who): return self.given
+
     def save_deck(self, i, name, content, old):
         if self.files[i][1] != old:
             return False

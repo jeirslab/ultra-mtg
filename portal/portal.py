@@ -46,6 +46,7 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # python -I leaves the script's folder out
 import ai  # noqa: E402
 import api  # noqa: E402
+import brackets  # noqa: E402
 import card_chat  # noqa: E402
 import card_maker  # noqa: E402
 import custom_cards  # noqa: E402
@@ -126,6 +127,7 @@ class Store:
                 " PRIMARY KEY (authentik_user, k))")
         import moxfield
         moxfield.migrate(self)
+        brackets.migrate(self)
 
         custom_cards.migrate(self)
         proxies.migrate(self)
@@ -235,6 +237,13 @@ class Store:
                        " FROM cockatrice_decklist_files f JOIN cockatrice_users u ON u.id=f.id_user"
                        " LEFT JOIN ultra_mtg.moxfield_decks m ON m.file_id=f.id AND m.authentik_user=%s"
                        " WHERE u.name=%s ORDER BY f.name LIMIT 500", (who, name))[1]
+
+    def brackets(self, who):
+        """{file id: (sha256 of the text it is for, bracket)} the deck sites gave the player's decks."""
+        return {i: (digest, b) for i, digest, b in self._q(
+            "servatrice", "SELECT b.file_id, b.sha256, b.bracket FROM ultra_mtg.deck_brackets b"
+            " JOIN cockatrice_decklist_files f ON f.id=b.file_id JOIN cockatrice_users u ON u.id=f.id_user"
+            " WHERE b.bracket IS NOT NULL AND u.name=%s", (self.link_of(who),))[1]}
 
     def save_deck(self, deck_id, name, content, old) -> bool:
         """Replace a deck's text; False when it is no longer `old`."""

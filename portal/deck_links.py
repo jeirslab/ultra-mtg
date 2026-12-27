@@ -13,7 +13,7 @@ import urllib.request
 
 USERNAME = {"moxfield": r"[A-Za-z0-9_.-]{1,40}", "archidekt": r"[A-Za-z0-9_.@+ -]{1,40}"}
 DECK_SITES = {
-    "moxfield.com": (r"/decks/([A-Za-z0-9_-]+)/?", "https://api.moxfield.com/v2/decks/all/{}"),
+    "moxfield.com": (r"/decks/([A-Za-z0-9_-]+)/?", "https://api2.moxfield.com/v3/decks/all/{}"),
     "archidekt.com": (r"/decks/(\d+)(?:/[^/]*)?/?", "https://archidekt.com/api/decks/{}/"),
 }
 # The formats the portal and Webatrice tell apart; Archidekt numbers them.
@@ -87,6 +87,12 @@ def deck_ids(site: str, deck: dict) -> dict:
     return {f"{str(s).upper()} {n}": i for s, n, i in cards if s and n and re.fullmatch(r"[0-9a-f-]{36}", str(i))}
 
 
+def bracket(deck: dict) -> int | None:
+    """The Commander bracket a site gives a deck, in its listing or its own answer."""
+    b = deck.get("bracket") or deck.get("edhBracket")
+    return b if b in (1, 2, 3, 4, 5) else None
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *_a):
         return None  # a redirect would leave the URL built above; it becomes an HTTPError
@@ -104,8 +110,11 @@ def fetch_deck(link: str, open_=_DECK_OPENER.open) -> dict:
         if len(body) > DECK_MAX_BYTES:
             raise ValueError("That deck is too large to import.")
         deck = json.loads(body)
+        if "boards" in deck:  # Moxfield
+            deck.update({zone: board["cards"] for zone, board in deck["boards"].items()})
         fmt = ARCHIDEKT_FORMATS.get(deck.get("deckFormat")) if site == "archidekt.com" else deck.get("format")
         return {"name": str(deck.get("name") or "")[:80], "text": deck_text(site, deck), "ids": deck_ids(site, deck), "format": str(fmt or ""),
+                "bracket": bracket(deck),
                 "updated": str(deck.get("lastUpdatedAtUtc") or deck.get("updatedAt") or "")[:40]}
     except urllib.error.HTTPError as ex:
         print(f"portal: deck import: {url}: HTTP {ex.code}", file=sys.stderr, flush=True)
