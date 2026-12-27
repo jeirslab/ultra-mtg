@@ -2,7 +2,7 @@
 # the card feed sync (stdlib only). `checks.portal` runs their tests.
 { python3, runCommand, makeWrapper, dejavu_fonts }:
 let
-  py = python3.withPackages (ps: [ ps.pymysql ps.pillow ps.reportlab ]);
+  py = python3.withPackages (ps: [ ps.pymysql ps.pillow ps.reportlab ps.cairosvg ]);
 in
 runCommand "ultra-mtg-portal" { nativeBuildInputs = [ makeWrapper ]; meta.mainProgram = "ultra-mtg-portal"; } ''
   mkdir -p $out/share/ultra-mtg $out/bin

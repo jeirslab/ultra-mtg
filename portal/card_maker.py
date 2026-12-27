@@ -120,9 +120,36 @@ def _font(style: str, size: int):
     return ImageFont.truetype(os.path.join(os.environ["ULTRA_MTG_FONTS"], f"DejaVuSerif{style}.ttf"), size)
 
 
-def _pip(d, x, y, symbol, size):
+_symbols = {}
+
+
+def _symbol(code: str):
+    """Scryfall's drawing of a symbol, the one the card editor shows, or None; kept once fetched."""
+    code = code.upper().replace("/", "")
+    if code in _symbols or not re.fullmatch(r"[A-Z0-9\u00bd\u221e]{1,6}", code):
+        return _symbols.get(code)
+    import cairosvg
+    from PIL import Image
+    names = {"\u00bd": "HALF", "\u221e": "INFINITY"}
+    try:
+        req = urllib.request.Request(f"https://svgs.scryfall.io/card-symbols/{names.get(code, code)}.svg", headers={"User-Agent": "ultra-mtg/1.0"})
+        with urllib.request.urlopen(req, timeout=5) as r:
+            svg = r.read(1 << 18)
+        _symbols[code] = Image.open(io.BytesIO(cairosvg.svg2png(svg, output_width=160, output_height=160))).convert("RGBA")
+    except Exception as ex:  # noqa: BLE001 - a letter in a circle still reads
+        print(f"portal: symbol {code}: {ex!r}", file=sys.stderr, flush=True)
+    return _symbols.get(code)
+
+
+def _pip(img, d, x, y, symbol, size, shadow=False):
+    icon = _symbol(symbol)
+    if icon:
+        if shadow:  # as in a printed mana cost
+            d.ellipse((x - 1, y + 2, x + size - 1, y + size + 2), fill=(25, 22, 20))
+        icon = icon.resize((size, size))
+        return img.paste(icon, (int(x), int(y)), icon)
     d.ellipse((x, y, x + size, y + size), fill=PIP.get(symbol[0], (205, 200, 195)), outline=(40, 40, 40))
-    d.text((x + size / 2, y + size / 2), symbol, font=_font("-Bold", int(size * (0.35 if len(symbol) > 2 else 0.62))),
+    d.text((x + size / 2, y + size / 2), symbol[:3], font=_font("-Bold", int(size * (0.35 if len(symbol) > 2 else 0.62))),
            fill=(20, 20, 20), anchor="mm")
 
 
@@ -170,7 +197,7 @@ def render(card: dict, art: bytes) -> bytes:
     x = W - 52
     for symbol in reversed(cost[:10]):
         x -= 40
-        _pip(d, x, 55, symbol, 37)
+        _pip(img, d, x, 55, symbol, 37, shadow=True)
     d.text((56, 74), card["name"], font=_fit(d, card["name"], "-Bold", 34, x - 66), fill=ink, anchor="lm")
     bar(622)
     d.text((56, 652), card["type_line"], font=_fit(d, card["type_line"], "-Bold", 28, 630), fill=ink, anchor="lm")
@@ -189,7 +216,7 @@ def render(card: dict, art: bytes) -> bytes:
         x = 56
         for part in re.split(r"(\{[^}]*\})", line):
             if part.startswith("{") and len(part) > 2:
-                _pip(d, x, y + 2, part[1:-1][:3], size)
+                _pip(img, d, x, y + 2, part[1:-1], size)
                 x += pip
             elif part:
                 d.text((x, y), part, font=face, fill=ink)

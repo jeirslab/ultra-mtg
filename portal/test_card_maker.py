@@ -5,6 +5,7 @@ import io
 import json
 import threading
 import unittest
+from unittest import mock
 import urllib.parse
 from socketserver import TCPServer
 
@@ -18,6 +19,24 @@ from test_custom_cards import Base, SqliteStore
 CARD = {"name": "Tax Goose", "mana_cost": "{1}{w}{u}", "type_line": "Creature \u2014 Bird Advisor", "pt": "2/2",
         "text": "Flying\n{T}: Tax Goose honks. " + "Each opponent pays {1}. " * 20, "flavour": "HONK.", "art": "a goose",
         "set_code": "M21"}
+
+
+SVG = b"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle fill='#00ff00' cx='50' cy='50' r='50'/></svg>"
+
+
+class Symbols(unittest.TestCase):
+    def test_real_symbols_and_letters_without_them(self):
+        card = {"name": "A", "mana_cost": "{R}", "type_line": "Instant", "pt": "", "text": "{G/U}: Add {R}."}
+        self.addCleanup(cm._symbols.clear)
+        at = (W_PIP, 73)
+        with mock.patch.object(cm.urllib.request, "urlopen", side_effect=OSError):
+            plain = Image.open(io.BytesIO(cm.render(card, art())))
+        with mock.patch.object(cm.urllib.request, "urlopen", side_effect=lambda *a, **k: io.BytesIO(SVG)) as get:
+            real = Image.open(io.BytesIO(cm.render(card, art())))
+        self.assertEqual([c.args[0].full_url.rsplit("/", 1)[1] for c in get.call_args_list], ["R.svg", "GU.svg"])
+        self.assertGreater(real.getpixel(at)[1], 240)
+        self.assertLess(real.getpixel(at)[0], 20)
+        self.assertGreater(plain.getpixel((at[0] - 14, at[1]))[0], 200)
 
 
 def art():
@@ -50,6 +69,9 @@ class Fake(http.server.BaseHTTPRequestHandler):
 
     def log_message(self, *_a):
         pass
+
+
+W_PIP = 745 - 52 - 40 + 18
 
 
 def serve(test, handler):
