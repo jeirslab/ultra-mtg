@@ -11,19 +11,23 @@ tried before the stable jeirslab Cockatrice server gets it.
 - **Play**: in Cockatrice, connect to `ultra-mtg-play.jeirslab.xyz`, port `443` (websocket), or `10.1.1.218:4747`
   on the home LAN. Registered names need their password; any other name joins as a guest.
 
-## Moxfield sync
+## Deck sync and subscriptions
 
-Set your Moxfield username in the portal's settings, then press *Sync now*; it also runs daily (`ultra-mtg-moxfield`). Your public
-Moxfield decks appear in the *Moxfield* folder of your server decks (Webatrice, or Cockatrice's *Online decks*).
-The sync only changes files it wrote: a synced deck you edited is kept, and a newer Moxfield version is added next
-to it. Moxfield's API is unofficial, so expect breakage.
+Set your Moxfield and Archidekt usernames in the portal's settings, then press *Sync now*; it also runs daily
+(`ultra-mtg-moxfield`). Your public decks appear in the *Moxfield* and *Archidekt* folders of your server decks
+(Webatrice, or Cockatrice's *Online decks*). To follow a creator, subscribe to their profile in the same place: their
+30 most recently updated public decks appear in a folder of their own, for at most 10 creators per player.
+
+The sync only changes files it wrote: a synced deck you edited is kept, and a newer version is added next to it.
+Unsubscribing removes that creator's decks except the ones you edited. Both sites' APIs are unofficial, so expect
+breakage.
 
 ## Deck-building with an AI assistant
 
 With `services.ultra-mtg.mcp` on, add `https://<mcp host>/mcp` to Claude, ChatGPT or another MCP client as a
 remote connector and sign in with Authentik. It is [mtg-mcp-server](https://github.com/j4th/mtg-mcp-server) (MIT:
 Scryfall, EDHREC, Moxfield, combos, rules) behind `portal/mtg_mcp.py`, which adds that sign-in, rate limits and a
-`whoami` tool (the player's Cockatrice and Moxfield names). `checks.mtg-mcp` tests it.
+`whoami` tool (the player's Cockatrice, Moxfield and Archidekt names). `checks.mtg-mcp` tests it.
 
 ## Playing with your own Claude Code (LAB-17)
 
@@ -36,7 +40,7 @@ seat**: a second Cockatrice account, `<their name>-ai`, that their Claude Code p
 ## One identity, linked data
 
 The Authentik username is the key every app links a player's data to. Today that is the `accounts` table
-(Authentik user → Cockatrice name). Moxfield sync, Forge decks, custom cards add their own
+(Authentik user → Cockatrice name). Deck sync, Forge decks, custom cards add their own
 columns or tables keyed the same way, so a deck synced from Moxfield shows up in Cockatrice and in Forge for the
 same player.
 
@@ -56,7 +60,7 @@ same player.
 | `portal/proxies.py` | `/proxies`: a deck as a print-ready PDF (3x3, 63x88 mm) or an MPC Autofill order (LAB-13) |
 | `portal/card_chat.py` | The card editor's chat with Claude (`services.ultra-mtg.cardChat`): an OpenAI-compatible endpoint suggests cards |
 | `portal/card_maker.py` | AI card maker at `/card-maker` (`services.ultra-mtg.cardMaker`): LLM text, ComfyUI art, our own frame; saved as set `AICM` |
-| `portal/moxfield.py`, `nix/moxfield.nix` | Moxfield deck sync: the app's button and daily unit |
+| `portal/moxfield.py`, `nix/moxfield.nix` | Moxfield and Archidekt deck sync and subscriptions: the app's buttons and the daily unit |
 | `portal/ai.py`, `nix/ai.nix`, `nix/grimorio.nix` | Play against the AI (LAB-11): Grimório + Forge (`services.ultra-mtg.ai`); Grimório is PolyForm Noncommercial |
 | `portal/forge.py`, `portal/forge_table.py`, `nix/forge.nix` | Forge on the Play tab (LAB-47): one shared table that starts on demand, and AI-against-AI deck tests, for the portal and the MCP (`services.ultra-mtg.forge`) |
 | `portal/plugin.py` | The Claude Code plugin's sign-in and AI seat (LAB-17) |

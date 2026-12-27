@@ -49,10 +49,11 @@ def cod_to_deck(content: str, fallback_name: str, full_names: dict):
 
 
 def decks_of(store, name):
-    """(file id, file name, .cod text) of every deck in that Cockatrice account's deck storage."""
+    """(file id, file name, .cod text) of the decks in that Cockatrice account's deck storage, subscribed ones last."""
     return store._q("servatrice",
                     "SELECT d.id, d.name, d.content FROM cockatrice_decklist_files d"
-                    " JOIN cockatrice_users u ON u.id=d.id_user WHERE u.name=%s ORDER BY d.id LIMIT %s",
+                    " JOIN cockatrice_users u ON u.id=d.id_user LEFT JOIN ultra_mtg.moxfield_decks m ON m.file_id=d.id"
+                    " WHERE u.name=%s ORDER BY COALESCE(m.source LIKE '%%:%%', 0), d.id LIMIT %s",
                     (name, MAX_DECKS))[1]
 
 

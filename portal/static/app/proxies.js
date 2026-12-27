@@ -8,7 +8,7 @@ async function viewProxies(key) {
   if (key) return viewSheet(key);
   const mine = turn;
   main.innerHTML = `<h1>Proxy printing</h1><p class="lead">Pick a deck or some custom cards. Each deck keeps its own sheet.</p>
-    <div class="seg" role="group" aria-label="Where from">${[["cockatrice", "Cockatrice decks"], ["moxfield", "Moxfield decks"], ["custom", "Custom cards"], ["paste", "Paste or link"]].map(([k, t]) => `<button type="button" data-tab="${k}" aria-pressed="${proxyTab === k}">${t}</button>`).join("")}</div><div id="source" style="margin-top:1rem"><p role="status">Loading&hellip;</p></div>`;
+    <div class="seg" role="group" aria-label="Where from">${[["cockatrice", "Cockatrice decks"], ["synced", "Synced decks"], ["custom", "Custom cards"], ["paste", "Paste or link"]].map(([k, t]) => `<button type="button" data-tab="${k}" aria-pressed="${proxyTab === k}">${t}</button>`).join("")}</div><div id="source" style="margin-top:1rem"><p role="status">Loading&hellip;</p></div>`;
   const [decks, { sheets, custom }] = await Promise.all([api("decks"), api("proxies")]);
   if (mine !== turn) return;
   const picked = new Set();
@@ -23,12 +23,12 @@ async function viewProxies(key) {
   };
   const source = () => {
     const el = $("#source");
-    if (proxyTab === "cockatrice" || proxyTab === "moxfield") el.innerHTML = `<section class="card">${decks[proxyTab].length ? `<ul class="list">${decks[proxyTab].map(d => { const s = sheets[d.id]; return `<li><span><b>${esc(d.name)}</b><span class="small muted">${d.cards} cards, ${when(d.updated)}${s ? `. Sheet saved: ${s.total} cards` : ""}</span></span><a class="button small ${s ? "" : "plain"}" href="#/proxies/${d.id}">${s ? "Open sheet" : "Load"}</a></li>`; }).join("")}</ul>`
-      : `<p class="muted">${proxyTab === "moxfield" ? `No synced decks. Set your Moxfield username in <a href="#/settings">settings</a>, or paste a deck link.` : `No decks on the server yet. Build one in <a href="/web/#/decks">Webatrice</a>.`}</p>`}</section>`;
+    if (proxyTab === "cockatrice" || proxyTab === "synced") el.innerHTML = `<section class="card">${decks[proxyTab].length ? `<ul class="list">${decks[proxyTab].map(d => { const s = sheets[d.id]; return `<li><span><b>${esc(d.name)}</b><span class="small muted">${d.creator ? `By ${esc(d.creator)}, ` : ""}${d.cards} cards, ${when(d.updated)}${s ? `. Sheet saved: ${s.total} cards` : ""}</span></span><a class="button small ${s ? "" : "plain"}" href="#/proxies/${d.id}">${s ? "Open sheet" : "Load"}</a></li>`; }).join("")}</ul>`
+      : `<p class="muted">${proxyTab === "synced" ? `No synced decks. Add your Moxfield or Archidekt username in <a href="#/settings">settings</a>, or paste a deck link.` : `No decks on the server yet. Build one in <a href="/web/#/decks">Webatrice</a>.`}</p>`}</section>`;
     else if (proxyTab === "paste") el.innerHTML = `<section class="card"><form id="paste"><label for="pl">One card per line, or a Moxfield / Archidekt link</label><textarea id="pl" rows="6" maxlength="20000" placeholder="1 Sol Ring&#10;4 Lightning Bolt"></textarea><button>Make a sheet</button></form>${sheets.paste ? `<p class="small"><a href="#/proxies/paste">Open your last one: ${esc(sheets.paste.title)}, ${sheets.paste.total} cards</a></p>` : ""}</section>`;
     else {
       const keys = [...new Set(["custom", target, ...Object.keys(sheets)])];
-      const title = k => sheets[k]?.title || [...decks.cockatrice, ...decks.moxfield].find(d => String(d.id) === k)?.name || (k === "paste" ? "Pasted list" : "Custom cards");
+      const title = k => sheets[k]?.title || [...decks.cockatrice, ...decks.synced].find(d => String(d.id) === k)?.name || (k === "paste" ? "Pasted list" : "Custom cards");
       el.innerHTML = `<section class="card"><div class="row"><label class="grow">Search<input type="search" id="pq" value="${esc(q)}"></label><label>Sort by<select id="ps">${Object.entries(SORTS).map(([k, [t]]) => `<option value="${k}" ${k === order ? "selected" : ""}>${t}</option>`).join("")}</select></label></div>
         <div class="scroll" id="rows"></div><div class="row" style="margin-top:1rem"><label>Sheet<select id="pt">${keys.map(k => `<option value="${k}" ${k === target ? "selected" : ""}>${esc(title(k))}</option>`).join("")}</select></label>
         <button type="button" id="addsel"></button>${sheets[target] ? `<a class="button plain" href="#/proxies/${target}">Open sheet</a>` : ""}</div></section>`;

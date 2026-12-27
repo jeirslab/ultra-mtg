@@ -5,13 +5,15 @@ returns a dict (sent as JSON) or a Raw; it refuses with ApiError. Errors are {"e
 worked answers {"message": text}. portal.py has already checked sign-in and, for anything but GET, the origin.
 
   GET  /api/me                                who is signed in, settings, and the addresses the app shows
-  GET  /api/decks                             {cockatrice: [deck], moxfield: [deck], moxfieldUser}
+  GET  /api/decks                             {cockatrice: [deck], synced: [deck]}
   GET  /api/decks/<id>                        one deck with its cards
   GET  /api/brewers?q=                        {brewers: [{name, avatar}]}
   GET  /api/avatar/<key>                      a player's picture
-  PUT  /api/settings         {moxfield_user}
+  PUT  /api/settings         {moxfield_user, archidekt_user}
+  GET  /api/subscriptions                     {subscriptions: [{site, name, decks}]}: creators whose decks are synced
+  POST /api/subscriptions    {site, name}     name: a username or a profile link; DELETE the same
   POST /api/moxfield/sync
-  POST /api/moxfield/sync/<id>                one synced deck, read from Moxfield now: {message, id}
+  POST /api/moxfield/sync/<id>                one synced deck, read from its site now: {message, id}
   POST /api/account/create   {name, password, confirm}
   POST /api/account/link     {name, password}
   POST /api/account/password {password, confirm}
@@ -151,17 +153,39 @@ def put_settings(r: Req) -> dict:
     return _done(*r.portal.settings_post(r.who, _strings(r.body)))
 
 
-def post_sync(r: Req) -> dict:
+def _hub(r: Req):
     if not r.portal.moxfield:
-        raise ApiError(503, "Moxfield sync is not switched on.")
-    return _done(*r.portal.moxfield.post(r.who))
+        raise ApiError(503, "Deck sync is not switched on.")
+    return r.portal.moxfield
+
+
+def post_sync(r: Req) -> dict:
+    return _done(*_hub(r).post(r.who))
+
+
+def get_subscriptions(r: Req) -> dict:
+    return {"subscriptions": _hub(r).subscriptions(r.who)}
+
+
+def _subscription(r: Req, change) -> dict:
+    body = _strings(r.body)
+    try:
+        return {"message": change(r.who, body.get("site", ""), body.get("name", ""))}
+    except ValueError as ex:
+        raise ApiError(400, str(ex)) from ex
+
+
+def post_subscription(r: Req) -> dict:
+    return _subscription(r, _hub(r).subscribe)
+
+
+def delete_subscription(r: Req) -> dict:
+    return _subscription(r, _hub(r).unsubscribe)
 
 
 def post_sync_deck(r: Req, deck_id: str) -> dict:
-    if not r.portal.moxfield:
-        raise ApiError(503, "Moxfield sync is not switched on.")
     try:
-        now, message = r.portal.moxfield.post_one(r.who, int(deck_id))
+        now, message = _hub(r).post_one(r.who, int(deck_id))
     except ValueError as ex:
         raise ApiError(400, str(ex)) from ex
     return {"message": message, "id": now}
@@ -174,9 +198,10 @@ def post_account(r: Req, action: str) -> dict:
 # ── decks ───────────────────────────────────────────────────────────────────
 
 def _summary(row: tuple) -> dict:
-    deck_id, name, uploaded, content, synced = row
+    deck_id, name, uploaded, content, profile = row
+    site, _, creator = (profile or "cockatrice").partition(":")
     deck = ai.cod_to_deck(content, name, {})
-    return {"id": deck_id, "name": name, "updated": str(uploaded)[:19], "source": "moxfield" if synced else "cockatrice",
+    return {"id": deck_id, "name": name, "updated": str(uploaded)[:19], "source": site, "creator": creator,
             "cards": deck["count"] if deck else 0, "format": (deck["format"].capitalize() if deck else "")}
 
 
@@ -249,10 +274,10 @@ def card_data(cards: list, lookup, custom) -> tuple:
 
 
 def get_decks(r: Req) -> dict:
-    out = {"cockatrice": [], "moxfield": [], "moxfieldUser": r.portal.store.settings_of(r.who).get("moxfield_user", "")}
+    out = {"cockatrice": [], "synced": []}
     for row in r.portal.store.decks(r.who):
         d = _summary(row)
-        out[d["source"]].append(d)
+        out["cockatrice" if d["source"] == "cockatrice" else "synced"].append(d)
     return out
 
 
@@ -278,6 +303,9 @@ ROUTES = [
     ("GET", r"brewers", get_brewers, 0),
     ("GET", r"avatar/([0-9a-f]{20})", get_avatar, 0),
     ("PUT", r"settings", put_settings, MAX_BODY),
+    ("GET", r"subscriptions", get_subscriptions, 0),
+    ("POST", r"subscriptions", post_subscription, MAX_BODY),
+    ("DELETE", r"subscriptions", delete_subscription, MAX_BODY),
     ("POST", r"moxfield/sync", post_sync, MAX_BODY),
     ("POST", r"moxfield/sync/(\d{1,10})", post_sync_deck, MAX_BODY),
     ("POST", r"account/(create|link|password)", post_account, MAX_BODY),

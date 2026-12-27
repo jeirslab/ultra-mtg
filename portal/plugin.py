@@ -7,7 +7,7 @@ is checked here against Authentik's userinfo, and the player must be in one of `
   GET  /plugin/whoami   {user, name, cockatrice, seat, server}: who the token is, their own Cockatrice account and AI seat
   POST /plugin/seat     the same, and the AI seat's password: makes the seat (<name>-ai) on the first call, and
                         sets a new password on every call, so only the plugin that asked last holds it
-  GET  /plugin/decks    {decks: [{name, commander, cod}]}: the player's own saved decks, for the AI to play one
+  GET  /plugin/decks    {decks: [{name, commander, subscribed, cod}]}: the player's own saved decks, for the AI to play one
 
 The AI seat is a second Cockatrice account per player, kept apart from `accounts` (a player's own login), so
 the player's Claude Code can sit at a table as an opponent while the player plays as themselves.
@@ -120,10 +120,9 @@ def post_seat(portal, who: str, display: str) -> dict:
 
 def decks(portal, who: str) -> dict:
     import ai  # imports portal
-    name = portal.store.link_of(who)
-    rows = ai.decks_of(portal.store, name) if name else []
-    read = ((ai.cod_to_deck(cod, file_name, {}), cod) for _, file_name, cod in rows)
-    return {"decks": [{"name": d["name"], "commander": bool(d["commanders"]), "cod": cod} for d, cod in read if d]}
+    read = ((ai.cod_to_deck(cod, name, {}), cod, source) for _, name, _, cod, source in portal.store.decks(who))
+    return {"decks": [{"name": d["name"], "commander": bool(d["commanders"]), "subscribed": ":" in (source or ""), "cod": cod}
+                      for d, cod, source in read if d]}
 
 
 def handle(portal, method: str, path: str, authorization: str) -> tuple:

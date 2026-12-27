@@ -9,7 +9,8 @@ const svg = d => `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="t
 const SEARCH = svg("M6.5 1a5.5 5.5 0 0 1 4.4 8.8l4 4-1.1 1.1-4-4A5.5 5.5 0 1 1 6.5 1Zm0 1.5a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z");
 const HERO = "https://cards.scryfall.io/art_crop/front/7/0/702c4781-670b-49ae-b511-90ed119841b0.jpg";  // Shivan Dragon
 const when = iso => { const d = Math.floor((Date.now() - Date.parse(iso.replace(" ", "T"))) / 864e5); return d < 1 ? "today" : d < 2 ? "yesterday" : d < 30 ? `${d} days ago` : iso.slice(0, 10); };
-const allDecks = async () => { const d = await api("decks"); return { ...d, all: [...d.cockatrice, ...d.moxfield] }; };
+const allDecks = async () => { const d = await api("decks"); return { ...d, all: [...d.cockatrice, ...d.synced].sort((a, b) => !!a.creator - !!b.creator) }; };  // the player's own first
+const SITE = { moxfield: "Moxfield", archidekt: "Archidekt" };
 let turn = 0;                                                   // a view that answers late must not overwrite the next one
 
 function results(title, items, empty) {
@@ -118,7 +119,7 @@ function forgeResult(t) {
 async function forgeTable() {
   const mine = turn, { all } = await allDecks();
   if (mine !== turn) return;
-  const own = all.filter(d => d.format === "Commander"), options = own.map(d => `<option value="${d.id}">${esc(d.name)}</option>`).join("");
+  const own = all.filter(d => d.format === "Commander"), options = own.map(d => `<option value="${d.id}">${esc(d.name)}${d.creator ? ` (${esc(d.creator)})` : ""}</option>`).join("");
   $("#fg-form").innerHTML = own.length ? `<form><label for="fg-deck">Your deck</label><select id="fg-deck">${options}</select>
     <label for="fg-opp">Against</label><select id="fg-opp"><option value="1">A random precon</option><option value="3">Three random precons</option>${options}</select>
     <label for="fg-games">Games</label><select id="fg-games"><option>5</option><option>10</option><option>20</option></select><button>Start the test</button></form>`
@@ -168,17 +169,19 @@ async function viewDecks(key) {
   const mine = turn;
   main.innerHTML = `<div class="wrap"><p role="status">Loading your decks&hellip;</p></div>`;
   const decks = await allDecks();
-  const id = decks.all.some(d => d.id === +key) ? +key : [...decks.all].sort((a, b) => b.updated.localeCompare(a.updated))[0]?.id;
+  const id = decks.all.some(d => d.id === +key) ? +key : [...decks.all].sort((a, b) => !!a.creator - !!b.creator || b.updated.localeCompare(a.updated))[0]?.id;
   const deck = id === undefined ? null : await api("decks/" + id);
   if (mine !== turn) return;
-  const sync = decks.moxfieldUser
-    ? `<p class="small muted">From the profile <b>${esc(decks.moxfieldUser)}</b>. <a href="#/settings">Change it</a></p>`
-    : `<p class="small muted">Set your Moxfield username in <a href="#/settings">settings</a> to bring your decks in.</p>`;
-  const list = (items, extra) => items.length ? `<ul class="list">${items.map(d => `<li><span><a class="dk-name" href="#/decks/${d.id}" ${d.id === id ? 'aria-current="page"' : ""}>${esc(d.name)}</a><span class="small muted">${d.cards} cards, ${when(d.updated)}</span></span><span class="dk-acts">${d.source === "moxfield" ? `<button type="button" class="small ghost" data-sync-deck="${d.id}" aria-label="Sync ${esc(d.name)} from Moxfield">Sync</button>` : ""}<a class="button small ghost" href="/web/#/deck/${d.id}">${extra}</a></span></li>`).join("")}</ul>` : `<p class="muted">None yet.</p>`;
+  const list = (items, extra) => items.length ? `<ul class="list">${items.map(d => `<li><span><a class="dk-name" href="#/decks/${d.id}" ${d.id === id ? 'aria-current="page"' : ""}>${esc(d.name)}</a><span class="small muted">${d.cards} cards, ${when(d.updated)}</span></span><span class="dk-acts">${SITE[d.source] ? `<button type="button" class="small ghost" data-sync-deck="${d.id}" aria-label="Sync ${esc(d.name)} from ${SITE[d.source]}">Sync</button>` : ""}<a class="button small ghost" href="/web/#/deck/${d.id}">${extra}</a></span></li>`).join("")}</ul>` : `<p class="muted">None yet.</p>`;
+  const from = [...new Set(decks.synced.map(d => d.source + ":" + d.creator))].sort((a, b) => a.endsWith(":") ? -1 : b.endsWith(":") ? 1 : a.localeCompare(b));
+  const synced = from.map(k => {
+    const [site, creator] = k.split(":"), items = decks.synced.filter(d => d.source === site && d.creator === creator);
+    return creator ? `<details ${items.some(d => d.id === id) ? "open" : ""}><summary>${esc(creator)} on ${SITE[site]} (${items.length})</summary>${list(items, "Edit")}</details>` : `<h3>Your ${SITE[site]} decks</h3>${list(items, "Edit")}`;
+  }).join("");
   const lists = `<div class="work even"><section class="card"><h2>Cockatrice decks</h2><p class="small muted">Saved on this server.</p>${list(decks.cockatrice, "Edit")}<p><a class="button plain" href="/web/#/decks">New deck in Webatrice</a></p></section>
-    <section class="card"><h2>Moxfield decks</h2>${sync}${list(decks.moxfield, "Edit")}${decks.moxfieldUser ? `<button type="button" class="plain" data-sync>Sync all</button><p class="small muted">Moxfield can take a while to list a recent edit. Sync that deck on its own to get it right away.</p>` : ""}</section></div>`;
+    <section class="card"><h2>Synced decks</h2><p class="small muted">${decks.synced.length ? `Edits you make here are kept.` : `Bring in your Moxfield or Archidekt decks, or subscribe to a creator's.`} <a href="#/settings">Profiles and subscriptions</a></p>${synced}${decks.synced.length ? `<button type="button" class="plain" data-sync>Sync all</button><p class="small muted">Moxfield can take a while to list a recent edit. Sync that deck on its own to get it right away.</p>` : ""}</section></div>`;
   if (!deck) {
-    main.innerHTML = `<div class="wrap"><h1>Decks</h1><p class="lead">No decks yet. Build one in Webatrice, or sync from Moxfield.</p>${lists}</div>`;
+    main.innerHTML = `<div class="wrap"><h1>Decks</h1><p class="lead">No decks yet. Build one in Webatrice, or sync them from Moxfield or Archidekt.</p>${lists}</div>`;
     return wireDecks();
   }
   const cards = deck.cards, main_ = cards.filter(c => !c.side), lead = cards.find(c => c.commander) || main_.find(c => c.img && !c.type.includes("Land"));
@@ -187,10 +190,10 @@ async function viewDecks(key) {
   const opt = (name, label, pairs) => `<label>${label}<select id="dk-${name}">${pairs.map(([v, t]) => `<option value="${v}" ${deckView[name] === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>`;
   main.innerHTML = `<header class="dk-hero" style="--art:url('${esc(lead?.art || "")}')"><div class="wrap">
       <p class="who">${face(ME.name, ME.avatar)}<b>${esc(ME.name)}</b></p><h1>${esc(deck.name)}</h1>
-      <p class="pills">${["Private", deck.format, deck.source === "moxfield" ? "Synced" : "This server", ...colors.map(x => COLOR[x])].filter(Boolean).map(t => `<span class="pill">${esc(t)}</span>`).join("")}</p>
+      <p class="pills">${["Private", deck.format, deck.creator ? `By ${deck.creator}` : SITE[deck.source] ? "Synced" : "This server", ...colors.map(x => COLOR[x])].filter(Boolean).map(t => `<span class="pill">${esc(t)}</span>`).join("")}</p>
       <p>${deck.count} cards.</p>
       <p class="stats"><span>Updated ${esc(when(deck.updated))}</span></p></div></header>
-    <div class="dk-bar"><div class="wrap" role="group" aria-label="Deck actions"><a class="button" href="/web/">Playtest</a><a class="button" href="/web/#/deck/${deck.id}">Open deck editor</a><a class="button" href="#/proxies/${deck.id}">Print proxies</a>${deck.source === "moxfield" ? `<button type="button" data-sync-deck="${deck.id}">Sync from Moxfield</button>` : ""}</div></div>
+    <div class="dk-bar"><div class="wrap" role="group" aria-label="Deck actions"><a class="button" href="/web/">Playtest</a><a class="button" href="/web/#/deck/${deck.id}">Open deck editor</a><a class="button" href="#/proxies/${deck.id}">Print proxies</a>${SITE[deck.source] ? `<button type="button" data-sync-deck="${deck.id}">Sync from ${SITE[deck.source]}</button>` : ""}</div></div>
     <div class="wrap">${deck.note ? `<p class="msg err">${esc(deck.note)}</p>` : ""}<div class="head dk-head"><h2>Deck list</h2><div class="dk-opts">${opt("view", "View", [["text", "Text"], ["images", "Images"]])}${opt("group", "Group", [["type", "Type"], ["mv", "Mana value"]])}${opt("sort", "Sort", [["name", "Name"], ["mv", "Mana value"]])}</div></div>
     <div class="dk-body">${lead?.img ? `<figure><img class="pic" src="${esc(lead.img)}" alt="${esc(lead.name)}"><figcaption class="small muted">${lead.commander ? "Commander" : "Cover card"}</figcaption></figure>` : "<figure></figure>"}<div id="dk-list"></div></div>
     <p class="small muted">Editing happens in Webatrice. To build with your own assistant, see <a href="#/connect">Connect your AI</a>.</p>
@@ -349,16 +352,22 @@ function viewJoin(token) {
   });
 }
 
+async function drawSubscriptions() {
+  const mine = turn, { subscriptions } = await api("subscriptions");
+  if (mine !== turn) return;
+  $("#subs").innerHTML = `<h2>Deck subscriptions</h2><p class="small muted">Follow a creator: their 30 most recently updated public decks are kept in your decks, in a folder of their own.</p>
+    ${subscriptions.length ? `<ul class="list">${subscriptions.map(s => `<li><span><b>${esc(s.name)}</b><span class="small muted">${SITE[s.site]}, ${s.decks} ${s.decks === 1 ? "deck" : "decks"} here</span></span><button type="button" class="small ghost" data-unsub="${esc(s.name)}" data-site="${s.site}" aria-label="Unsubscribe from ${esc(s.name)}">Unsubscribe</button></li>`).join("")}</ul>` : ""}
+    <form data-f="subscriptions"><label for="sub">Username, or a link to their profile</label><input type="text" id="sub" name="name" maxlength="120" required><label for="subsite">Site</label><select id="subsite" name="site">${Object.entries(SITE).map(([k, t]) => `<option value="${k}">${t}</option>`).join("")}</select><button>Subscribe</button></form>`;
+}
 function viewSettings() {
-  const D = SAMPLE;
   main.innerHTML = `<h1>Account settings</h1><p class="lead">Signed in as ${esc(ME.user)}. <a href="${esc(ME.logoutUrl)}">Sign out</a></p><div class="work even"><div class="stack">
     <section class="card"><h2>Profile picture</h2><div class="row" style="align-items:center"><span class="avatar big" ${ME.avatar ? `style="background-image:url('${esc(ME.avatar)}')"` : ""}>${ME.avatar ? "" : esc(ME.name.slice(0, 2))}</span><button type="button" class="plain" data-avatar>Upload picture</button></div><p class="small muted">PNG or JPEG, up to 2 MiB.</p></section>
-    <section class="card"><h2>Moxfield</h2><form data-f="mox"><label for="mox">Moxfield username</label><input type="text" id="mox" name="moxfield_user" value="${esc(ME.settings.moxfield_user || "")}" maxlength="40"><button>Save username</button><p class="small muted">The decks on your public profile are the ones brought in. Leave it empty to stop syncing.</p></form>
-      ${ME.settings.moxfield_user ? `<p class="small" role="status">${esc(ME.moxfield)}</p><button type="button" class="plain" data-sync>Sync now</button>` : ""}</section>
+    <section class="card"><h2>Your Moxfield and Archidekt</h2><form data-f="mox"><label for="mox">Moxfield username</label><input type="text" id="mox" name="moxfield_user" value="${esc(ME.settings.moxfield_user || "")}" maxlength="40"><label for="adk">Archidekt username</label><input type="text" id="adk" name="archidekt_user" value="${esc(ME.settings.archidekt_user || "")}" maxlength="40"><button>Save usernames</button><p class="small muted">Your public decks there are brought in, and synced daily. Leave one empty to stop.</p></form>
+      <p class="small" role="status">${esc(ME.moxfield)}</p><button type="button" class="plain" data-sync>Sync now</button></section>
+    <section class="card" id="subs"><h2>Deck subscriptions</h2><p role="status">Loading&hellip;</p></section>
     ${accountCard()}
     <section class="card"><h2>Theme</h2><span class="seg" role="group" aria-label="Theme">${["system", "light", "dark"].map(t => `<button type="button" data-theme-pick="${t}" aria-pressed="${getTheme() === t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join("")}</span></section></div>
-    <div class="stack"><section class="card"><h2>Your AI accounts</h2><p class="preview-note">Preview: nothing is connected yet.</p><ul class="list">${Object.entries(D.conn).map(([n, on]) => `<li><span><b>${n}</b><span class="small ${on ? "tag" : "muted"}">${on ? "Connected" : "Not connected"}</span></span><button type="button" class="small ghost" data-say="connecting ${n} comes later">Connect</button></li>`).join("")}</ul></section>
-    <section class="card" id="groups"><h2>Friend groups</h2><p role="status">Loading&hellip;</p></section>
+    <div class="stack"><section class="card" id="groups"><h2>Friend groups</h2><p role="status">Loading&hellip;</p></section>
     <section class="card"><h2>Your AI</h2><p class="small">Connect Claude, Codex or Grok to the deck-building tools: <a href="#/connect">setup in Help</a>.</p></section>
     ${ME.isAdmin ? `<section class="card"><h2>Admin</h2><p><a href="/admin">Manage accounts</a> &middot; <a href="#/bots">Bots</a> &middot; <a href="#/bans">Bans</a></p></section>` : ""}</div></div>`;
   const again = async message => { await loadMe(); route(); toast(message); };
@@ -376,6 +385,11 @@ function viewSettings() {
       return i.click();
     }
     if ("sync" in d) return syncMoxfield(b);
+    if (d.unsub) {
+      if (!confirm(`Unsubscribe from ${d.unsub}? Their decks are removed here, except ones you edited.`)) return;
+      b.disabled = true;
+      return api("subscriptions", "DELETE", { site: d.site, name: d.unsub }).then(r => { toast(r.message); return drawSubscriptions(); }).catch(ex => { toast(ex.message); b.disabled = false; });
+    }
     if (d.themePick) { setTheme(d.themePick); $$("[data-theme-pick]").forEach(x => x.setAttribute("aria-pressed", x === b)); return; }
     if (d.group) {
       if (d.do === "leave" && !confirm(`Leave ${d.name}?`)) return;
@@ -389,10 +403,14 @@ function viewSettings() {
   };
   main.onsubmit = e => {
     e.preventDefault(); const f = e.target.dataset.f, body = Object.fromEntries(new FormData(e.target));
+    if (f === "subscriptions") {
+      const go = e.target.querySelector("button"); go.disabled = true;
+      return api(f, "POST", body).then(r => { toast(r.message); return drawSubscriptions(); }).catch(ex => { toast(ex.message); go.disabled = false; });
+    }
     if (f === "groups") return api("groups", "POST", body).then(r => { toast(r.message); return drawGroups(); }).catch(ex => toast(ex.message));
     api(f === "mox" ? "settings" : f, f === "mox" ? "PUT" : "POST", body).then(r => again(r.message), ex => toast(ex.message));
   };
-  drawGroups().catch(ex => toast(ex.message));
+  for (const draw of [drawGroups, drawSubscriptions]) draw().catch(ex => toast(ex.message));
 }
 
 async function viewBots() {

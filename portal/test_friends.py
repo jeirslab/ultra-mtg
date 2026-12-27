@@ -33,6 +33,7 @@ class SqlStore(test_portal.FakeStore):
             "CREATE TABLE custom_cards (id TEXT, owner TEXT, name TEXT, set_code TEXT DEFAULT 'CSTM', mana_cost TEXT DEFAULT '2W',"
             " type_line TEXT DEFAULT 'Creature', pt TEXT DEFAULT '', text TEXT DEFAULT '', ext TEXT DEFAULT 'png',"
             " hidden INTEGER DEFAULT 0, created_at TEXT DEFAULT CURRENT_TIMESTAMP, data TEXT, updated_at INTEGER DEFAULT 0);")
+        self.db.executescript("ATTACH ':memory:' AS ultra_mtg; CREATE TABLE ultra_mtg.moxfield_decks (file_id INTEGER, source TEXT);")
         friends.migrate(self)
         proxies.migrate(self)
 
@@ -48,7 +49,7 @@ class SqlStore(test_portal.FakeStore):
         now = str(datetime.datetime.now())[:19]
         for deck_id, title in decks:
             self.db.execute("INSERT INTO cockatrice_decklist_files VALUES (?,?,?,?,?)", (deck_id, uid, title, now, COD))
-        self.decks_[name] = [(d, t, now, COD, 0) for d, t in decks]
+        self.decks_[name] = [(d, t, now, COD, None) for d, t in decks]
 
     def game(self, gid, players, finished=True):
         now = str(datetime.datetime.now())[:19]
@@ -142,6 +143,10 @@ class Groups(Server):
         self.assertEqual(self.call("GET", "/api/groups", who="bob")[1]["share"], share)
         self.assertEqual([(e["kind"], e["detail"]) for e in feed()], [("decks", "Goblins, 32 cards")])
         self.assertEqual(self.call("GET", f"/api/groups/{gid}/decks/5")[1]["name"], "Goblins")
+        self.s.db.execute("INSERT INTO moxfield_decks VALUES (5, 'moxfield')")
+        self.assertEqual(len(feed()), 1)  # synced from their own profile
+        self.s.db.execute("UPDATE moxfield_decks SET source='moxfield:SomeCreator'")
+        self.assertEqual(feed(), [])  # someone else's deck, which they only follow
         self.assertEqual(self.call("PUT", "/api/groups/share", {"results": "no"})[0], 400)
 
 

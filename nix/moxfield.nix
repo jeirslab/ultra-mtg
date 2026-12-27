@@ -1,4 +1,4 @@
-# Moxfield deck sync (portal/moxfield.py): the daily run, and the portal user's access to server-side deck storage.
+# Moxfield and Archidekt deck sync (portal/moxfield.py): the daily run, and the portal user's access to server-side deck storage.
 self:
 { config, lib, pkgs, ... }:
 let
@@ -13,7 +13,7 @@ in
   options.services.ultra-mtg.moxfield.onCalendar = lib.mkOption {
     type = lib.types.str;
     default = "daily";
-    description = "When ultra-mtg-moxfield syncs every player's Moxfield decks.";
+    description = "When ultra-mtg-moxfield syncs every player's Moxfield and Archidekt decks.";
   };
 
   config = lib.mkIf cfg.enable {
@@ -21,11 +21,11 @@ in
       name = "ultra-mtg-portal";
       ensurePermissions = {
         "servatrice.cockatrice_decklist_files" = "SELECT, INSERT, UPDATE, DELETE";
-        "servatrice.cockatrice_decklist_folders" = "SELECT, INSERT";
+        "servatrice.cockatrice_decklist_folders" = "SELECT, INSERT, DELETE";
       };
     }];
     systemd.services.ultra-mtg-moxfield = {
-      description = "ultra-mtg: sync players' Moxfield decks into Cockatrice";
+      description = "ultra-mtg: sync Moxfield and Archidekt decks into Cockatrice";
       # The portal creates the tables and mysql grants the access.
       after = [ "network-online.target" "mysql.service" "ultra-mtg-portal.service" ];
       wants = [ "network-online.target" ];

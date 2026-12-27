@@ -22,8 +22,6 @@ class SeatStore(FakeStore):
         if sql.startswith("INSERT INTO ai_seats"):
             self.seats[args[0]] = args[1]
             return 1, []
-        if "cockatrice_decklist_files" in sql:
-            return 0, [d[:2] + (d[3],) for d in self.decks_.get(args[0], [])]
         raise AssertionError(sql)
 
 
@@ -122,12 +120,12 @@ class Handle(unittest.TestCase):
     def test_decks_are_the_players_own(self):
         cod = '<cockatrice_deck><deckname>%s</deckname><zone name="main"><card number="1" name="Bear"%s/></zone></cockatrice_deck>'
         mine, burn = cod % ("Bears", ' commander="1"'), cod % ("Burn", "")
-        self.p.store.decks_ = {"Ally": [(1, "a", None, mine, None), (2, "b", None, burn, None), (3, "c", None, "junk", None)],
+        self.p.store.decks_ = {"Ally": [(1, "a", None, mine, None), (2, "b", None, burn, "moxfield:Pro"), (3, "c", None, "junk", None)],
                                "Bob": [(4, "d", None, cod % ("Secret", ""), None)]}
         ask = lambda: json.loads(plugin.handle(self.p, "GET", "/plugin/decks", "Bearer tok")[1])["decks"]
         self.assertEqual(ask(), [])  # no Cockatrice account yet
         self.p.store.links["alice"] = "Ally"
-        self.assertEqual(ask(), [{"name": "Bears", "commander": True, "cod": mine}, {"name": "Burn", "commander": False, "cod": burn}])
+        self.assertEqual(ask(), [{"name": "Bears", "commander": True, "subscribed": False, "cod": mine}, {"name": "Burn", "commander": False, "subscribed": True, "cod": burn}])
 
     def test_unknown(self):
         self.assertEqual(plugin.handle(self.p, "GET", "/plugin/seat", "Bearer tok")[0], 404)

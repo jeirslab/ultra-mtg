@@ -60,4 +60,3 @@ const SAMPLE = (() => {
 
 // Everything the views that are not wired up yet show: phase 2 replaces each with API calls and deletes its keys.
 SAMPLE.official = OFFICIAL_SAMPLE;
-SAMPLE.conn = { Grok: false, ChatGPT: false, Claude: false };

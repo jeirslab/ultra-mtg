@@ -59,17 +59,17 @@ def player_data(cfg: dict, who: str) -> dict:
         with conn.cursor() as cur:
             cur.execute("SELECT cockatrice_name FROM accounts WHERE authentik_user=%s", (who,))
             row = cur.fetchone()
-            cur.execute("SELECT v FROM settings WHERE authentik_user=%s AND k='moxfield_user'", (who,))
-            mox = cur.fetchone()
+            cur.execute("SELECT k, v FROM settings WHERE authentik_user=%s", (who,))
+            settings = dict(cur.fetchall())
     finally:
         conn.close()
-    return {"cockatrice_name": row[0] if row else None, "moxfield_user": mox[0] if mox else None}
+    return {"cockatrice_name": row[0] if row else None, **{k: settings.get(k) for k in ("moxfield_user", "archidekt_user")}}
 
 
 def add_whoami(mcp, cfg: dict, data=player_data):
     @mcp.tool(annotations={"readOnlyHint": True})
     def whoami() -> dict:
-        """The signed-in player: username, Cockatrice name and Moxfield username (set on the ultra-mtg hub).
+        """The signed-in player: username, Cockatrice name, Moxfield and Archidekt usernames (set on the ultra-mtg hub).
         Use moxfield_user with the moxfield tools when they ask about their own decks."""
         who = username()
         if not who:
@@ -99,9 +99,10 @@ def add_deck_tests(mcp, cfg: dict, call=portal_call):
 
     @mcp.tool(annotations={"readOnlyHint": True})
     def my_decks() -> list[dict]:
-        """The signed-in player's decks saved on the ultra-mtg server: id, name, format and number of cards."""
+        """The signed-in player's decks saved on the ultra-mtg server: id, name, format, number of cards, and
+        `creator` for a deck of someone they subscribe to (empty for their own)."""
         d = portal("decks")
-        return [{k: x[k] for k in ("id", "name", "format", "cards")} for x in d["cockatrice"] + d["moxfield"]]
+        return [{k: x[k] for k in ("id", "name", "format", "cards", "creator")} for x in d["cockatrice"] + d["synced"]]
 
     @mcp.tool
     def start_deck_test(deck_id: int, games: int = 5, opponent_deck_ids: list[int] | None = None, random_precons: int = 1) -> dict:

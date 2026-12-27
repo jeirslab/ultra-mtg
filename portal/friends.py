@@ -194,7 +194,8 @@ def _decks_saved(r, members: list, share: dict, names: dict) -> list:
         return []
     rows = r.portal.store._q("servatrice",
                              "SELECT f.id, f.name, f.upload_time, f.content, u.name FROM cockatrice_decklist_files f"
-                             f" JOIN cockatrice_users u ON u.id=f.id_user WHERE u.name IN ({_marks(users)})"
+                             f" JOIN cockatrice_users u ON u.id=f.id_user LEFT JOIN ultra_mtg.moxfield_decks s ON s.file_id=f.id"
+                             f" WHERE u.name IN ({_marks(users)}) AND (s.source IS NULL OR s.source NOT LIKE '%%:%%')"  # not creators' decks
                              " ORDER BY f.upload_time DESC LIMIT %s",
                              (*[names[m] for m in users.values()], FEED_LIMIT))[1]
     return [{"kind": "decks", "user": users[owner.lower()], "age": _age(saved), "text": "saved a deck", "deck": deck_id,

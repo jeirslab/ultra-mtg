@@ -1,0 +1,216 @@
+{
+ "id": 24997544,
+ "name": "Mystery Booster Commander Edition legal commanders",
+ "updatedAt": "2026-08-05T16:35:44.680595Z",
+ "deckFormat": 3,
+ "categories": [
+  {
+   "name": "3D Printer Array",
+   "includedInDeck": true
+  },
+  {
+   "name": "Combo Nonsense",
+   "includedInDeck": true
+  },
+  {
+   "name": "Original Files For Duplication",
+   "includedInDeck": true
+  },
+  {
+   "name": "Just Insert Batteries",
+   "includedInDeck": true
+  },
+  {
+   "name": "Commander",
+   "includedInDeck": true
+  },
+  {
+   "name": "Draw",
+   "includedInDeck": true
+  },
+  {
+   "name": "Sideboard",
+   "includedInDeck": true
+  },
+  {
+   "name": "Maybeboard",
+   "includedInDeck": false
+  },
+  {
+   "name": "Ze Lands",
+   "includedInDeck": true
+  },
+  {
+   "name": "Removal",
+   "includedInDeck": true
+  },
+  {
+   "name": "Tokens",
+   "includedInDeck": true
+  },
+  {
+   "name": "Finisher",
+   "includedInDeck": true
+  },
+  {
+   "name": "Ramp",
+   "includedInDeck": true
+  },
+  {
+   "name": "Counters",
+   "includedInDeck": true
+  },
+  {
+   "name": "Protection",
+   "includedInDeck": true
+  },
+  {
+   "name": "Copy",
+   "includedInDeck": true
+  },
+  {
+   "name": "Pump",
+   "includedInDeck": true
+  },
+  {
+   "name": "Bounce",
+   "includedInDeck": true
+  },
+  {
+   "name": "Lifegain",
+   "includedInDeck": true
+  },
+  {
+   "name": "Blink",
+   "includedInDeck": true
+  },
+  {
+   "name": "Recursion",
+   "includedInDeck": true
+  }
+ ],
+ "cards": [
+  {
+   "quantity": 1,
+   "categories": [
+    "Commander"
+   ],
+   "deletedAt": null,
+   "card": {
+    "collectorNumber": "3",
+    "edition": {
+     "editioncode": "m3c"
+    },
+    "oracleCard": {
+     "name": "Satya, Aetherflux Genius",
+     "layout": "normal"
+    }
+   }
+  },
+  {
+   "quantity": 1,
+   "categories": [
+    "Original Files For Duplication",
+    "Ramp"
+   ],
+   "deletedAt": null,
+   "card": {
+    "collectorNumber": "284",
+    "edition": {
+     "editioncode": "m3c"
+    },
+    "oracleCard": {
+     "name": "Burnished Hart",
+     "layout": "normal"
+    }
+   }
+  },
+  {
+   "quantity": 1,
+   "categories": [
+    "Ze Lands"
+   ],
+   "deletedAt": null,
+   "card": {
+    "collectorNumber": "316",
+    "edition": {
+     "editioncode": "m3c"
+    },
+    "oracleCard": {
+     "name": "Adarkar Wastes",
+     "layout": "normal"
+    }
+   }
+  },
+  {
+   "quantity": 1,
+   "categories": [
+    "Original Files For Duplication",
+    "Removal"
+   ],
+   "deletedAt": null,
+   "card": {
+    "collectorNumber": "11",
+    "edition": {
+     "editioncode": "ncc"
+    },
+    "oracleCard": {
+     "name": "Aerial Extortionist",
+     "layout": "normal"
+    }
+   }
+  },
+  {
+   "quantity": 1,
+   "categories": [
+    "Ze Lands"
+   ],
+   "deletedAt": null,
+   "card": {
+    "collectorNumber": "317",
+    "edition": {
+     "editioncode": "m3c"
+    },
+    "oracleCard": {
+     "name": "Aether Hub",
+     "layout": "normal"
+    }
+   }
+  },
+  {
+   "quantity": 1,
+   "categories": [
+    "Just Insert Batteries",
+    "Tokens"
+   ],
+   "deletedAt": null,
+   "card": {
+    "collectorNumber": "106",
+    "edition": {
+     "editioncode": "m3c"
+    },
+    "oracleCard": {
+     "name": "Aether Refinery",
+     "layout": "normal"
+    }
+   }
+  },
+  {
+   "quantity": 1,
+   "categories": [
+    "Removal"
+   ],
+   "deletedAt": null,
+   "card": {
+    "collectorNumber": "113",
+    "edition": {
+     "editioncode": "mh3"
+    },
+    "oracleCard": {
+     "name": "Aether Revolt",
+     "layout": "normal"
+    }
+   }
+  }
+ ]
+}

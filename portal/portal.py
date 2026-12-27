@@ -58,9 +58,12 @@ MIN_NAME, MAX_NAME, MIN_PW = 3, 35, 8
 # Per-player settings the apps need, one row per setting in the hub's Settings card. Stored as key/value per
 # Authentik user (table `settings`), so a new app adds a row here and needs no migration.
 #   key, label, the app that reads it, allowed pattern, help text, link template for a saved value ({v})
+USERNAME = {"moxfield": r"[A-Za-z0-9_.-]{1,40}", "archidekt": r"[A-Za-z0-9_.@+ -]{1,40}"}
 SETTINGS = [
-    ("moxfield_user", "Moxfield username", "Moxfield sync", r"[A-Za-z0-9_.-]{1,40}",
+    ("moxfield_user", "Moxfield username", "Deck sync", USERNAME["moxfield"],
      "The decks on your public Moxfield profile are the ones the sync brings in.", "https://moxfield.com/users/{v}"),
+    ("archidekt_user", "Archidekt username", "Deck sync", USERNAME["archidekt"],
+     "The decks on your public Archidekt profile are the ones the sync brings in.", "https://archidekt.com/u/{v}"),
 ]
 FEED_FILES = {"AllPrintings.json.xz": "application/x-xz", "tokens.xml": "application/xml", "meta.json": "application/json"}
 
@@ -101,6 +104,8 @@ DECK_SITES = {
     "moxfield.com": (r"/decks/([A-Za-z0-9_-]+)/?", "https://api.moxfield.com/v2/decks/all/{}"),
     "archidekt.com": (r"/decks/(\d+)(?:/[^/]*)?/?", "https://archidekt.com/api/decks/{}/"),
 }
+# The formats the portal and Webatrice tell apart; Archidekt numbers them.
+ARCHIDEKT_FORMATS = {1: "standard", 2: "modern", 3: "commander", 4: "legacy", 5: "vintage", 6: "pauper"}
 DECK_MAX_BYTES = 8 << 20  # a 250-card Moxfield answer is 1.3 MB
 # Cockatrice names these cards by their front face; split and adventure cards keep "A // B".
 FRONT_FACE_ONLY = {"transform", "modal_dfc", "flip", "double_faced_token", "reversible_card"}
@@ -173,8 +178,9 @@ def fetch_deck(link: str, open_=_DECK_OPENER.open) -> dict:
         if len(body) > DECK_MAX_BYTES:
             raise ValueError("That deck is too large to import.")
         deck = json.loads(body)
-        return {"name": str(deck.get("name") or "")[:80], "text": deck_text(site, deck),
-                "format": str(deck.get("format") or ""), "updated": str(deck.get("lastUpdatedAtUtc") or "")[:40]}
+        fmt = ARCHIDEKT_FORMATS.get(deck.get("deckFormat")) if site == "archidekt.com" else deck.get("format")
+        return {"name": str(deck.get("name") or "")[:80], "text": deck_text(site, deck), "format": str(fmt or ""),
+                "updated": str(deck.get("lastUpdatedAtUtc") or deck.get("updatedAt") or "")[:40]}
     except urllib.error.HTTPError as ex:
         print(f"portal: deck import: {url}: HTTP {ex.code}", file=sys.stderr, flush=True)
         why = "no public deck at that link" if ex.code in (403, 404) else f"it answered {ex.code}"
@@ -313,12 +319,12 @@ class Store:
         return self._q("servatrice", "DELETE FROM cockatrice_users WHERE name=%s", (name,))[0]
 
     def decks(self, who):
-        """(file id, name, uploaded, .cod text, from Moxfield) of the player's decks on the server."""
+        """(file id, name, uploaded, .cod text, the profile it is synced from or None) of the player's decks on the server."""
         name = self.link_of(who)
         if not name:
             return []
         return self._q("servatrice",
-                       "SELECT f.id, f.name, f.upload_time, f.content, m.public_id IS NOT NULL"
+                       "SELECT f.id, f.name, f.upload_time, f.content, m.source"
                        " FROM cockatrice_decklist_files f JOIN cockatrice_users u ON u.id=f.id_user"
                        " LEFT JOIN ultra_mtg.moxfield_decks m ON m.file_id=f.id AND m.authentik_user=%s"
                        " WHERE u.name=%s ORDER BY f.name LIMIT 500", (who, name))[1]

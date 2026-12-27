@@ -1,0 +1,26 @@
+{
+ "count": 2,
+ "next": null,
+ "results": [
+  {
+   "id": 24997544,
+   "name": "Mystery Booster Commander Edition legal commanders",
+   "updatedAt": "2026-08-05T16:35:44.680595Z",
+   "deckFormat": 3,
+   "owner": {
+    "id": 1,
+    "username": "SomeCreator"
+   }
+  },
+  {
+   "id": 23128730,
+   "name": "Commanders printed in 2010 or earlier",
+   "updatedAt": "2026-06-01T20:50:13.805112Z",
+   "deckFormat": 3,
+   "owner": {
+    "id": 1,
+    "username": "SomeCreator"
+   }
+  }
+ ]
+}

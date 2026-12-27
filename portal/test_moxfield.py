@@ -18,7 +18,8 @@ def fixture(name) -> bytes:
 
 
 def moxfield_answers(req, timeout):
-    return io.BytesIO(fixture("moxfield_search.json" if "/search?" in req.full_url else "moxfield_deck.json"))
+    site = "archidekt" if "archidekt.com/" in req.full_url else "moxfield"
+    return io.BytesIO(fixture(f"{site}_{'search' if '?' in req.full_url else 'deck'}.json"))
 
 
 def nap(_seconds):
@@ -28,11 +29,16 @@ def nap(_seconds):
 class FakeDB:
     def __init__(self):
         self.files, self.rows, self.statuses, self.next_id = {}, {}, {}, 1
-        self.username, self.uid = "someplayer", 7
+        self.own, self.subs, self.user_id, self.folders = [("moxfield", "someplayer")], [], 7, {}
 
-    def lock(self, who): return True
-    def player(self, who): return self.username, self.uid
-    def folder(self, uid): return 3
+    def lock(self, who, wait=0): return True
+    def uid(self, who): return self.user_id
+    def profiles(self, who): return self.own + [(s, s.split(":")[1]) for s in self.subs]
+    def subscriptions(self, who): return list(self.subs)
+    def subscribe(self, who, source): self.subs.append(source)
+    def unsubscribe(self, who, source): self.subs.remove(source)
+    def folder(self, uid, name): return self.folders.setdefault(name, 3 + len(self.folders))
+    def drop_folder(self, uid, name): self.folders.pop(name, None)
     def content(self, uid, i): return self.files[i][1] if i in self.files else None
 
     def insert(self, uid, folder, name, content):
@@ -50,26 +56,32 @@ class FakeDB:
 
 class Listing(unittest.TestCase):
     def test_recorded_listing(self):
-        decks, complete = moxfield.list_decks("SomePlayer", moxfield_answers, nap)
+        decks, complete = moxfield.list_decks("moxfield", "SomePlayer", 3, moxfield_answers, nap)
         self.assertTrue(complete)
         self.assertEqual([d["id"] for d in decks], ["enGiAbCCJnCV9g6hfC0RGQ", "8hyiARC_Q3iKctlvMYnZ3A"])
-        self.assertEqual(decks[0]["format"], "commander")
+
+    def test_recorded_archidekt_listing(self):
+        decks, complete = moxfield.list_decks("archidekt", "somecreator", 1, moxfield_answers, nap)
+        self.assertTrue(complete)
+        self.assertEqual([d["id"] for d in decks], ["archidekt:24997544", "archidekt:23128730"])
+        nobody = lambda req, timeout: io.BytesIO(b'{"count": -1, "next": null, "results": []}')
+        self.assertEqual(moxfield.list_decks("archidekt", "nobody", 3, nobody, nap), ([], True))
 
     def test_other_authors_are_dropped(self):
-        self.assertEqual(moxfield.list_decks("another", moxfield_answers, nap), ([], False))
+        self.assertEqual(moxfield.list_decks("moxfield", "another", 3, moxfield_answers, nap), ([], False))
 
     def test_errors(self):
         def refuse(req, timeout):
             raise urllib.error.HTTPError(req.full_url, 429, "slow down", {}, None)
         for open_ in (refuse, lambda req, timeout: io.BytesIO(b"<html>"), lambda req, timeout: io.BytesIO(b"{}")):
             with self.assertRaises(ValueError):
-                moxfield.list_decks("someplayer", open_, nap)
+                moxfield.list_decks("moxfield", "someplayer", 3, open_, nap)
 
 
 class Sync(unittest.TestCase):
     def setUp(self):
         self.db = FakeDB()
-        self.decks, _ = moxfield.list_decks("someplayer", moxfield_answers, nap)
+        self.decks, _ = moxfield.list_decks("moxfield", "someplayer", 3, moxfield_answers, nap)
         self.complete, self.fetched, self.live = True, [], {}
         self.mine = self.db.insert(7, 3, "my own deck", "<own/>")
 
@@ -77,8 +89,8 @@ class Sync(unittest.TestCase):
         """The recorded cards under the listed deck's name and date, unless self.live says the deck itself is newer."""
         self.fetched.append(link)
         pid = link.rsplit("/", 1)[1]
-        d = next((d for d in self.decks if d["id"] == pid), {"name": "Gone", "format": "", "updated": ""})
-        deck = {**portal.fetch_deck(link, moxfield_answers), **{k: d[k] for k in ("name", "format", "updated")}}
+        d = next((d for d in self.decks if d["id"] == pid), {"name": "Gone", "updated": ""})
+        deck = {**portal.fetch_deck(link, moxfield_answers), "updated": d["updated"], **({"name": d["name"]} if "name" in d else {})}
         return {**deck, **self.live.get(pid, {})}
 
     def newer(self, n, text="Deck\n99 Swamp\n"):
@@ -90,13 +102,13 @@ class Sync(unittest.TestCase):
         return moxfield.sync_one(self.db, "eve", file_id, self.fetch)
 
     def run_sync(self):
-        return moxfield.sync(self.db, "eve", lambda u: (self.decks, self.complete), self.fetch, nap)
+        return moxfield.sync(self.db, "eve", None, lambda site, user, pages: (self.decks, self.complete), self.fetch, nap)
 
     def synced(self, n):
         return self.db.files[self.db.rows[self.decks[n]["id"]][0]]
 
     def test_first_run_then_nothing_to_do(self):
-        self.assertEqual(self.run_sync(), "2 decks on Moxfield: 2 added, 0 updated, 0 removed.")
+        self.assertEqual(self.run_sync(), "2 decks: 2 added, 0 updated, 0 removed.")
         name, content = self.synced(0)
         self.assertEqual(name, "(Massimo, the Magician) Sleight of Hand, Slight of")    # VARCHAR(50)
         root = ET.fromstring(content.encode())
@@ -108,7 +120,7 @@ class Sync(unittest.TestCase):
         self.assertEqual([c.get("name") for c in root.find("zone[@name='side']")], ["Swan Song", "Anger"])
         self.assertNotIn("Curiosity", content)                                           # maybeboard
         self.fetched.clear()
-        self.assertEqual(self.run_sync(), "2 decks on Moxfield: 0 added, 0 updated, 0 removed.")
+        self.assertEqual(self.run_sync(), "2 decks: 0 added, 0 updated, 0 removed.")
         self.assertEqual(self.fetched, [])                                               # unchanged: not downloaded
 
     def test_changed_deck_is_updated_in_place(self):
@@ -194,14 +206,110 @@ class Sync(unittest.TestCase):
         def fail(link):
             raise ValueError("moxfield.com: it answered 429.")
         self.decks = [{**self.decks[0], "id": str(i)} for i in range(10)]
-        message = moxfield.sync(self.db, "eve", lambda u: (self.decks, True), fail, nap)
-        self.assertIn("Stopped after 3 failures", message)
+        message = moxfield.sync(self.db, "eve", None, lambda site, user, pages: (self.decks, True), fail, nap)
+        self.assertIn("after 3 failures", message)
 
     def test_needs_username_and_account(self):
-        self.db.username = None
+        self.db.own = []
         self.assertIn("username", self.run_sync())
-        self.db.username, self.db.uid = "someplayer", None
+        self.db.own, self.db.user_id = [("moxfield", "someplayer")], None
         self.assertIn("account", self.run_sync())
+
+
+class Subscriptions(unittest.TestCase):
+    """Whole syncs over several profiles, against a made-up web of decks: {(site, user): [listed decks]}."""
+
+    def setUp(self):
+        self.db, self.fetched = FakeDB(), []
+        self.web = {("moxfield", "someplayer"): self.made("m", 2), ("archidekt", "Creator"): self.made("archidekt:", 3)}
+
+    def made(self, prefix, n, start=0):
+        return [{"id": f"{prefix}{i}", "updated": f"2026-12-{27 - i:02}T00:00:00Z"} for i in range(start, start + n)]
+
+    def list_(self, site, user, pages):
+        found = self.web.get((site, user), [])
+        if isinstance(found, Exception):
+            raise found
+        return found, True
+
+    def fetch(self, link):
+        self.fetched.append(link)
+        i = link.rsplit("/", 1)[1]
+        listed = next(d for decks in self.web.values() if isinstance(decks, list) for d in decks if d["id"].split(":")[-1] == i)
+        return {"name": "Deck " + i, "text": f"Deck\n{len(i)} {i}\n", "format": "commander", "updated": listed["updated"]}
+
+    def run_sync(self, only=None):
+        return moxfield.sync(self.db, "eve", only, self.list_, self.fetch, nap)
+
+    def subscribe(self, site="archidekt", name="Creator"):
+        return moxfield.subscribe(self.db, "eve", site, name, self.list_)
+
+    def sources(self):
+        return sorted(row[3] for row in self.db.rows.values())
+
+    def test_only_the_new_profile_is_read_then_all(self):
+        source, _ = self.subscribe()
+        self.assertEqual(self.run_sync(source), "3 decks: 3 added, 0 updated, 0 removed.")
+        self.assertEqual(self.fetched[0], "https://archidekt.com/decks/0")
+        self.assertEqual(list(self.db.folders), ["Creator (Archidekt)"])
+        self.assertEqual(self.run_sync(), "5 decks: 2 added, 0 updated, 0 removed.")
+        self.assertEqual(self.sources(), ["archidekt:Creator"] * 3 + ["moxfield"] * 2)
+        self.assertEqual(list(self.db.folders), ["Creator (Archidekt)", "Moxfield"])
+
+    def test_a_creators_newest_decks_only(self):
+        self.web["archidekt", "Creator"] = [{"id": f"archidekt:{i}", "updated": f"2026-{i // 28 + 1:02}-{i % 28 + 1:02}"} for i in range(50)]
+        source, _ = self.subscribe()
+        self.run_sync(source)
+        self.assertEqual(set(self.db.rows), {f"archidekt:{i}" for i in range(20, 50)})
+        self.web["archidekt", "Creator"].append({"id": "archidekt:99", "updated": "2026-12-01"})
+        self.assertIn("1 added, 0 updated, 1 removed", self.run_sync(source))
+        self.assertNotIn("archidekt:20", self.db.rows)
+
+    def test_one_site_down_touches_nothing_of_it(self):
+        source, _ = self.subscribe()
+        self.run_sync()
+        self.web["archidekt", "Creator"] = ValueError("Could not list Creator's decks on Archidekt; try again later.")
+        self.web["moxfield", "someplayer"] = self.made("m", 1)
+        self.assertEqual(self.run_sync(), "1 decks: 0 added, 0 updated, 1 removed. Could not list Creator's decks on Archidekt; try again later.")
+        self.assertEqual(self.sources(), ["archidekt:Creator"] * 3 + ["moxfield"])
+
+    def test_unsubscribe_keeps_edited_and_own_decks(self):
+        self.subscribe()
+        self.run_sync()
+        edited = self.db.rows["archidekt:1"][0]
+        self.db.files[edited] = ("mine now", "<edited/>")
+        self.assertIn("Unsubscribed", moxfield.unsubscribe(self.db, "eve", "archidekt", "creator"))
+        self.assertEqual(self.sources(), ["moxfield"] * 2)
+        self.assertEqual(len(self.db.files), 3)
+        self.assertIn(edited, self.db.files)
+        with self.assertRaises(ValueError):
+            moxfield.unsubscribe(self.db, "eve", "archidekt", "creator")
+
+    def test_a_deck_of_two_profiles_is_the_players_own(self):
+        self.web["moxfield", "Friend"] = self.made("m", 4)
+        source, _ = self.subscribe("moxfield", "Friend")
+        self.run_sync(source)
+        self.assertEqual(self.sources(), ["moxfield:Friend"] * 4)
+        self.assertEqual(self.run_sync(), "4 decks: 0 added, 0 updated, 0 removed.")
+        self.assertEqual(self.sources(), ["moxfield"] * 2 + ["moxfield:Friend"] * 2)
+        self.assertEqual(self.run_sync(), "4 decks: 0 added, 0 updated, 0 removed.")
+        self.assertEqual(len(self.db.files), 4)
+
+    def test_who_can_be_subscribed_to(self):
+        self.assertEqual(self.subscribe("moxfield", " https://archidekt.com/u/Creator ")[0], "archidekt:Creator")
+        for site, name in (("archidekt", "creator"), ("archidekt", "Nobody"), ("moxfield", "a/b"), ("evil", "Creator"),
+                           ("moxfield", ""), ("moxfield", "https://evil.example/users/a")):
+            with self.assertRaises(ValueError, msg=name):
+                self.subscribe(site, name)
+        self.db.subs += [f"moxfield:{i}" for i in range(9)]
+        self.web["moxfield", "Late"] = self.made("m", 1)
+        with self.assertRaisesRegex(ValueError, "10 creators"):
+            self.subscribe("moxfield", "Late")
+
+    def test_recorded_archidekt_deck(self):
+        d = portal.fetch_deck("https://archidekt.com/decks/24997544", moxfield_answers)
+        self.assertEqual((d["format"], d["updated"]), ("commander", "2026-08-05T16:35:44.680595Z"))
+        self.assertIn('commander="1"', moxfield.cod(d["text"], d["name"], d["format"], d["updated"]))
 
 
 class Button(unittest.TestCase):
@@ -213,7 +321,7 @@ class Button(unittest.TestCase):
         self.assertEqual(hub.post("bob")[0], "ok")
 
     def test_deck_cooldown(self):
-        hub = moxfield.Hub("store", run_one_=lambda store, who, i: (i, "ok"))
+        hub = moxfield.Hub("store", lambda store, who, fn, i: (i, "ok"))
         self.assertEqual(hub.post_one("eve", 1), (1, "ok"))
         self.assertEqual(hub.post_one("eve", 2), (2, "ok"))
         with self.assertRaises(ValueError):

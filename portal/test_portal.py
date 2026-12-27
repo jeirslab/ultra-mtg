@@ -254,6 +254,9 @@ class Moxfield:
         if (who, file_id) != ("eve", 8):
             raise ValueError("That deck is not synced from Moxfield.")
         return 9, "Updated from Moxfield."
+    def subscriptions(self, who): return [{"site": "archidekt", "name": who, "decks": 2}]
+    def subscribe(self, who, site, name): return f"{who} {site} {name}"
+    def unsubscribe(self, who, site, name): raise ValueError("You do not subscribe to that creator.")
 
 
 def lookup(identifiers):
@@ -331,6 +334,13 @@ class Api(unittest.TestCase):
         self.assertEqual(self.call("POST", "/api/moxfield/sync", {}), (200, {"message": "Sync started."}))
         self.assertEqual(self.call("POST", "/api/moxfield/sync", {}, who="bob")[0], 400)
 
+    def test_subscriptions(self):
+        self.assertEqual(self.call("GET", "/api/subscriptions")[1], {"subscriptions": [{"site": "archidekt", "name": "eve", "decks": 2}]})
+        body = {"site": "archidekt", "name": "Creator"}
+        self.assertEqual(self.call("POST", "/api/subscriptions", body), (200, {"message": "eve archidekt Creator"}))
+        self.assertEqual(self.call("DELETE", "/api/subscriptions", body)[0], 400)
+        self.assertEqual(self.call("POST", "/api/subscriptions", body, headers={"Sec-Fetch-Site": "cross-site"})[0], 403)
+
     def test_sync_one_deck(self):
         self.assertEqual(self.call("POST", "/api/moxfield/sync/8", {}), (200, {"message": "Updated from Moxfield.", "id": 9}))
         self.assertEqual(self.call("POST", "/api/moxfield/sync/8", {}, who="bob"),
@@ -354,16 +364,17 @@ class Api(unittest.TestCase):
         self.assertTrue(portal.check_password("newpass99", self.s.user_hash("eve1")))
 
     def test_decks(self):
-        self.assertEqual(self.call("GET", "/api/decks")[1], {"cockatrice": [], "moxfield": [], "moxfieldUser": ""})
+        self.assertEqual(self.call("GET", "/api/decks")[1], {"cockatrice": [], "synced": []})
         self.account()
-        self.s.decks_["eve1"] = [(7, "Goblins", "2026-12-20 10:00:00", COD, 0), (8, "Synced", "2026-12-21 10:00:00", COD, 1)]
+        self.s.decks_["eve1"] = [(7, "Goblins", "2026-12-20 10:00:00", COD, None), (8, "Synced", "2026-12-21 10:00:00", COD, "moxfield"),
+                                (9, "Theirs", "2026-12-21 10:00:00", COD, "archidekt:Creator")]
         got = self.call("GET", "/api/decks")[1]
         self.assertEqual([(d["id"], d["cards"], d["format"]) for d in got["cockatrice"]], [(7, 32, "Commander")])
-        self.assertEqual([d["id"] for d in got["moxfield"]], [8])
+        self.assertEqual([(d["id"], d["source"], d["creator"]) for d in got["synced"]], [(8, "moxfield", ""), (9, "archidekt", "Creator")])
 
     def test_deck(self):
         self.account()
-        self.s.decks_["eve1"] = [(7, "Goblins", "2026-12-20 10:00:00", COD, 0)]
+        self.s.decks_["eve1"] = [(7, "Goblins", "2026-12-20 10:00:00", COD, None)]
         code, deck = self.call("GET", "/api/decks/7")
         self.assertEqual(code, 200)
         cards = {c["name"]: c for c in deck["cards"]}

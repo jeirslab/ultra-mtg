@@ -1,13 +1,18 @@
-"""Moxfield deck sync: a player's public Moxfield decks in their Cockatrice deck storage, folder "Moxfield".
+"""Deck sync: public Moxfield and Archidekt decks in a player's Cockatrice deck storage.
 
-The folder is a mirror, but only of the files the sync itself wrote (table ultra_mtg.moxfield_decks). A player's
-own decks are never touched, and a synced deck they have edited is kept: a newer Moxfield version is added next
-to it, and it stays if the deck leaves Moxfield.
+A player's profiles are their own (settings moxfield_user and archidekt_user, folders "Moxfield" and "Archidekt")
+and the creators they subscribe to (table ultra_mtg.deck_subscriptions, a folder per creator, their MAX_SUBSCRIBED
+most recently updated decks). In code a profile is its key: "moxfield" or "archidekt" for the player's own,
+"moxfield:SomeCreator" for a subscription. A deck two profiles list belongs to the first, the player's own before others.
 
-Runs from the app's "Sync now" button (a thread in the portal) and daily as `python moxfield.py <config.json>`.
-Those find changed decks by the dates in Moxfield's search, which can lag behind an edit. A deck's own "Sync"
-button (sync_one) reads that deck directly instead.
-The API is unofficial: one request a second, and the run stops after a few failures in a row.
+A folder is a mirror, but only of the files the sync itself wrote (table ultra_mtg.moxfield_decks, both sites). A
+player's own decks are never touched, and a synced deck they have edited is kept: a newer version is added next
+to it, and it stays if the deck leaves the site or the player unsubscribes.
+
+Runs from the app's "Sync now" button (a thread in the portal), after subscribing, and daily as
+`python moxfield.py <config.json>`. Those find changed decks by the dates in the sites' listings, which on Moxfield can
+lag behind an edit. A deck's own "Sync" button (sync_one) reads that deck directly instead.
+The APIs are unofficial: one request a second, and a profile is given up after a few failures in a row.
 """
 import hashlib
 import json
@@ -21,10 +26,13 @@ import xml.etree.ElementTree as ET
 
 import portal
 
-FOLDER = "Moxfield"
+SITES = {"moxfield": "Moxfield", "archidekt": "Archidekt"}
+PROFILE = {"moxfield": r"https://(?:www\.)?moxfield\.com/users/([^/?#]+)/?", "archidekt": r"https://(?:www\.)?archidekt\.com/u/([^/?#]+)/?"}
 SEARCH = "https://api2.moxfield.com/v2/decks/search?"
+ARCHIDEKT_SEARCH = "https://archidekt.com/api/decks/v3/?"
+MAX_SUBSCRIPTIONS, MAX_SUBSCRIBED = 10, 30  # creators per player, decks per creator
 PAGE_SIZE, MAX_PAGES = 100, 3
-DELAY = 1.0            # seconds between Moxfield requests
+DELAY = 1.0            # seconds between requests
 MAX_FAILURES = 3       # in a row
 MAX_COD_BYTES = 65535  # cockatrice_decklist_files.content is TEXT
 COOLDOWN = 60          # seconds between two presses of the button
@@ -41,41 +49,83 @@ def migrate(store) -> None:
              "CREATE TABLE IF NOT EXISTS moxfield_status ("
              " authentik_user VARCHAR(150) PRIMARY KEY, message VARCHAR(255) NOT NULL,"
              " finished_at DATETIME NOT NULL)")
+    store._q("ultra_mtg", "ALTER TABLE moxfield_decks ADD COLUMN IF NOT EXISTS source VARCHAR(80) NOT NULL DEFAULT 'moxfield'")
+    store._q("ultra_mtg",
+             "CREATE TABLE IF NOT EXISTS deck_subscriptions ("
+             " authentik_user VARCHAR(150) NOT NULL, source VARCHAR(80) NOT NULL,"
+             " created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (authentik_user, source))")
 
 
-# ── Moxfield ────────────────────────────────────────────────────────────────
+# ── the sites ────────────────────────────────────────────────────────────────
 
-def list_decks(username: str, open_=portal._DECK_OPENER.open, sleep=time.sleep) -> tuple:
-    """([{id, name, format, updated}], complete) of the public decks `username` made."""
+def _moxfield_page(username: str, number: int) -> str:
+    return SEARCH + urllib.parse.urlencode({"authorUserNames": username, "showIllegal": "true", "pageNumber": number,
+                                            "pageSize": PAGE_SIZE, "sortType": "updated", "sortDirection": "descending"})
+
+
+def _moxfield_decks(answer: dict) -> tuple:
+    decks = [([d.get("createdByUser") or {}, *(d.get("authors") or [])], "userName",
+              {"id": str(d["publicId"]), "updated": str(d.get("lastUpdatedAtUtc") or "")[:40]}) for d in answer["data"]]
+    return decks, int(answer["totalResults"]), int(answer["totalPages"])
+
+
+def _archidekt_page(username: str, number: int) -> str:
+    return ARCHIDEKT_SEARCH + urllib.parse.urlencode({"ownerUsername": username, "page": number, "pageSize": PAGE_SIZE,
+                                                      "orderBy": "-updatedAt"})
+
+
+def _archidekt_decks(answer: dict) -> tuple:
+    decks = [([d.get("owner") or {}], "username", {"id": f"archidekt:{int(d['id'])}", "updated": str(d.get("updatedAt") or "")[:40]})
+             for d in answer["results"]]
+    total = max(0, int(answer["count"]))  # -1: no such user
+    return decks, total, -(-total // PAGE_SIZE)
+
+
+def list_decks(site: str, username: str, pages=MAX_PAGES, open_=portal._DECK_OPENER.open, sleep=time.sleep) -> tuple:
+    """([{id, updated}] newest first, complete) of the public decks `username` made."""
+    page, read = (_moxfield_page, _moxfield_decks) if site == "moxfield" else (_archidekt_page, _archidekt_decks)
     decks, total = {}, 0
-    for number in range(1, MAX_PAGES + 1):
+    for number in range(1, pages + 1):
         if number > 1:
             sleep(DELAY)
-        url = SEARCH + urllib.parse.urlencode(
-            {"authorUserNames": username, "showIllegal": "true", "pageNumber": number, "pageSize": PAGE_SIZE})
-        req = urllib.request.Request(url, headers={"User-Agent": "ultra-mtg/1.0", "Accept": "application/json"})
+        req = urllib.request.Request(page(username, number), headers={"User-Agent": "ultra-mtg/1.0", "Accept": "application/json"})
         try:
             with open_(req, timeout=20) as r:
                 body = r.read(portal.DECK_MAX_BYTES + 1)
             if len(body) > portal.DECK_MAX_BYTES:
                 raise ValueError("answer too large")
-            answer = json.loads(body)
-            total, pages = int(answer["totalResults"]), int(answer["totalPages"])
-            for d in answer["data"]:
-                # Should Moxfield ever ignore the author filter, we must not sync strangers' decks.
-                authors = [d.get("createdByUser") or {}, *(d.get("authors") or [])]
-                if not any(str(a.get("userName", "")).lower() == username.lower() for a in authors):
-                    continue
-                pid = str(d["publicId"])
-                if re.fullmatch(r"[A-Za-z0-9_-]{1,64}", pid):
-                    decks[pid] = {"id": pid, "name": str(d.get("name") or ""), "format": str(d.get("format") or ""),
-                                  "updated": str(d.get("lastUpdatedAtUtc") or "")[:40]}
+            found, total, last = read(json.loads(body))
+            for authors, key, d in found:
+                # Should a site ever ignore the author filter, we must not sync strangers' decks.
+                if any(str(a.get(key, "")).lower() == username.lower() for a in authors) and re.fullmatch(r"[A-Za-z0-9:_-]{1,64}", d["id"]):
+                    decks[d["id"]] = d
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as ex:
-            print(f"moxfield: list {username}: {ex!r}", file=sys.stderr, flush=True)
-            raise ValueError("Could not list your decks on Moxfield; try again later.") from ex
-        if number >= pages:
+            print(f"moxfield: list {site} {username}: {ex!r}", file=sys.stderr, flush=True)
+            raise ValueError(f"Could not list {username}'s decks on {SITES[site]}; try again later.") from ex
+        if number >= last:
             break
     return list(decks.values()), len(decks) == total
+
+
+def profile(site: str, name: str) -> tuple:
+    """(site, username) from a chosen site and what the player typed: a username, or a link to a profile on either site."""
+    name = name.strip()
+    for s, pattern in PROFILE.items():
+        if m := re.fullmatch(pattern, name, re.I):
+            site, name = s, urllib.parse.unquote(m.group(1))
+    if site not in SITES or not re.fullmatch(portal.USERNAME[site], name):
+        raise ValueError("Give a username, or a link like https://moxfield.com/users/... or https://archidekt.com/u/...")
+    return site, name
+
+
+def deck_url(public_id: str) -> str:
+    site, _, number = public_id.rpartition(":")
+    return f"https://archidekt.com/decks/{number}" if site else f"https://moxfield.com/decks/{number}"
+
+
+def folder_name(source: str) -> str:
+    site, _, creator = source.partition(":")
+    return f"{creator} ({SITES[site]})"[:50] if creator else SITES[site]
 
 
 def _clean(s: str) -> str:
@@ -142,7 +192,7 @@ def same_cards(a: str, b: str) -> bool:
 
 
 def is_newer(listed: str, synced: str) -> bool:
-    """Whether Moxfield's search knows a later edit than the one synced (ISO dates, fractions of any length)."""
+    """Whether the listing knows a later edit than the one synced (ISO dates, fractions of any length)."""
     return listed.rstrip("Z") > synced.rstrip("Z")
 
 
@@ -166,26 +216,50 @@ class DB:
             cur.execute(sql, args)
             return cur.fetchall(), cur.lastrowid
 
-    def lock(self, who) -> bool:
-        return self._q("SELECT GET_LOCK(%s, 0)", ("moxfield:" + sha(who)[:40],))[0][0][0] == 1
+    def lock(self, who, wait=0) -> bool:
+        return self._q("SELECT GET_LOCK(%s, %s)", ("moxfield:" + sha(who)[:40], wait))[0][0][0] == 1
 
     def players(self) -> list:
-        return [r[0] for r in self._q("SELECT authentik_user FROM settings WHERE k='moxfield_user'")[0]]
+        return [r[0] for r in self._q("SELECT authentik_user FROM settings WHERE k IN ('moxfield_user','archidekt_user')"
+                                      " UNION SELECT authentik_user FROM deck_subscriptions")[0]]
 
-    def player(self, who) -> tuple:
-        """(Moxfield username or None, cockatrice user id or None)."""
-        rows = self._q("SELECT v FROM settings WHERE authentik_user=%s AND k='moxfield_user'", (who,))[0]
+    def uid(self, who):
+        """The player's Cockatrice user id, or None."""
         uid = self._q("SELECT u.id FROM accounts a JOIN servatrice.cockatrice_users u ON u.name=a.cockatrice_name"
                       " WHERE a.authentik_user=%s", (who,))[0]
-        return (rows[0][0] if rows else None), (uid[0][0] if uid else None)
+        return uid[0][0] if uid else None
 
-    def folder(self, uid) -> int:
+    def profiles(self, who) -> list:
+        """[(source, username)], the player's own first."""
+        own = dict(self._q("SELECT k, v FROM settings WHERE authentik_user=%s", (who,))[0])
+        return ([(site, own[f"{site}_user"]) for site in SITES if own.get(f"{site}_user")]
+                + [(s, s.partition(":")[2]) for s in self.subscriptions(who)])
+
+    def subscriptions(self, who) -> list:
+        return [r[0] for r in self._q("SELECT source FROM deck_subscriptions WHERE authentik_user=%s ORDER BY created_at, source",
+                                      (who,))[0]]
+
+    def subscribe(self, who, source):
+        self._q("INSERT IGNORE INTO deck_subscriptions (authentik_user, source) VALUES (%s,%s)", (who, source))
+
+    def unsubscribe(self, who, source):
+        self._q("DELETE FROM deck_subscriptions WHERE authentik_user=%s AND source=%s", (who, source))
+
+    def _folder(self, uid, name):
         rows = self._q("SELECT id FROM servatrice.cockatrice_decklist_folders"
-                       " WHERE id_parent=0 AND id_user=%s AND name=%s ORDER BY id LIMIT 1", (uid, FOLDER))[0]
-        if rows:
-            return rows[0][0]
-        return self._q("INSERT INTO servatrice.cockatrice_decklist_folders (id_parent, id_user, name)"
-                       " VALUES (0,%s,%s)", (uid, FOLDER))[1]
+                       " WHERE id_parent=0 AND id_user=%s AND name=%s ORDER BY id LIMIT 1", (uid, name))[0]
+        return rows[0][0] if rows else None
+
+    def folder(self, uid, name) -> int:
+        return self._folder(uid, name) or self._q("INSERT INTO servatrice.cockatrice_decklist_folders (id_parent, id_user, name)"
+                                                  " VALUES (0,%s,%s)", (uid, name))[1]
+
+    def drop_folder(self, uid, name):
+        """Delete the folder if nothing is left in it."""
+        i = self._folder(uid, name)
+        if i and not self._q("SELECT 1 FROM servatrice.cockatrice_decklist_files WHERE id_folder=%s UNION"
+                             " SELECT 1 FROM servatrice.cockatrice_decklist_folders WHERE id_parent=%s", (i, i))[0]:
+            self._q("DELETE FROM servatrice.cockatrice_decklist_folders WHERE id=%s AND id_user=%s", (i, uid))
 
     def content(self, uid, file_id):
         rows = self._q("SELECT content FROM servatrice.cockatrice_decklist_files WHERE id=%s AND id_user=%s",
@@ -204,13 +278,13 @@ class DB:
         self._q("DELETE FROM servatrice.cockatrice_decklist_files WHERE id=%s AND id_user=%s", (file_id, uid))
 
     def tracked(self, who) -> dict:
-        rows = self._q("SELECT public_id, file_id, moxfield_updated, sha256 FROM moxfield_decks"
+        rows = self._q("SELECT public_id, file_id, moxfield_updated, sha256, source FROM moxfield_decks"
                        " WHERE authentik_user=%s", (who,))[0]
-        return {r[0]: (r[1], r[2], r[3]) for r in rows}
+        return {r[0]: tuple(r[1:]) for r in rows}
 
-    def track(self, who, public_id, file_id, updated, digest):
-        self._q("REPLACE INTO moxfield_decks (authentik_user, public_id, file_id, moxfield_updated, sha256)"
-                " VALUES (%s,%s,%s,%s,%s)", (who, public_id, file_id, updated, digest))
+    def track(self, who, public_id, file_id, updated, digest, source):
+        self._q("REPLACE INTO moxfield_decks (authentik_user, public_id, file_id, moxfield_updated, sha256, source)"
+                " VALUES (%s,%s,%s,%s,%s,%s)", (who, public_id, file_id, updated, digest, source))
 
     def forget(self, who, public_id):
         self._q("DELETE FROM moxfield_decks WHERE authentik_user=%s AND public_id=%s", (who, public_id))
@@ -226,12 +300,13 @@ class DB:
 
 # ── sync ────────────────────────────────────────────────────────────────────
 
-def sync(db, who, list_=list_decks, fetch=portal.fetch_deck, sleep=time.sleep):
-    """Sync one player; returns the message shown on the hub, or None if a sync of theirs is already running."""
-    if not db.lock(who):
+def sync(db, who, only=None, list_=list_decks, fetch=portal.fetch_deck, sleep=time.sleep):
+    """Sync one player, or only one profile of theirs, which waits for a sync already running. Returns the message
+    shown on the hub, or None if a sync of theirs is already running."""
+    if not db.lock(who, 900 if only else 0):
         return None
     try:
-        message = _sync(db, who, list_, fetch, sleep)
+        message = _sync(db, who, only, list_, fetch, sleep)
     except ValueError as ex:
         message = str(ex)
     except Exception:
@@ -241,97 +316,152 @@ def sync(db, who, list_=list_decks, fetch=portal.fetch_deck, sleep=time.sleep):
     return message
 
 
-def _store(db, who, uid, public_id, fetch) -> tuple:
+def _store(db, who, uid, public_id, source, fetch) -> tuple:
     """Bring one deck in; (file id, what happened): same, updated, added, or kept (added beside an edited copy)."""
     row = db.tracked(who).get(public_id)
     current = db.content(uid, row[0]) if row else None
-    deck = fetch("https://moxfield.com/decks/" + public_id)
+    deck = fetch(deck_url(public_id))
     name = deck_name(deck["name"])
     content = cod(deck["text"], deck["name"], deck["format"], deck["updated"])
     if len(content.encode("utf-8")) > MAX_COD_BYTES:
         raise ValueError("That deck is too large to sync.")
     edited = current is not None and sha(current) != row[2]
     if current == content or (edited and same_cards(current, content)):
-        db.track(who, public_id, row[0], deck["updated"], row[2])  # an edited copy stays marked as edited
+        db.track(who, public_id, row[0], deck["updated"], row[2], source)  # an edited copy stays marked as edited
         return row[0], "same"
     if current is not None and not edited:
         file_id, did = row[0], "updated"
         db.update(uid, file_id, name, content)
     else:  # never synced, deleted by the player, or edited by them (their copy stays)
-        file_id, did = db.insert(uid, db.folder(uid), name, content), "kept" if edited else "added"
-    db.track(who, public_id, file_id, deck["updated"], sha(content))
+        file_id, did = db.insert(uid, db.folder(uid, folder_name(source)), name, content), "kept" if edited else "added"
+    db.track(who, public_id, file_id, deck["updated"], sha(content), source)
     return file_id, did
 
 
-ONE_DECK = {"same": "Already up to date with Moxfield.", "updated": "Updated from Moxfield.",
-            "added": "Added from Moxfield.",
-            "kept": "Added the Moxfield version. The copy you edited here is kept under Cockatrice decks."}
+ONE_DECK = {"same": "Already up to date with {}.", "updated": "Updated from {}.", "added": "Added from {}.",
+            "kept": "Added the {} version. The copy you edited here is kept under Cockatrice decks."}
 
 
 def sync_one(db, who, file_id, fetch=portal.fetch_deck) -> tuple:
     """Sync the deck behind one of the player's synced files; (file id now, message)."""
     if not db.lock(who):
         raise ValueError("A sync is already running; give it a minute.")
-    uid = db.player(who)[1]
-    public_id = next((pid for pid, row in db.tracked(who).items() if row[0] == file_id), None)
+    uid = db.uid(who)
+    public_id, source = next(((pid, row[3]) for pid, row in db.tracked(who).items() if row[0] == file_id), (None, ""))
     if uid is None or public_id is None:
-        raise ValueError("That deck is not synced from Moxfield.")
-    now, did = _store(db, who, uid, public_id, fetch)
-    return now, ONE_DECK[did]
+        raise ValueError("That deck is not a synced one.")
+    now, did = _store(db, who, uid, public_id, source, fetch)
+    return now, ONE_DECK[did].format(SITES[source.partition(":")[0]])
 
 
-def _sync(db, who, list_, fetch, sleep) -> str:
-    username, uid = db.player(who)
-    if not username:
-        return "Set your Moxfield username first."
+def _sync(db, who, only, list_, fetch, sleep) -> str:
+    profiles, uid = db.profiles(who), db.uid(who)
+    if not profiles:
+        return "Add your Moxfield or Archidekt username first."
     if uid is None:
         return "Create or link your Cockatrice account first."
-    decks, complete = list_(username)
-    if not decks:
-        # Also what a mistyped username looks like, so nothing is removed.
-        return f"No public decks found for {username} on Moxfield."
     tracked = db.tracked(who)
-    new = changed = removed = failed = in_a_row = 0
-    for d in decks:
-        row = tracked.get(d["id"])
-        current = db.content(uid, row[0]) if row else None
-        if current is not None and not is_newer(d["updated"], row[1]):
+    total = new = changed = removed = failed = 0
+    problems, claimed = [], set()  # claimed: decks an earlier profile has
+
+    for source, username in profiles:
+        site, _, creator = source.partition(":")
+        before = {pid for pid, row in tracked.items() if row[3] == source}
+        if only not in (None, source):
+            claimed |= before
             continue
         sleep(DELAY)
         try:
-            _, did = _store(db, who, uid, d["id"], fetch)
+            # A creator's newest decks are on the first page.
+            decks, complete = list_(site, username, 1 if creator else MAX_PAGES)
         except ValueError as ex:
-            print(f"moxfield: {who}: {d['id']}: {ex}", file=sys.stderr, flush=True)
-            failed, in_a_row = failed + 1, in_a_row + 1
-            if in_a_row >= MAX_FAILURES:
-                return f"Stopped after {in_a_row} failures in a row ({new} added, {changed} updated); try again later."
+            problems.append(str(ex))
+            claimed |= before
             continue
+        if not decks:
+            # Also what a mistyped username looks like, so nothing is removed.
+            problems.append(f"No public decks found for {username} on {SITES[site]}.")
+            claimed |= before
+            continue
+        if creator:
+            complete = complete or len(decks) >= MAX_SUBSCRIBED
+            decks = sorted(decks, key=lambda d: d["updated"].rstrip("Z"), reverse=True)[:MAX_SUBSCRIBED]
+        decks = [d for d in decks if d["id"] not in claimed]
+        claimed |= {d["id"] for d in decks}
         in_a_row = 0
-        new, changed = new + (did in ("added", "kept")), changed + (did == "updated")
-    if complete:
-        for pid in tracked.keys() - {d["id"] for d in decks}:
-            file_id, _, digest = tracked[pid]
-            current = db.content(uid, file_id)
-            if current is not None and sha(current) == digest:
-                db.delete(uid, file_id)
-                removed += 1
-            db.forget(who, pid)
-    return (f"{len(decks)} decks on Moxfield: {new} added, {changed} updated, {removed} removed"
-            + (f", {failed} could not be read." if failed else "."))
+        for d in decks:
+            row = tracked.get(d["id"])
+            current = db.content(uid, row[0]) if row else None
+            if current is not None and not is_newer(d["updated"], row[1]):
+                if row[3] != source:
+                    db.track(who, d["id"], *row[:3], source)
+                continue
+            sleep(DELAY)
+            try:
+                _, did = _store(db, who, uid, d["id"], source, fetch)
+            except ValueError as ex:
+                print(f"moxfield: {who}: {d['id']}: {ex}", file=sys.stderr, flush=True)
+                failed, in_a_row = failed + 1, in_a_row + 1
+                if in_a_row >= MAX_FAILURES:
+                    problems.append(f"Stopped {username} on {SITES[site]} after {in_a_row} failures in a row; try again later.")
+                    break
+                continue
+            in_a_row = 0
+            new, changed = new + (did in ("added", "kept")), changed + (did == "updated")
+        total += len(decks)
+        if complete and in_a_row < MAX_FAILURES:
+            removed += _remove(db, who, uid, {pid: tracked[pid] for pid in before - claimed})
+    return " ".join([f"{total} decks: {new} added, {changed} updated, {removed} removed"
+                     + (f", {failed} could not be read." if failed else "."), *problems])
 
 
-def run_one(store, who, file_id):
+def _remove(db, who, uid, rows: dict) -> int:
+    """Forget these tracked decks and delete their files, except the ones the player edited; how many were deleted."""
+    removed = 0
+    for pid, (file_id, _, digest, _source) in rows.items():
+        current = db.content(uid, file_id)
+        if current is not None and sha(current) == digest:
+            db.delete(uid, file_id)
+            removed += 1
+        db.forget(who, pid)
+    return removed
+
+
+def subscribe(db, who, site, name, list_=list_decks) -> tuple:
+    """Follow a creator; (source, message). Their decks come with the next sync of that source."""
+    site, name = profile(site, name)
+    have = db.subscriptions(who)
+    if any(s.lower() == f"{site}:{name}".lower() for s in have):
+        raise ValueError(f"You already subscribe to {name} on {SITES[site]}.")
+    if len(have) >= MAX_SUBSCRIPTIONS:
+        raise ValueError(f"You can subscribe to {MAX_SUBSCRIPTIONS} creators. Unsubscribe from one first.")
+    if db.uid(who) is None:
+        raise ValueError("Create or link your Cockatrice account first.")
+    if not list_(site, name, 1)[0]:
+        raise ValueError(f"No public decks found for {name} on {SITES[site]}.")
+    db.subscribe(who, f"{site}:{name}")
+    return f"{site}:{name}", f"Subscribed to {name}. Their decks are coming in, about one a second."
+
+
+def unsubscribe(db, who, site, name) -> str:
+    source = next((s for s in db.subscriptions(who) if s.lower() == f"{site}:{name}".lower()), None)
+    if not source:
+        raise ValueError("You do not subscribe to that creator.")
+    if not db.lock(who, 5):
+        raise ValueError("A sync is running; give it a minute.")
+    db.unsubscribe(who, source)
+    rows, uid = {pid: row for pid, row in db.tracked(who).items() if row[3] == source}, db.uid(who)
+    if uid is not None:
+        _remove(db, who, uid, rows)
+        db.drop_folder(uid, folder_name(source))
+    return f"Unsubscribed from {name}. Decks of theirs that you edited are kept."
+
+
+def run(store, who, fn=sync, *args):
+    """fn(db, who, *args) with a database connection of its own."""
     db = DB(store)
     try:
-        return sync_one(db, who, file_id)
-    finally:
-        db.close()
-
-
-def run(store, who):
-    db = DB(store)
-    try:
-        return sync(db, who)
+        return fn(db, who, *args)
     finally:
         db.close()
 
@@ -341,8 +471,8 @@ def run(store, who):
 class Hub:
     """The "Sync now" button, each deck's "Sync", and what the last run did."""
 
-    def __init__(self, store, run_=run, run_one_=run_one):
-        self.store, self.run, self.run_one = store, run_, run_one_
+    def __init__(self, store, run_=run):
+        self.store, self.run = store, run_
         self.started = {}  # who, or (who, file id) -> monotonic time of the last press
         self.guard = threading.Lock()
 
@@ -365,7 +495,7 @@ class Hub:
         """(file id now, message); ValueError with the reason when it could not be synced."""
         if not self._press((who, file_id), DECK_COOLDOWN):
             raise ValueError("That deck was just synced; give it a few seconds.")
-        return self.run_one(self.store, who, file_id)
+        return self.run(self.store, who, sync_one, file_id)
 
     def post(self, who: str) -> tuple:
         if not self._press(who, COOLDOWN):
@@ -373,9 +503,26 @@ class Hub:
         threading.Thread(target=self.run, args=(self.store, who), daemon=True).start()
         return "ok", "Sync started."
 
+    def subscriptions(self, who: str) -> list:
+        """[{site, name, decks}], decks being how many are here now."""
+        def read(db, who):
+            sources = [row[3] for row in db.tracked(who).values()]
+            return [{"site": s.partition(":")[0], "name": s.partition(":")[2], "decks": sources.count(s)} for s in db.subscriptions(who)]
+        return self.run(self.store, who, read)
+
+    def subscribe(self, who: str, site: str, name: str) -> str:
+        if not self._press((who, "subscribe"), DECK_COOLDOWN):
+            raise ValueError("One at a time; give it a few seconds.")
+        source, message = self.run(self.store, who, subscribe, site, name)
+        threading.Thread(target=self.run, args=(self.store, who, sync, source), daemon=True).start()
+        return message
+
+    def unsubscribe(self, who: str, site: str, name: str) -> str:
+        return self.run(self.store, who, unsubscribe, site, name)
+
 
 def main() -> None:
-    """The daily run: everyone with a Moxfield username."""
+    """The daily run: everyone with a profile or a subscription."""
     cfg = json.load(open(sys.argv[1], encoding="utf-8"))
     store = portal.Store(cfg["dbSocket"], cfg["dbUser"])
     store.migrate()
