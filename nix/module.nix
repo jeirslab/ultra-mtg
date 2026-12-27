@@ -83,7 +83,7 @@ let
   }));
 in
 {
-  imports = [ ./bots.nix ./custom-cards.nix ./proxies.nix ./friends.nix ./card-maker.nix ./card-chat.nix (import ./moxfield.nix self) (import ./ai.nix self) (import ./mtg-mcp.nix self) ];
+  imports = [ ./bots.nix ./custom-cards.nix ./proxies.nix ./friends.nix ./card-maker.nix ./card-chat.nix (import ./moxfield.nix self) (import ./ai.nix self) (import ./forge.nix self) (import ./mtg-mcp.nix self) ];
 
   options.services.ultra-mtg = {
     enable = lib.mkEnableOption "the ultra-mtg Cockatrice server and portal";

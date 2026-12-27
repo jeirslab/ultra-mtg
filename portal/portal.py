@@ -13,6 +13,7 @@ X-Authentik-* headers; the host firewall lets only Caddy reach this port, so the
   /proxies  proxy printing (proxies.py): a PDF or MPC Autofill order from a deck.
   /card-maker  describe a card, an AI writes and draws it (card_maker.py).
   /mockup/  the design mockup the app was built from, frozen, sample data only.
+  /forge/   start the group's Forge table and go there (forge.py).
   /ai/      copy the player's Cockatrice decks into the AI table (ai.py) and go there.
   /feed/*   the card feed (feed.py writes it), served without sign-in because Oracle cannot sign in.
   /sync     Authentik's account changes (sync.py), with a shared secret instead of forward-auth.
@@ -48,6 +49,7 @@ import api  # noqa: E402
 import card_chat  # noqa: E402
 import card_maker  # noqa: E402
 import custom_cards  # noqa: E402
+import forge  # noqa: E402
 import friends  # noqa: E402
 import proxies  # noqa: E402
 
@@ -326,6 +328,13 @@ class Store:
         return self._q("servatrice",
                        "SELECT f.id, u.name, f.name FROM cockatrice_decklist_files f"
                        " JOIN cockatrice_users u ON u.id=f.id_user ORDER BY u.name, f.name LIMIT 2000")[1]
+
+    def player_decks(self):
+        """(owner's Cockatrice name, deck name, .cod text) of every deck of a player with a portal account."""
+        return self._q("servatrice",
+                       "SELECT u.name, f.name, f.content FROM cockatrice_decklist_files f"
+                       " JOIN cockatrice_users u ON u.id=f.id_user JOIN ultra_mtg.accounts a ON a.cockatrice_name=u.name"
+                       " ORDER BY u.name, f.id LIMIT 2000")[1]
 
     def copy_deck(self, deck_id, to):
         """Copy a deck into the root of `to`'s deck storage; the name it has there, or None. The source is only read."""
@@ -720,6 +729,11 @@ def make_handler(portal: Portal):
                     if url:
                         return self._send(302, location=url)
                     return self._send(503, page("AI table", note("err", err) + "<p><a href=/#/play>Back</a></p>"))
+                if path in ("/forge", "/forge/") and not post:
+                    try:
+                        return self._send(302, location=forge.open_table(portal, who))
+                    except api.ApiError as ex:
+                        return self._send(ex.code, page("Forge", note("err", str(ex)) + "<p><a href=/#/play>Back</a></p>"))
                 if path == "/web/session.json" and not post:
                     return self._json(portal.web_session(who))
                 if path == "/web/deck-import" and not post:

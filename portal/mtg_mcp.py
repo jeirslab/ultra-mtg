@@ -6,6 +6,7 @@ and other clients on players' own devices. Added here:
               policy decides who may use this. Client redirect addresses are limited to `redirectUris`.
   limits      per player and for everybody together (the card sites see one address); and a small one on
               the unauthenticated OAuth endpoints, since client registration writes to disk.
+  deck tests  the portal's AI-against-AI games (forge.py), as the signed-in player.
   whoami      the player's own Cockatrice and Moxfield names, read from the portal's tables.
 
 Without an `oidc` section it serves unauthenticated on 127.0.0.1 only (local development).
@@ -15,6 +16,8 @@ import json
 import os
 import sys
 import time
+import urllib.error
+import urllib.request
 
 from fastmcp.exceptions import ToolError
 from fastmcp.server.auth.oidc_proxy import OIDCProxy
@@ -74,6 +77,49 @@ def add_whoami(mcp, cfg: dict, data=player_data):
         return {"username": who, **data(cfg, who)}
 
 
+def portal_call(cfg: dict, who: str, path: str, body=None) -> dict:
+    """The portal's API as this player. The portal trusts the header because only this host and the proxy reach it."""
+    req = urllib.request.Request(cfg["portalUrl"] + "/api/" + path, data=None if body is None else json.dumps(body).encode(),
+                                 headers={"X-Authentik-Username": who, "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.loads(r.read())
+    except urllib.error.HTTPError as ex:
+        raise ToolError(json.loads(ex.read()).get("error") or "The portal refused that.") from ex
+    except OSError as ex:
+        raise ToolError("The ultra-mtg portal is not answering.") from ex
+
+
+def add_deck_tests(mcp, cfg: dict, call=portal_call):
+    def portal(path, body=None):
+        who = username()
+        if not who:
+            raise ToolError("Not signed in.")
+        return call(cfg, who, path, body)
+
+    @mcp.tool(annotations={"readOnlyHint": True})
+    def my_decks() -> list[dict]:
+        """The signed-in player's decks saved on the ultra-mtg server: id, name, format and number of cards."""
+        d = portal("decks")
+        return [{k: x[k] for k in ("id", "name", "format", "cards")} for x in d["cockatrice"] + d["moxfield"]]
+
+    @mcp.tool
+    def start_deck_test(deck_id: int, games: int = 5, opponent_deck_ids: list[int] | None = None, random_precons: int = 1) -> dict:
+        """Have the computer (Forge's AI) play one of the player's Commander decks and count the wins. Ids come from
+        my_decks. Opponents: up to 3 of the player's own decks, or, without opponent_deck_ids, that many random
+        Commander precons. 1 to 20 games. It runs in the background, often a minute or more per game, one test per
+        player at a time: read it with deck_test_result."""
+        opponents = opponent_deck_ids or [None] * max(0, min(random_precons, 4))  # the server refuses 0 and 4
+        return portal("forge/tests", {"deck": deck_id, "opponents": opponents, "games": games})["test"]
+
+    @mcp.tool(annotations={"readOnlyHint": True})
+    def deck_test_result() -> dict:
+        """The player's latest deck test: state (waiting, running, done, failed), opponents, and each finished game's
+        winner (0 is the tested deck, 1 and up the opponents in order, null a draw), turns (all players' counted) and
+        seconds. The AI plays simply and few games say little: present the result as a hint, not a rating."""
+        return portal("forge")["test"] or {"state": "none"}
+
+
 def add_limits(mcp, per_user: float, burst: int, total: float, total_burst: int):
     mcp.add_middleware(RateLimitingMiddleware(per_user, burst, get_client_id=lambda _ctx: username() or "local"))
     mcp.add_middleware(RateLimitingMiddleware(total, total_burst, global_limit=True))
@@ -100,6 +146,8 @@ def main() -> None:  # pragma: no cover
             allowed_client_redirect_uris=cfg["redirectUris"],
         )
         add_whoami(mcp, cfg)
+        if cfg.get("portalUrl"):
+            add_deck_tests(mcp, cfg)
     limits = cfg.get("limits", {})
     add_limits(mcp, limits.get("perUser", 2), limits.get("perUserBurst", 30),
                limits.get("total", 8), limits.get("totalBurst", 60))

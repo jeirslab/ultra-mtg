@@ -94,11 +94,56 @@ async function viewHome() {
 }
 
 function viewPlay() {
-  main.innerHTML = `<h1>Play</h1><p class="lead">Two ways to play in the browser, or bring the desktop app.</p>
+  const off = `<p class="muted small">Not switched on here.</p>`;
+  main.innerHTML = `<h1>Play</h1><p class="lead">Three ways to play in the browser, or bring the desktop app.</p>
     ${ME.cockatrice ? "" : `<p class="msg err">You need a Cockatrice account first: <a href="#/settings">make one in settings</a>.</p>`}<div class="three">
-    <section class="card"><h2>Webatrice</h2><p>Play your friends in the browser. Nothing to install, and you are signed in already.</p><a class="button" href="/web/">Play people</a></section>
-    <section class="card"><h2>Grimorio</h2><p>Play against the computer. It knows the rules, and your saved server decks are copied over first.</p>${ME.ai ? `<a class="button" href="/ai/">Play the AI</a>` : `<p class="muted small">Not switched on here.</p>`}</section>
-    <section class="card"><h2>Desktop Cockatrice</h2><p>Prefer the classic app? Set it up once and connect to this server.</p><a class="button plain" href="#/help">Setup steps</a></section></div>`;
+    <section class="card"><h2>Webatrice</h2><p>Play your friends the Cockatrice way: you move the cards and agree on the rules yourselves.</p><a class="button" href="/web/">Play people</a></section>
+    <section class="card"><h2>Forge</h2><p>Play your friends or the computer, with the rules done for you. Works well on a phone. There is one shared table.</p>${ME.forge ? `<p class="small muted" id="fg-now" role="status"></p><a class="button" href="/forge/">Open Forge</a> <button type="button" class="ghost" id="fg-stop" hidden>Close the table</button><p class="small muted">The first start takes about 15 seconds. Everyone at the table can see the group's decks.</p>` : off}</section>
+    <section class="card"><h2>Grimorio</h2><p>A deck workshop: build and tune a deck, and play it alone against the computer.</p>${ME.ai ? `<a class="button" href="/ai/">Open Grimorio</a>` : off}</section>
+    <section class="card"><h2>Desktop Cockatrice</h2><p>Prefer the classic app? Set it up once and connect to this server.</p><a class="button plain" href="#/help">Setup steps</a></section></div>
+    ${ME.forge ? `<section class="card" id="fg-test" style="margin-top:1.25rem"><h2>Test a deck</h2><p>The computer plays your Commander deck against others and counts the wins. It plays simply, so read the result as a hint.</p><div id="fg-form"></div><div id="fg-result" aria-live="polite"></div></section>` : ""}`;
+  if (ME.forge) forgeTable().catch(ex => toast(ex.message));
+}
+function forgeResult(t) {
+  if (!t) return "";
+  const n = t.results.length, won = t.results.filter(g => g.winner === 0).length, drawn = t.results.filter(g => g.winner === null).length;
+  const turns = n ? Math.round(t.results.reduce((s, g) => s + g.turns, 0) / n) : 0;
+  const state = { waiting: "Waiting for another test to finish.", running: `Playing game ${Math.min(n + 1, t.games)} of ${t.games}.`, done: "Finished.", failed: `Stopped after ${n} of ${t.games} games. Try again, or tell an admin.` }[t.state];
+  return `<h3 style="margin-top:1rem">${esc(t.deck)}</h3><p class="small muted">${t.opponents.length ? `Against ${esc(t.opponents.join(", "))}. ` : ""}${state}</p>
+    ${n ? `<p><b>${won} won, ${n - won - drawn} lost${drawn ? `, ${drawn} drawn` : ""}.</b> A game took ${turns} turns on average, counting every player's.</p>` : ""}`;
+}
+async function forgeTable() {
+  const mine = turn, { all } = await allDecks();
+  if (mine !== turn) return;
+  const own = all.filter(d => d.format === "Commander"), options = own.map(d => `<option value="${d.id}">${esc(d.name)}</option>`).join("");
+  $("#fg-form").innerHTML = own.length ? `<form><label for="fg-deck">Your deck</label><select id="fg-deck">${options}</select>
+    <label for="fg-opp">Against</label><select id="fg-opp"><option value="1">A random precon</option><option value="3">Three random precons</option>${options}</select>
+    <label for="fg-games">Games</label><select id="fg-games"><option>5</option><option>10</option><option>20</option></select><button>Start the test</button></form>`
+    : `<p class="muted">Save a Commander deck on the server first, in <a href="#/decks">Decks</a>.</p>`;
+  const show = async () => {
+    const now = await api("forge");
+    if (mine !== turn) return "";
+    $("#fg-now").textContent = !now.running ? "Nobody is playing." : now.players ? `Open now, ${now.players} connected.` : "Open now, nobody connected.";
+    $("#fg-stop").hidden = !now.running;
+    $("#fg-result").innerHTML = forgeResult(now.test);
+    const busy = ["waiting", "running"].includes(now.test?.state), go = $("#fg-form button");
+    if (go) go.disabled = busy;
+    return busy;
+  };
+  const follow = async () => { while (await show()) await new Promise(r => setTimeout(r, 4000)); };
+  main.onsubmit = async e => {
+    e.preventDefault();
+    // The two precon choices are the only values that are not a deck's id, and sit first in the list.
+    const pick = $("#fg-opp"), opponents = pick.selectedIndex < 2 ? Array(+pick.value).fill(null) : [+pick.value];
+    $("#fg-form button").disabled = true;
+    try { await api("forge/tests", "POST", { deck: +$("#fg-deck").value, opponents, games: +$("#fg-games").value }); await follow(); }
+    catch (ex) { toast(ex.message); const go = $("#fg-form button"); if (go) go.disabled = false; }
+  };
+  $("#fg-stop").onclick = async () => {
+    if (!confirm("Close the Forge table? A game in progress ends for everyone.")) return;
+    try { toast((await api("forge/stop", "POST", {})).message); await show(); } catch (ex) { toast(ex.message); }
+  };
+  await follow();
 }
 
 // Our own type icons, in the order that decides which group a card with two types lands in.
@@ -219,7 +264,7 @@ const mcpSteps = url => ({
 });
 function viewChatHelp() {
   const steps = mcpSteps(ME.mcpUrl);
-  main.innerHTML = helpTabs("#/help/chat") + `<h1>Connect your chat tools</h1><p class="lead">Advanced, and optional: give your own assistant the ultra-mtg deck-building tools (MCP): card search, rules, combos and Moxfield decks, and it knows your Cockatrice and Moxfield names.</p>
+  main.innerHTML = helpTabs("#/help/chat") + `<h1>Connect your chat tools</h1><p class="lead">Advanced, and optional: give your own assistant the ultra-mtg deck-building tools (MCP): card search, rules, combos and Moxfield decks, and it knows your Cockatrice and Moxfield names.${ME.forge ? " It can also have the computer test your saved Commander decks." : ""}</p>
     <section class="card" style="max-width:44rem"><div class="seg" role="group" aria-label="Assistant">${Object.keys(steps).map(k => `<button type="button" data-mcp="${k}" aria-pressed="${mcpTab === k}">${k}</button>`).join("")}</div>
     <p style="margin-top:.75rem">${steps[mcpTab][0]}</p>${copyLine(steps[mcpTab][1])}</section>`;
   wire(); const copy = main.onclick;

@@ -35,6 +35,27 @@ class McpTest(unittest.TestCase):
             self.assertEqual(run(mcp, "whoami")[0].data, {"username": "ann", "moxfield_user": "m"})
         self.assertEqual(seen, ["ann"])
 
+    def test_deck_tests_ask_the_portal_as_the_player(self):
+        mcp, seen = FastMCP("t"), []
+
+        def call(_cfg, who, path, body=None):
+            seen.append((who, path, body))
+            return {"test": {"state": "waiting"}} if body else {"test": None}
+        mtg_mcp.add_deck_tests(mcp, {}, call)
+
+        async def go():
+            async with Client(mcp) as c:
+                await c.call_tool("start_deck_test", {"deck_id": 7, "random_precons": 2})
+                await c.call_tool("start_deck_test", {"deck_id": 7, "opponent_deck_ids": [8], "games": 3})
+                return (await c.call_tool("deck_test_result")).data
+        with self.assertRaises(Exception):
+            asyncio.run(go())
+        self.assertEqual(seen, [])
+        with mock.patch.object(mtg_mcp, "username", lambda: "ann"):
+            self.assertEqual(asyncio.run(go()), {"state": "none"})
+        self.assertEqual(seen, [("ann", "forge/tests", {"deck": 7, "opponents": [None, None], "games": 5}),
+                                ("ann", "forge/tests", {"deck": 7, "opponents": [8], "games": 3}), ("ann", "forge", None)])
+
     def test_rate_limit_is_per_player(self):
         mcp = FastMCP("t")
 

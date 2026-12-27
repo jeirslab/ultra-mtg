@@ -20,6 +20,7 @@ worked answers {"message": text}. portal.py has already checked sign-in and, for
   /api/proxies...            proxy sheets (proxies.py)
   /api/groups...             friend groups and their feed (friends.py)
   /api/bots, /api/bot/order  the bot players (bots.py)
+  /api/forge...              the Forge table and deck tests (forge.py)
   /api/bans                  admins: GET, POST {name, minutes, reason}, DELETE {name} (bans.py)
 """
 import hashlib
@@ -131,7 +132,7 @@ def get_me(r: Req) -> dict:
     return {"user": r.who, "name": r.display or r.who, "isAdmin": r.is_admin, "avatar": avatar_url(p, r.who),
             "cockatrice": p.store.link_of(r.who), "suggestedName": p.suggested_name(r.who),
             "settings": p.store.settings_of(r.who), "moxfield": p.moxfield.last(r.who) if p.moxfield else "",
-            "ai": bool(c.get("aiUrl")), "room": c.get("roomName", ""), "playHost": c.get("playHost", ""),
+            "ai": bool(c.get("aiUrl")), "forge": bool(c.get("forgeUrl")), "room": c.get("roomName", ""), "playHost": c.get("playHost", ""),
             "lanHost": c.get("lanHost", ""), "logoutUrl": c.get("logoutUrl", ""),
             "feedUrl": base + "/feed/AllPrintings.json.xz", "tokensUrl": base + "/feed/tokens.xml",
             "feedStatus": p.feed_status(), "mcpUrl": c.get("mcpUrl", "https://mtg-mcp.jeirslab.xyz/mcp"),
@@ -266,6 +267,8 @@ def get_deck(r: Req, deck_id: str) -> dict:
 # ── routing ─────────────────────────────────────────────────────────────────
 
 # (method, path after /api/, function, largest body)
+import forge  # noqa: E402 - it needs ApiError
+
 ROUTES = [
     ("GET", r"me", get_me, 0),
     ("GET", r"decks", get_decks, 0),
@@ -306,6 +309,9 @@ ROUTES = [
     ("GET", r"bots", bots.get_bots, 0),
     ("POST", r"bots/([A-Za-z0-9_.-]{3,35})", bots.post_bot, MAX_BODY),
     ("POST", r"bot/order", bots.post_order, MAX_BODY),
+    ("GET", r"forge", forge.get_forge, 0),
+    ("POST", r"forge/stop", forge.post_stop, MAX_BODY),
+    ("POST", r"forge/tests", forge.post_test, MAX_BODY),
     ("GET", r"groups", friends.get_groups, 0),
     ("POST", r"groups", friends.post_group, MAX_BODY),
     ("POST", r"groups/join", friends.post_join, MAX_BODY),

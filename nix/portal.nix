@@ -18,12 +18,14 @@ runCommand "ultra-mtg-portal" { nativeBuildInputs = [ makeWrapper ]; meta.mainPr
   cp ${../portal/friends.py} $out/share/ultra-mtg/friends.py
   cp ${../portal/moxfield.py} $out/share/ultra-mtg/moxfield.py
   cp ${../portal/ai.py} $out/share/ultra-mtg/ai.py
+  cp ${../portal/forge.py} $out/share/ultra-mtg/forge.py
   cp ${../portal/bots.py} $out/share/ultra-mtg/bots.py
   cp ${../portal/bans.py} $out/share/ultra-mtg/bans.py
   cp ${../portal/plugin.py} $out/share/ultra-mtg/plugin.py
   cp ${../portal/sync.py} $out/share/ultra-mtg/sync.py
   makeWrapper ${py}/bin/python3 $out/bin/ultra-mtg-portal --add-flags "-I $out/share/ultra-mtg/portal.py" --set ULTRA_MTG_FONTS ${dejavu_fonts}/share/fonts/truetype
   makeWrapper ${python3}/bin/python3 $out/bin/ultra-mtg-feed --add-flags "-I $out/share/ultra-mtg/feed.py"
+  makeWrapper ${python3}/bin/python3 $out/bin/ultra-mtg-forge --add-flags "-I ${../portal/forge_table.py}"
   # -c, not the script path: -I would leave moxfield.py's directory (and portal.py) off sys.path.
   makeWrapper ${py}/bin/python3 $out/bin/ultra-mtg-moxfield \
     --add-flags "-I -c 'import sys; sys.path.insert(0, \"$out/share/ultra-mtg\"); import moxfield; moxfield.main()'"

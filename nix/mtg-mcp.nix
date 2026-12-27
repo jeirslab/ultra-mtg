@@ -5,13 +5,13 @@ self:
 let
   top = config.services.ultra-mtg;
   cfg = top.mcp;
-  configFile = pkgs.writeText "ultra-mtg-mcp.json" (builtins.toJSON {
+  configFile = pkgs.writeText "ultra-mtg-mcp.json" (builtins.toJSON ({
     inherit (cfg) port redirectUris limits;
     baseUrl = "https://${cfg.host}";
     oidc = { inherit (cfg.oidc) configUrl clientId; };
     dbSocket = "/run/mysqld/mysqld.sock";
     dbUser = "ultra-mtg-mcp";
-  });
+  } // lib.optionalAttrs top.forge.enable { portalUrl = "http://127.0.0.1:${toString top.portal.port}"; }));
 in
 {
   options.services.ultra-mtg.mcp = {
