@@ -56,6 +56,38 @@ class McpTest(unittest.TestCase):
         self.assertEqual(seen, [("ann", "forge/tests", {"deck": 7, "opponents": [None, None], "games": 5}),
                                 ("ann", "forge/tests", {"deck": 7, "opponents": [8], "games": 3}), ("ann", "forge", None)])
 
+    def test_cards_are_drawn_and_uploaded_as_the_player(self):
+        from starlette.testclient import TestClient
+        mcp, seen, now = FastMCP("t"), [], [0.0]
+
+        def call(_cfg, who, path, body=None):
+            seen.append((who, path, body))
+            return {"art": "/api/cards/art/x.jpg", "image": "aGk=", "card": {"id": "c1"}}
+        mtg_mcp.add_cards(mcp, {"baseUrl": "https://m"}, call, lambda _cfg, who, data: {"art": f"{who}:{len(data)}"}, lambda: now[0])
+
+        async def go(tool, **args):
+            async with Client(mcp) as c:
+                return await c.call_tool(tool, args)
+        card = {"name": "Goose", "type_line": "Creature"}
+        with self.assertRaises(Exception):
+            asyncio.run(go("preview_card", **card))
+        with mock.patch.object(mtg_mcp, "username", lambda: "ann"):
+            out = asyncio.run(go("preview_card", **card, art="https://x.example/a.png"))
+            self.assertEqual([c.type for c in out.content], ["text", "image"])
+            self.assertEqual((seen[-1][2]["art_url"], seen[-1][2]["save"]), ("https://x.example/a.png", False))
+            asyncio.run(go("save_card", **card, art="/api/cards/art/x.jpg"))
+            self.assertEqual((seen[-1][:2], seen[-1][2]["art"], seen[-1][2]["save"]), (("ann", "cards/ai"), "/api/cards/art/x.jpg", True))
+            asyncio.run(go("preview_card", **card, art_file={"download_url": "https://f.example/1", "file_id": "f"}))
+            self.assertEqual(seen[-1][2]["art_url"], "https://f.example/1")
+            links = [asyncio.run(go("art_upload_link")).data["command"].split("https://m")[1] for _ in range(2)]
+            web = TestClient(mcp.http_app())
+            self.assertEqual(web.post(links[0], content=b"abc").status_code, 404)  # a new link replaces the old one
+            self.assertEqual(web.post(links[1], content=b"abc").json(), {"art": "ann:3"})
+            self.assertEqual(web.post(links[1], content=b"abc").status_code, 404)
+            late = asyncio.run(go("art_upload_link")).data["command"].split("https://m")[1]
+            now[0] = 901
+            self.assertEqual(web.post(late, content=b"abc").status_code, 404)
+
     def test_rate_limit_is_per_player(self):
         mcp = FastMCP("t")
 

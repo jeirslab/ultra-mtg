@@ -27,7 +27,9 @@ breakage.
 With `services.ultra-mtg.mcp` on, add `https://<mcp host>/mcp` to Claude, ChatGPT or another MCP client as a
 remote connector and sign in with Authentik. It is [mtg-mcp-server](https://github.com/j4th/mtg-mcp-server) (MIT:
 Scryfall, EDHREC, Moxfield, combos, rules) behind `portal/mtg_mcp.py`, which adds that sign-in, rate limits and a
-`whoami` tool (the player's Cockatrice, Moxfield and Archidekt names). `checks.mtg-mcp` tests it.
+`whoami` tool (the player's Cockatrice, Moxfield and Archidekt names). `checks.mtg-mcp` tests it. Its card
+tools (LAB-24, `portal/ai_cards.py`) let the player's AI draw a custom card into the chat (`preview_card`), save it
+(`save_card`) and hand over its own picture: a link, ChatGPT's file parameter, or a one-time upload address.
 
 ## Playing with your own Claude Code (LAB-17)
 
@@ -59,6 +61,7 @@ same player.
 | `portal/custom_cards.py` | Players' own cards and sets: upload at `/custom`, published in `/feed/tokens.xml` and `/feed/custom/` |
 | `portal/proxies.py` | `/proxies`: a deck as a print-ready PDF (3x3, 63x88 mm) or an MPC Autofill order (LAB-13) |
 | `portal/card_chat.py` | The card editor's chat with Claude (`services.ultra-mtg.cardChat`): an OpenAI-compatible endpoint suggests cards |
+| `portal/ai_cards.py` | Custom cards made in the player's own AI app, through the MCP (LAB-24) |
 | `portal/card_maker.py` | AI card maker at `/card-maker` (`services.ultra-mtg.cardMaker`): LLM text, ComfyUI art, our own frame; saved as set `AICM` |
 | `portal/moxfield.py`, `nix/moxfield.nix` | Moxfield and Archidekt deck sync and subscriptions: the app's buttons and the daily unit |
 | `portal/ai.py`, `nix/ai.nix`, `nix/grimorio.nix` | Play against the AI (LAB-11): Grimório + Forge (`services.ultra-mtg.ai`); Grimório is PolyForm Noncommercial |

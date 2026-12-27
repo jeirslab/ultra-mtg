@@ -267,7 +267,7 @@ const mcpSteps = url => ({
   "Claude Code": ["Run this once in a terminal, then sign in from /mcp.", `claude mcp add --transport http ultra-mtg ${url}`],
   "ChatGPT": ["In ChatGPT on the web, open Settings, then Apps and connectors, turn on developer mode, then create a connector with this address and sign in.", url],
   "Codex": ["Run this once in a terminal, then follow the sign-in link.", `codex mcp add ultra-mtg --url ${url}`],
-  "Grok": ["In Grok, add a custom connector and paste this address.", url],
+  "Grok": ["In Grok, open grok.com/connectors, choose New Connector, then Custom, and paste this address.", url],
 });
 // The AI player players run themselves: github.com/jeirslab/ultra-mtg-player.
 const PLAYER = "https://github.com/jeirslab/ultra-mtg-player", IMAGE = "ghcr.io/jeirslab/ultra-mtg-player";
@@ -285,7 +285,7 @@ const seg = (label, name, options, on) => `<div class="seg" role="group" aria-la
 function viewConnect() {
   const steps = mcpSteps(ME.mcpUrl), [cli, keys] = KEYS[playerAi], [login, start] = RUNS[playerRun](cli);
   main.innerHTML = helpTabs("#/connect") + `<h1>Connect your AI</h1><p class="lead">Use your own subscription with this server.</p><div class="work even">
-    <section class="card"><h2>Basic: in your chat app</h2><p>It looks up cards, rules and combos, reads your Moxfield decks${ME.forge ? ", and has the computer test your saved Commander decks" : ""}. It cannot see or touch a game.</p>
+    <section class="card"><h2>Basic: in your chat app</h2><p>It looks up cards, rules and combos, reads your decks, makes custom cards${ME.forge ? ", and has the computer test your saved Commander decks" : ""}. It cannot see or touch a game.</p>
       ${seg("Assistant", "mcp", Object.keys(steps), mcpTab)}
       <p style="margin-top:.75rem">${steps[mcpTab][0]}</p>${copyLine(steps[mcpTab][1])}</section>
     <section class="card"><h2>Advanced: an opponent at your table</h2><p>Your AI sits down in a Webatrice or Cockatrice game you host and plays one of your saved decks. It runs on your computer and needs <a href="https://docs.docker.com/get-started/get-docker/">Docker</a>.</p>

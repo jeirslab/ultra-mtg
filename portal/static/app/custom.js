@@ -202,7 +202,8 @@ function underHTML() {
 function chatHTML() {
   const house = maker ? `<p>Describe a card and the house card maker writes and draws it. Takes a minute or two.</p>
     <form data-house><input type="text" name="prompt" aria-label="Describe your card" placeholder="A goblin who is always late..." maxlength="300" required><button>Make a card</button></form>` : "";
-  if (!chatOn) return `<h2>Card maker</h2>${house || `<p class="muted">The card maker is switched off right now.</p>`}`;
+  if (!chatOn) return `<h2>Card maker</h2>${ME.mcpUrl ? `<p>Make cards with your own AI. <a href="#/connect">Connect it</a>, then ask it for a card: it shows you the drawn card, changes what you like, and saves it here.</p>
+    <p class="small muted">Try: "Make me a goblin who is always late, and show me the card."</p>` : ""}${house || (ME.mcpUrl ? "" : `<p class="muted">The card maker is switched off right now.</p>`)}`;
   const off = talking ? "disabled" : "";
   return `<h2 style="margin:0">Card maker</h2><p class="small muted" style="margin:0">Claude writes the card, you pick the art. Your messages and your own cards are sent to Claude.</p>
     <div class="log" aria-live="polite">${log.map((m, n) => `<p class="${m.you ? "you" : ""}">${esc(m.text)}</p>${m.cards?.length ? `<div class="ideas">${m.cards.map((c, i) => `<button type="button" class="open" data-idea="${n}.${i}" aria-label="Open ${esc(oneLine(c.name))} in the editor">${cardHTML({ ...blank(), ...c })}</button>`).join("")}</div>` : ""}`).join("")}${talking ? `<p class="muted">Claude is thinking&hellip;</p>` : ""}</div>

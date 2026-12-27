@@ -39,6 +39,7 @@ from typing import NamedTuple
 import ai
 import bans
 import bots
+import ai_cards
 import cards_api
 import custom_cards
 import friends
@@ -321,6 +322,8 @@ ROUTES = [
     ("POST", r"cards/chat", cards_api.post_chat, 4 * MAX_BODY),
     ("GET", r"cards/maker", cards_api.get_maker, 0),
     ("POST", r"cards/maker", cards_api.post_maker, MAX_BODY),
+    ("POST", r"cards/ai", ai_cards.post_ai_card, MAX_BODY),
+    ("POST", r"cards/ai/art", ai_cards.post_ai_art, ai_cards.MAX_DOWNLOAD + MAX_BODY),
     ("POST", r"cards/art", cards_api.post_art, custom_cards.MAX_IMAGE + MAX_BODY),
     ("GET", r"cards/art/([0-9a-f]{12}-[0-9a-f]{16}\.(?:png|jpg))", cards_api.get_art, 0),
     ("GET", r"cards/([0-9a-f]{16})", cards_api.get_card, 0),

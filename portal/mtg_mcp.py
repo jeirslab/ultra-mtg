@@ -7,13 +7,16 @@ and other clients on players' own devices. Added here:
   limits      per player and for everybody together (the card sites see one address); and a small one on
               the unauthenticated OAuth endpoints, since client registration writes to disk.
   deck tests  the portal's AI-against-AI games (forge.py), as the signed-in player.
+  cards       the player's custom cards: list, draw a preview into the chat, save (ai_cards.py in the portal).
   whoami      the player's own Cockatrice and Moxfield names, read from the portal's tables.
 
 Without an `oidc` section it serves unauthenticated on 127.0.0.1 only (local development).
 Run: ultra-mtg-mcp config.json
 """
+import asyncio
 import json
 import os
+import secrets
 import sys
 import time
 import urllib.error
@@ -23,7 +26,12 @@ from fastmcp.exceptions import ToolError
 from fastmcp.server.auth.oidc_proxy import OIDCProxy
 from fastmcp.server.dependencies import get_access_token
 from fastmcp.server.middleware.rate_limiting import RateLimitingMiddleware
+from fastmcp.tools.base import ToolResult
+from mcp.types import ImageContent, TextContent
 from starlette.middleware import Middleware
+from starlette.responses import JSONResponse
+
+MAX_ART = 12 << 20  # ai_cards.MAX_DOWNLOAD
 
 
 def username() -> str:
@@ -77,17 +85,23 @@ def add_whoami(mcp, cfg: dict, data=player_data):
         return {"username": who, **data(cfg, who)}
 
 
-def portal_call(cfg: dict, who: str, path: str, body=None) -> dict:
+def portal_call(cfg: dict, who: str, path: str, body=None, ctype: str = "application/json") -> dict:
     """The portal's API as this player. The portal trusts the header because only this host and the proxy reach it."""
-    req = urllib.request.Request(cfg["portalUrl"] + "/api/" + path, data=None if body is None else json.dumps(body).encode(),
-                                 headers={"X-Authentik-Username": who, "Content-Type": "application/json"})
+    data = body if body is None or isinstance(body, bytes) else json.dumps(body).encode()
+    req = urllib.request.Request(cfg["portalUrl"] + "/api/" + path, data=data, headers={"X-Authentik-Username": who, "Content-Type": ctype})
     try:
-        with urllib.request.urlopen(req, timeout=30) as r:
+        with urllib.request.urlopen(req, timeout=60) as r:
             return json.loads(r.read())
     except urllib.error.HTTPError as ex:
         raise ToolError(json.loads(ex.read()).get("error") or "The portal refused that.") from ex
     except OSError as ex:
         raise ToolError("The ultra-mtg portal is not answering.") from ex
+
+
+def portal_art(cfg: dict, who: str, data: bytes) -> dict:
+    edge = secrets.token_hex(16)
+    head = f'--{edge}\r\nContent-Disposition: form-data; name="image"; filename="art"\r\n\r\n'
+    return portal_call(cfg, who, "cards/ai/art", head.encode() + data + f"\r\n--{edge}--\r\n".encode(), f"multipart/form-data; boundary={edge}")
 
 
 def add_deck_tests(mcp, cfg: dict, call=portal_call):
@@ -121,6 +135,88 @@ def add_deck_tests(mcp, cfg: dict, call=portal_call):
         return portal("forge")["test"] or {"state": "none"}
 
 
+def add_cards(mcp, cfg: dict, call=portal_call, send_art=None, clock=time.monotonic):
+    links = {}  # one-time upload links: token -> (player, expiry). A restart forgets them; ask for a new one.
+
+    def player() -> str:
+        who = username()
+        if not who:
+            raise ToolError("Not signed in.")
+        return who
+
+    def draw(body: dict, art: str, art_file: dict | None) -> ToolResult:
+        art = (art_file or {}).get("download_url") or art
+        if art:
+            body["art_url" if art.startswith("https://") and not art.startswith("https://cards.scryfall.io/") else "art"] = art
+        out = call(cfg, player(), "cards/ai", body)
+        info = {"art": out["art"], "saved": body["save"]}
+        if body["save"]:
+            info["card_id"] = out["card"]["id"]
+        elif not out["art"]:
+            info["note"] = "No art yet: the grey area is a placeholder."
+        return ToolResult(content=[TextContent(type="text", text=json.dumps(info)),
+                                   ImageContent(type="image", data=out["image"], mimeType="image/jpeg")])
+
+    @mcp.tool(annotations={"readOnlyHint": True})
+    def my_custom_cards() -> list[dict]:
+        """The signed-in player's own custom Magic cards on the ultra-mtg server, newest first. `id` is what
+        save_card takes to change one."""
+        keep = ("id", "name", "cost", "types", "subs", "keywords", "text", "flavor", "pt", "set", "art")
+        return [{k: c.get(k) for k in keep} for c in call(cfg, player(), "cards/mine")["cards"]]
+
+    @mcp.tool(annotations={"readOnlyHint": True}, meta={"openai/fileParams": ["art_file"]})
+    def preview_card(name: str, type_line: str, mana_cost: str = "", text: str = "", keywords: list[str] | None = None,
+                     flavor: str = "", pt: str = "", art: str = "", art_file: dict | None = None) -> ToolResult:
+        """Draw a custom Magic card and show it, without saving it. Show the player the picture and keep adjusting
+        until they like it, then call save_card.
+        type_line: "Legendary Creature \u2014 Goblin Wizard". mana_cost: "{1}{R}". text: rules text, one ability per
+        line, symbols in braces; put keyword abilities (Flying, Haste) in `keywords`, not in text. pt: "2/1", or a
+        planeswalker's loyalty.
+        art: a direct https link to a landscape picture (about 4:3), or the `art` address an earlier call returned: pass
+        that one on, links from AI apps expire. If you can generate pictures, make one without text or a frame and
+        hand it over in art_file, as a link, or, when it is a file on this computer, with art_upload_link. If you
+        cannot, leave art empty: the player can add a picture in the card editor."""
+        return draw({"name": name, "type_line": type_line, "mana_cost": mana_cost, "text": text, "keywords": keywords or [],
+                     "flavor": flavor, "pt": pt, "save": False}, art, art_file)
+
+    @mcp.tool(meta={"openai/fileParams": ["art_file"]})
+    def save_card(name: str, type_line: str, mana_cost: str = "", text: str = "", keywords: list[str] | None = None,
+                  flavor: str = "", pt: str = "", art: str = "", art_file: dict | None = None, set_code: str = "",
+                  card_id: str = "") -> ToolResult:
+        """Save a custom card for the whole playgroup, in Cockatrice and on the website. Only when the player says so,
+        after preview_card; same fields. set_code: 2 to 5 letters, empty for the group's set. card_id (from
+        my_custom_cards or an earlier save) changes that card instead of adding one: send every field, not only the
+        changed ones."""
+        return draw({"name": name, "type_line": type_line, "mana_cost": mana_cost, "text": text, "keywords": keywords or [],
+                     "flavor": flavor, "pt": pt, "set": set_code, "id": card_id, "save": True}, art, art_file)
+
+    @mcp.tool
+    def art_upload_link() -> dict:
+        """A one-time address, good for 15 minutes, to upload one PNG, JPEG or WebP file (up to 12 MiB) from the computer you run
+        on, for clients with a shell: run the returned command. The answer's `art` goes into preview_card."""
+        who, now = player(), clock()
+        for t in [t for t, (w, until) in links.items() if until < now or w == who]:
+            del links[t]
+        token = secrets.token_urlsafe(24)
+        links[token] = (who, now + 900)
+        return {"command": f"curl -sS --data-binary @FILE {cfg['baseUrl']}/art/{token}"}
+
+    @mcp.custom_route("/art/{token}", methods=["POST"])
+    async def upload(request):
+        who, until = links.pop(request.path_params["token"], ("", 0))
+        if not who or until < clock():
+            return JSONResponse({"error": "This link was used or has expired."}, 404)
+        data = b""
+        async for chunk in request.stream():
+            data += chunk
+            if len(data) > MAX_ART:
+                return JSONResponse({"error": "The file is larger than 12 MiB."}, 413)
+        try:
+            return JSONResponse({"art": (await asyncio.to_thread(send_art or portal_art, cfg, who, data))["art"]})
+        except ToolError as ex:
+            return JSONResponse({"error": str(ex)}, 400)
+
+
 def add_limits(mcp, per_user: float, burst: int, total: float, total_burst: int):
     mcp.add_middleware(RateLimitingMiddleware(per_user, burst, get_client_id=lambda _ctx: username() or "local"))
     mcp.add_middleware(RateLimitingMiddleware(total, total_burst, global_limit=True))
@@ -149,6 +245,7 @@ def main() -> None:  # pragma: no cover
         add_whoami(mcp, cfg)
         if cfg.get("portalUrl"):
             add_deck_tests(mcp, cfg)
+            add_cards(mcp, cfg)
     limits = cfg.get("limits", {})
     add_limits(mcp, limits.get("perUser", 2), limits.get("perUserBurst", 30),
                limits.get("total", 8), limits.get("totalBurst", 60))

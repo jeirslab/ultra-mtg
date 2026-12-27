@@ -82,6 +82,9 @@ in
       environment = {
         FASTMCP_HOME = "/var/lib/ultra-mtg-mcp"; # registered clients and their tokens, encrypted
         FASTMCP_CHECK_FOR_UPDATES = "off";
+        # caio's default, io_uring, loses the wake-up of a read that has to go to disk: the first sign-in after a
+        # restart then hangs with the client store's lock held, and every later one behind it.
+        CAIO_IMPL = "thread";
         # Scryfall answers 429 well before upstream's default of ten requests a second.
         MTG_MCP_SCRYFALL_RATE_LIMIT_MS = "500";
         MTG_MCP_ENABLE_BULK_DATA = lib.boolToString cfg.bulkData;
