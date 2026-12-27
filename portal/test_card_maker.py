@@ -39,6 +39,16 @@ class Symbols(unittest.TestCase):
         self.assertGreater(plain.getpixel((at[0] - 14, at[1]))[0], 200)
 
 
+class Fit(unittest.TestCase):
+    def test_a_long_name_is_cut_to_fit(self):
+        from PIL import ImageDraw
+        d = ImageDraw.Draw(Image.new("RGB", (10, 10)))
+        self.assertEqual(cm._fit(d, "Tax Goose", "-Bold", 34, 500)[0], "Tax Goose")
+        text, font = cm._fit(d, "Rhystic Muthafuckin Study " * 4, "-Bold", 34, 500)
+        self.assertTrue(text.endswith("\u2026"))
+        self.assertLessEqual(d.textlength(text, font=font), 500)
+
+
 def art():
     out = io.BytesIO()
     Image.new("RGB", (64, 48), (200, 50, 50)).save(out, "PNG")

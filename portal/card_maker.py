@@ -170,10 +170,14 @@ def _wrap(d, text: str, font, width: int, pip: int) -> list:
     return lines
 
 
-def _fit(d, text: str, style: str, size: int, width: int):
+def _fit(d, text: str, style: str, size: int, width: int) -> tuple:
+    """(text, font) that fit in width: a smaller font down to 14, then the text cut short with an ellipsis."""
     while size > 14 and d.textlength(text, font=_font(style, size)) > width:
         size -= 2
-    return _font(style, size)
+    font = _font(style, size)
+    while len(text) > 1 and d.textlength(text, font=font) > width:
+        text = text[:-2].rstrip() + "\u2026"
+    return text, font
 
 
 def render(card: dict, art: bytes) -> bytes:
@@ -198,9 +202,11 @@ def render(card: dict, art: bytes) -> bytes:
     for symbol in reversed(cost[:10]):
         x -= 40
         _pip(img, d, x, 55, symbol, 37, shadow=True)
-    d.text((56, 74), card["name"], font=_fit(d, card["name"], "-Bold", 34, x - 66), fill=ink, anchor="lm")
+    name, font = _fit(d, card["name"], "-Bold", 34, x - 66)
+    d.text((56, 74), name, font=font, fill=ink, anchor="lm")
     bar(622)
-    d.text((56, 652), card["type_line"], font=_fit(d, card["type_line"], "-Bold", 28, 630), fill=ink, anchor="lm")
+    type_line, font = _fit(d, card["type_line"], "-Bold", 28, 630)
+    d.text((56, 652), type_line, font=font, fill=ink, anchor="lm")
 
     d.rounded_rectangle((40, 692, W - 40, 990), 10, fill=paper, outline=ink, width=3)
     flavour = card.get("flavour", "")
