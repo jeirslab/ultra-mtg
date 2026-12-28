@@ -93,15 +93,15 @@ function picture(src, name) {
 // A group's feed in #feed, with its own clicks: open a card, view a deck, filter by kind. A replay is a download.
 const FEED_KINDS = [["", "All"], ["games", "Games"], ["cards", "Cards"], ["decks", "Decks"]];
 const kindsBar = () => `<span class="seg">${FEED_KINDS.map(([k, t]) => `<button type="button" data-kind="${k}" aria-pressed="${feed.kind === k}">${t}</button>`).join("")}</span>`;
+const feedItem = (f, i) => `<li class="card">${face(f.who, f.avatar)}<div class="what"><p><b>${esc(f.who)}</b> ${esc(f.text)} <span class="muted small">${ago(f.age)}</span></p>
+      ${f.detail ? `<p class="small">${esc(f.detail)}</p>` : ""}${f.kind === "decks" ? `<button type="button" class="small ghost" data-deck="${f.deck}">View deck</button>` : ""}
+      ${f.replay ? `<a class="button small ghost" href="/api/groups/${feed.group}/replays/${f.replay}" download="cockatrice-game-${f.replay}.cor" title="Opens in desktop Cockatrice: File, Watch replay. It shows every hand.">Download replay</a>` : ""}
+      ${f.card ? `<p class="small">${esc(f.card)}</p>` : ""}</div>${f.card ? `<button type="button" class="open thumbcard" data-pic="${i}" aria-label="Open ${esc(f.card)}"><img class="pic" src="${esc(f.img)}" alt="${esc(f.card)}" loading="lazy"></button>` : ""}</li>`;
 function showFeed(events, empty) {
   let items = [];
   const draw = () => {
     items = events.filter(f => !feed.kind || f.kind === feed.kind);
-    $("#feed").innerHTML = items.map((f, i) => `<li class="card">${face(f.who, f.avatar)}<div class="what"><p><b>${esc(f.who)}</b> ${esc(f.text)} <span class="muted small">${ago(f.age)}</span></p>
-      ${f.detail ? `<p class="small">${esc(f.detail)}</p>` : ""}${f.kind === "decks" ? `<button type="button" class="small ghost" data-deck="${f.deck}">View deck</button>` : ""}
-      ${f.replay ? `<a class="button small ghost" href="/api/groups/${feed.group}/replays/${f.replay}" download="cockatrice-game-${f.replay}.cor" title="Opens in desktop Cockatrice: File, Watch replay. It shows every hand.">Download replay</a>` : ""}
-      ${f.card ? `<p class="small">${esc(f.card)}</p>` : ""}</div>${f.card ? `<button type="button" class="open thumbcard" data-pic="${i}" aria-label="Open ${esc(f.card)}"><img class="pic" src="${esc(f.img)}" alt="${esc(f.card)}" loading="lazy"></button>` : ""}</li>`).join("")
-      || `<li class="card"><span>${empty}</span></li>`;
+    $("#feed").innerHTML = items.map(feedItem).join("") || `<li class="card"><span>${empty}</span></li>`;
   };
   main.onclick = e => {
     const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
@@ -483,6 +483,8 @@ async function drawGroups() {
     <h3 style="margin-top:1rem">What you share with your groups</h3>${SHARES.map(([k, t]) => `<p style="margin:0"><label class="check"><input type="checkbox" data-share="${k}" ${share[k] ? "checked" : ""}> ${t}</label></p>`).join("")}
     <p class="small muted">A replay downloads for desktop Cockatrice (File, Watch replay) and shows every hand once the game is over. Webatrice cannot play replays.</p>`;
 }
+// #/groups/<id>: the latest games on their own, then the rest; #/groups/<id>/all/<kind>/<page>: everything, paged (LAB-64)
+const GROUP_GAMES = 10, GROUP_RECENT = 20, GROUP_PAGE = 50;
 async function viewGroup(id) {
   const mine = turn, { groups } = await api("groups");
   if (mine !== turn) return;
@@ -490,11 +492,30 @@ async function viewGroup(id) {
   if (!g) { main.innerHTML = `<h1>Friend group</h1><p class="msg err">That is not one of your groups. <a href="#/home">Go home</a>.</p>`; return; }
   document.title = `${g.name} - ultra-mtg`;
   feed.group = g.id;
+  const [, , all, kind = "", page = "0"] = location.hash.slice(2).split("/"), base = `#/groups/${g.id}`;
+  if (all === "all") return groupAll(g, mine, FEED_KINDS.some(([k]) => k === kind) ? kind : "", Math.max(0, parseInt(page, 10) || 0));
   main.innerHTML = `<h1>${esc(g.name)}</h1><p class="lead">${g.members.length} ${g.members.length === 1 ? "member" : "members"}. Games, decks and cards of everyone in the group, as each shares them.</p>
-    <div class="work"><section><div class="head"><h2 style="margin:0">Recent activity</h2>${kindsBar()}</div><ul class="feed" id="feed"><li class="card">Loading&hellip;</li></ul></section>
+    <div class="work"><section><div class="head"><h2 style="margin:0">Recent games</h2><a class="button small ghost" href="${base}/all/games">View all games</a></div><ul class="feed" id="gfeed"><li class="card">Loading&hellip;</li></ul>
+    <div class="head" style="margin-top:1.5rem"><h2 style="margin:0">Recent activity</h2>${kindsBar()}</div><ul class="feed" id="feed"><li class="card">Loading&hellip;</li></ul>
+    <p><a class="button" href="${base}/all">View all activity</a></p></section>
     <aside class="card"><h2 style="margin-top:0">Members</h2>${memberList(g)}<p class="small"><a href="#/settings">Invite friends and choose what you share</a></p></aside></div>`;
-  const { events } = await api(`groups/${g.id}/feed`);
-  if (mine === turn) showFeed(events, "Nothing from this group yet.");
+  const [games, { events }] = await Promise.all([api(`groups/${g.id}/feed?kind=games&per=${GROUP_GAMES}`), api(`groups/${g.id}/feed?per=${GROUP_RECENT}`)]);
+  if (mine !== turn) return;
+  $("#gfeed").innerHTML = games.events.map(feedItem).join("") || `<li class="card"><span>No games yet.</span></li>`;
+  showFeed(events, "Nothing from this group yet.");
+}
+async function groupAll(g, mine, kind, page) {
+  const base = `#/groups/${g.id}/all`, at = (k, p) => `${base}/${k}/${p}`;
+  feed.kind = "";
+  main.innerHTML = `<p class="small"><a href="#/groups/${g.id}">&larr; ${esc(g.name)}</a></p><h1>All activity</h1>
+    <div class="row" style="align-items:center;gap:.5rem"><label for="ga-kind" style="margin:0">Show</label><select id="ga-kind" style="width:auto">${FEED_KINDS.map(([k, t]) => `<option value="${k}" ${k === kind ? "selected" : ""}>${t}</option>`).join("")}</select></div>
+    <ul class="feed" id="feed"><li class="card">Loading&hellip;</li></ul><div class="actions" id="ga-pages"></div>`;
+  main.oninput = e => { if (e.target.id === "ga-kind") location.hash = at(e.target.value, 0); };
+  const found = await api(`groups/${g.id}/feed?kind=${kind}&page=${page}&per=${GROUP_PAGE}`);
+  if (mine !== turn) return;
+  showFeed(found.events, page ? "Nothing further back." : "Nothing from this group yet.");
+  $("#ga-pages").innerHTML = (page ? `<a class="button plain" href="${at(kind, page - 1)}">Newer</a>` : "")
+    + (found.more ? `<a class="button plain" href="${at(kind, page + 1)}">Older</a>` : "") + `<span class="small muted">Page ${page + 1}</span>`;
 }
 function viewJoin(token) {
   const mine = turn;

@@ -188,6 +188,24 @@ class Groups(Server):
         self.assertEqual(self.call("GET", f"/api/groups/{gid}/replays/7")[0], 404)
         self.assertNotIn("replay", self.call("GET", f"/api/groups/{gid}/feed")[1]["events"][0])
 
+    def test_feed_pages_and_kinds(self):
+        gid, token = self.group()
+        self.call("POST", "/api/groups/join", {"token": token}, who="bob")
+        for i in range(5):
+            self.s.game(10 + i, ["Eve1", "Bob1"])
+            self.card(f"{i:016d}", "bob", f"Card {i}")
+        url = f"/api/groups/{gid}/feed"
+        games = self.call("GET", url + "?kind=games&per=2")[1]
+        self.assertEqual(([e["kind"] for e in games["events"]], games["more"]), (["games", "games"], True))
+        pages = [self.call("GET", url + f"?per=4&page={p}")[1] for p in range(3)]
+        self.assertEqual([(len(p["events"]), p["more"]) for p in pages], [(4, True), (4, True), (3, False)])  # 5 + 5 + 1 deck
+        cards = [e["card"] for p in pages for e in p["events"] if e["kind"] == "cards"]
+        self.assertEqual(sorted(cards), [f"Card {i}" for i in range(5)])  # each card on one page only
+        self.assertEqual([e["kind"] for p in pages for e in p["events"]].count("games"), 5)
+        self.assertEqual(len(self.call("GET", url)[1]["events"]), 11)  # the default: 40, every kind
+        for bad in ("?kind=nope", "?per=0", "?per=101", "?page=-1", "?page=x", "?page=100&per=100"):
+            self.assertEqual(self.call("GET", url + bad)[0], 400, bad)
+
     def test_first_group_once(self):
         self.s.add_player("jeirmeister", "jeirmeister")
         self.s.add_player("ultra-bot", "ultra-bot")

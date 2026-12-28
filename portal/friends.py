@@ -7,7 +7,8 @@
   POST /api/groups/<id>/leave
   POST /api/groups/<id>/invite      a new invite link, the old one stops working (owner)
   POST /api/groups/<id>/revoke      no invite link until a new one is made (owner)
-  GET  /api/groups/<id>/feed        what the members did, members only
+  GET  /api/groups/<id>/feed?kind=&page=&per=  what the members did, newest first, members only: kind games, decks
+                                    or cards (all when empty), page from 0, per at most 100 (40); {events, more}
   GET  /api/groups/<id>/decks/<id>  a member's deck, if they share decks
   GET  /api/groups/<id>/replays/<game id>  a game's replay (.cor, for desktop Cockatrice), if a member in it shares replays
 
@@ -26,6 +27,7 @@ import xml.etree.ElementTree as ET
 # what a member can show their groups, and whether they do before choosing: everything (LAB-60, the owner's call)
 SHARE = {"results": True, "replays": True, "cards": True, "decks": True}
 MAX_GROUPS, MAX_MEMBERS, FEED_LIMIT = 20, 50, 40
+FEED_KINDS, FEED_DEPTH = ("games", "decks", "cards"), 5000  # how far back paging reaches
 # LAB-60: the first group, made once with everyone who had an account then. Leaving it later sticks.
 FIRST_GROUP, FIRST_OWNER = "Closeted Magical Gays", "jeirmeister"
 # a whole chat message that concedes; "don't concede yet" or "should I concede?" do not
@@ -266,7 +268,7 @@ def _result(r, gid, known: dict, decks: dict) -> list:
     return [", ".join(seats), won]
 
 
-def _games(r, members: list, share: dict, names: dict) -> list:
+def _games(r, members: list, share: dict, names: dict, n: int = FEED_LIMIT) -> list:
     """Games the members played. Only players who are in the group and share results are named."""
     store = r.portal.store
     sharers = {names[m].lower(): m for m in members if names[m] and share[m]["results"]}
@@ -276,7 +278,7 @@ def _games(r, members: list, share: dict, names: dict) -> list:
                      "SELECT g.id, g.descr, g.game_types, g.time_started FROM cockatrice_games g WHERE g.id IN"
                      f" (SELECT id_game FROM cockatrice_games_players WHERE player_name IN ({_marks(sharers)}))"
                      " AND g.time_finished IS NOT NULL AND g.time_started IS NOT NULL ORDER BY g.id DESC LIMIT %s",
-                     (*[names[m] for m in sharers.values()], FEED_LIMIT))[1]
+                     (*[names[m] for m in sharers.values()], n))[1]
     if not games:
         return []
     ids = tuple(g[0] for g in games)
@@ -325,7 +327,7 @@ def get_replay(r, group_id: str, game_id: str):
     return api.Raw(bytes(rows[0][0]), "application/octet-stream")
 
 
-def _decks_saved(r, members: list, share: dict, names: dict) -> list:
+def _decks_saved(r, members: list, share: dict, names: dict, n: int = FEED_LIMIT) -> list:
     import api
     users = {names[m].lower(): m for m in members if names[m] and share[m]["decks"]}
     if not users:
@@ -334,35 +336,42 @@ def _decks_saved(r, members: list, share: dict, names: dict) -> list:
                              "SELECT f.id, f.name, f.upload_time, f.content, u.name FROM cockatrice_decklist_files f"
                              f" JOIN cockatrice_users u ON u.id=f.id_user LEFT JOIN ultra_mtg.moxfield_decks s ON s.file_id=f.id"
                              f" WHERE u.name IN ({_marks(users)}) AND (s.source IS NULL OR s.source NOT LIKE '%%:%%')"  # not creators' decks
-                             " ORDER BY f.upload_time DESC LIMIT %s",
-                             (*[names[m] for m in users.values()], FEED_LIMIT))[1]
+                             " ORDER BY f.upload_time DESC, f.id DESC LIMIT %s",
+                             (*[names[m] for m in users.values()], n))[1]
     return [{"kind": "decks", "user": users[owner.lower()], "age": _age(saved), "text": "saved a deck", "deck": deck_id,
              "detail": f"{name}, {sum(c['qty'] for c in api.cod_cards(content))} cards"}
             for deck_id, name, saved, content, owner in rows]
 
 
-def _cards_made(r, members: list, share: dict) -> list:
+def _cards_made(r, members: list, share: dict, n: int = FEED_LIMIT) -> list:
     users = [m for m in members if share[m]["cards"]]
     if not users or not r.portal.custom.dir:
         return []
     rows = _q(r.portal.store, "SELECT id, owner, name, ext, created_at FROM custom_cards WHERE hidden=0 AND owner IN"
-                              f" ({_marks(users)}) ORDER BY created_at DESC LIMIT %s", (*users, FEED_LIMIT))
+                              f" ({_marks(users)}) ORDER BY created_at DESC, id DESC LIMIT %s", (*users, n))
     return [{"kind": "cards", "user": owner, "age": _age(made), "text": "made a card", "card": name,
              "img": f"/feed/custom/pics/{card_id}.{ext}"} for card_id, owner, name, ext, made in rows]
 
 
 def get_feed(r, group_id: str) -> dict:
+    import api
+    kind, page, per = r.query.get("kind", ""), int(r.query.get("page", 0)), int(r.query.get("per", FEED_LIMIT))
+    if kind not in ("", *FEED_KINDS) or page < 0 or not 0 < per <= 100 or (page + 1) * per > FEED_DEPTH:
+        raise api.ApiError(400, "That page of the feed could not be read.")
     members = _mine(r, int(group_id))
     share = {m: shares(r.portal.store, m) for m in members}
     names = {m: r.portal.store.link_of(m) for m in members}
-    events = _games(r, members, share, names) + _decks_saved(r, members, share, names) + _cards_made(r, members, share)
+    n = (page + 1) * per + 1  # each kind, enough for this page and to tell whether another follows
+    events = ((_games(r, members, share, names, n) if kind in ("", "games") else [])
+              + (_decks_saved(r, members, share, names, n) if kind in ("", "decks") else [])
+              + (_cards_made(r, members, share, n) if kind in ("", "cards") else []))
     events.sort(key=lambda e: e["age"])
     people = {m: _person(r, m) for m in members}
     out = []
-    for e in events[:FEED_LIMIT]:
+    for e in events[page * per:(page + 1) * per]:
         user = e.pop("user")  # the Authentik username stays here
         out.append({**e, "who": people[user]["name"], "avatar": people[user]["avatar"]})
-    return {"events": out}
+    return {"events": out, "more": len(events) > (page + 1) * per}
 
 
 def get_shared_decks(r) -> dict:
