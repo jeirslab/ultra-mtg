@@ -193,6 +193,8 @@ const kindOf = c => KINDS.find(([t]) => c.type.includes(t));
 const COLOR = { W: "White", U: "Blue", B: "Black", R: "Red", G: "Green" };
 const deckView = { view: "text", group: "type", sort: "name" };
 
+const bracket = d => d.bracket ? `<span class="pill">Bracket ${d.bracket}${d.bracketEstimated ? " (est.)" : ""}</span>` : "";
+
 async function viewDecks(key) {
   const mine = turn;
   main.innerHTML = `<div class="wrap"><p role="status">Loading your decks&hellip;</p></div>`;
@@ -200,17 +202,19 @@ async function viewDecks(key) {
   const id = decks.all.some(d => d.id === +key) ? +key : [...decks.all].sort((a, b) => !!a.creator - !!b.creator || b.updated.localeCompare(a.updated))[0]?.id;
   const deck = id === undefined ? null : await api("decks/" + id);
   if (mine !== turn) return;
-  const list = (items, extra) => items.length ? `<ul class="list">${items.map(d => `<li><span><a class="dk-name" href="#/decks/${d.id}" ${d.id === id ? 'aria-current="page"' : ""}>${esc(d.name)}</a><span class="small muted">${d.cards} cards, ${when(d.updated)}</span></span><span class="dk-acts">${SITE[d.source] ? `<button type="button" class="small ghost" data-sync-deck="${d.id}" aria-label="Sync ${esc(d.name)} from ${SITE[d.source]}">Sync</button>` : ""}<a class="button small ghost" href="/web/#/deck/${d.id}">${extra}</a></span></li>`).join("")}</ul>` : `<p class="muted">None yet.</p>`;
+  const rows = items => `<ul class="list">${items.map(d => `<li><span><a class="dk-name" href="#/decks/${d.id}" ${d.id === id ? 'aria-current="page"' : ""}>${esc(d.name)}</a>${bracket(d)} <span class="small muted">${d.cards} cards, ${when(d.updated)}</span></span><span class="dk-acts">${SITE[d.source] ? `<button type="button" class="small ghost" data-sync-deck="${d.id}" aria-label="Sync ${esc(d.name)} from ${SITE[d.source]}">Sync</button>` : ""}<a class="button small ghost" href="/web/#/deck/${d.id}">Edit</a></span></li>`).join("")}</ul>`;
+  const list = items => [["Commander", items.filter(d => d.commander)], ["Other formats", items.filter(d => !d.commander)]]
+    .map(([title, l]) => l.length ? `<p class="dk-kind">${title} (${l.length})</p>${rows(l)}` : "").join("") || `<p class="muted">None yet.</p>`;
   const from = [...new Set(decks.synced.filter(d => !d.followed).map(d => d.source + ":" + d.creator))].sort((a, b) => a.endsWith(":") ? -1 : b.endsWith(":") ? 1 : a.localeCompare(b));
   const synced = from.map(k => {
     const [site, creator] = k.split(":"), items = decks.synced.filter(d => d.source === site && d.creator === creator && !d.followed);
-    return creator ? `<details ${items.some(d => d.id === id) ? "open" : ""}><summary>${esc(creator)} on ${SITE[site]} (${items.length})</summary>${list(items, "Edit")}</details>` : `<h3>Your ${SITE[site]} decks</h3>${list(items, "Edit")}`;
+    return creator ? `<details ${items.some(d => d.id === id) ? "open" : ""}><summary>${esc(creator)} on ${SITE[site]} (${items.length})</summary>${list(items)}</details>` : `<h3>Your ${SITE[site]} decks</h3>${list(items)}`;
   }).join("");
   const followed = decks.synced.filter(d => d.followed);
-  const lists = `<div class="work even"><section class="card"><h2>Cockatrice decks</h2><p class="small muted">Saved on this server.</p>${list(decks.cockatrice, "Edit")}<p><a class="button plain" href="/web/#/decks">New deck in Webatrice</a></p></section>
+  const lists = `<div class="work even"><section class="card"><h2>Cockatrice decks</h2><p class="small muted">Saved on this server.</p>${list(decks.cockatrice)}<p><a class="button plain" href="/web/#/decks">New deck in Webatrice</a></p></section>
     <section class="card"><h2>Synced decks</h2><p class="small muted">${decks.synced.length ? `Edits you make here are kept.` : `Bring in your Moxfield or Archidekt decks, or subscribe to a creator's.`} <a href="#/settings">Profiles and subscriptions</a></p>
     <form id="dk-link"><label for="dk-url">Add one deck from a link</label><input type="url" id="dk-url" required placeholder="https://moxfield.com/decks/..."><label class="check"><input type="checkbox" id="dk-sync" checked> Keep it in sync with the site</label><button>Add deck</button></form>
-    ${followed.length ? `<h3>Decks you follow</h3>${list(followed, "Edit")}` : ""}${synced}${decks.synced.length ? `<button type="button" class="plain" data-sync>Sync all</button><p class="small muted">Moxfield can take a while to list a recent edit. Sync that deck on its own to get it right away.</p>` : ""}</section></div>`;
+    ${followed.length ? `<h3>Decks you follow</h3>${list(followed)}` : ""}${synced}${decks.synced.length ? `<button type="button" class="plain" data-sync>Sync all</button><p class="small muted">Moxfield can take a while to list a recent edit. Sync that deck on its own to get it right away.</p>` : ""}</section></div>`;
   if (!deck) {
     main.innerHTML = `<div class="wrap"><h1>Decks</h1><p class="lead">No decks yet. Build one in Webatrice, or sync them from Moxfield or Archidekt.</p>${lists}</div>`;
     return wireDecks();
@@ -221,8 +225,8 @@ async function viewDecks(key) {
   const opt = (name, label, pairs) => `<label>${label}<select id="dk-${name}">${pairs.map(([v, t]) => `<option value="${v}" ${deckView[name] === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>`;
   main.innerHTML = `<header class="dk-hero" style="--art:url('${esc(lead?.art || "")}')"><div class="wrap">
       <p class="who">${face(ME.name, ME.avatar)}<b>${esc(ME.name)}</b></p><h1>${esc(deck.name)}</h1>
-      <p class="pills">${["Private", deck.format, deck.creator ? `By ${deck.creator}` : SITE[deck.source] ? "Synced" : "This server", ...colors.map(x => COLOR[x])].filter(Boolean).map(t => `<span class="pill">${esc(t)}</span>`).join("")}</p>
-      <p>${deck.count} cards.</p>
+      <p class="pills">${["Private", deck.format, deck.creator ? `By ${deck.creator}` : SITE[deck.source] ? "Synced" : "This server", ...colors.map(x => COLOR[x])].filter(Boolean).map(t => `<span class="pill">${esc(t)}</span>`).join("")}${bracket(deck)}</p>
+      <p>${deck.count} cards.${deck.bracketEstimated ? ` Bracket ${deck.bracket} is an estimate: ${esc(deck.bracketWhy)}.` : ""}</p>
       <p class="stats"><span>Updated ${esc(when(deck.updated))}</span></p></div></header>
     <div class="dk-bar"><div class="wrap" role="group" aria-label="Deck actions"><a class="button" href="/web/">Playtest</a><a class="button" href="/web/#/deck/${deck.id}">Open deck editor</a><a class="button" href="#/proxies/${deck.id}">Print proxies</a>${SITE[deck.source] ? `<button type="button" data-sync-deck="${deck.id}">Sync from ${SITE[deck.source]}</button>` : ""}${deck.followed ? `<button type="button" data-unfollow="${deck.id}">Stop syncing</button>` : ""}</div></div>
     <div class="wrap">${deck.note ? `<p class="msg err">${esc(deck.note)}</p>` : ""}${ME.forge && cards.some(c => c.custom) ? `<p class="msg">This deck has custom cards (${esc(cards.filter(c => c.custom).map(c => c.name).join(", "))}). Forge and Grimorio have no rules for them, so the deck is only in Webatrice and Cockatrice.</p>` : ""}<div class="head dk-head"><h2>Deck list</h2><div class="dk-opts">${opt("view", "View", [["text", "Text"], ["images", "Images"]])}${opt("group", "Group", [["type", "Type"], ["mv", "Mana value"]])}${opt("sort", "Sort", [["name", "Name"], ["mv", "Mana value"]])}</div></div>

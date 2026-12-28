@@ -292,6 +292,7 @@ main[data-view=home]>.wrap{padding-block:1.75rem 4rem}
 .dk-imgs section{margin-bottom:1.25rem}
 .dk-imgs ul{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(8.5rem,44%),1fr));gap:.75rem;margin-top:.75rem}
 .dk-name{font-weight:700;display:block}
+.dk-kind{font-weight:700;margin:1rem 0 0}
 .dk-name[aria-current]{text-decoration:none;color:var(--ink)}
 .dk-name[aria-current]::after{content:" (shown)";font-weight:400;color:var(--muted)}
 .dk-body+p+.work{padding-bottom:2rem}

@@ -8,6 +8,8 @@ custom cards and sets will be merged in (LAB-6), so they reach clients the same 
   AllPrintings.json.xz   MTGJSON's card data; downloaded again only when MTGJSON's version changes
   tokens.xml             Cockatrice's token list; downloaded on every run (it is small)
   commanders.txt         names of the cards that can be a commander, from Scryfall; servatrice reads it at game start
+  brackets.json          what the portal estimates a Commander deck's bracket from (brackets.py): Scryfall's Game Changers,
+                         mass land denial and extra turns, and Commander Spellbook's two-card combos
   meta.json              {"version": MTGJSON version, "updated": unix time this mirror last changed}
 
 Usage: feed.py <directory>
@@ -17,12 +19,20 @@ import lzma
 import os
 import sys
 import time
+import urllib.parse
 import urllib.request
 
 MTGJSON = "https://mtgjson.com/api/v5/"
 TOKENS_URL = "https://raw.githubusercontent.com/Cockatrice/Magic-Token/master/tokens.xml"
 CARDS = "AllPrintings.json.xz"
 COMMANDERS_URL = "https://api.scryfall.com/cards/search?q=is%3Acommander+or+t%3Abackground"
+
+SCRYFALL_CARDS = "https://api.scryfall.com/cards/search?q="
+# A planeswalker's ultimate is no plan to deny lands.
+BRACKET_CARDS = {"game_changers": "is:gamechanger", "land_denial": "otag:mass-land-denial -t:planeswalker", "extra_turns": "otag:extra-turn"}
+# About 30 pages of 2 seconds each. Its bracket 4 combos ("ruthless") are the early ones.
+COMBOS_URL = "https://backend.commanderspellbook.com/variants/?" + urllib.parse.urlencode(
+    {"q": "cards=2 bracket>=3 legal:commander", "limit": 100, "ordering": "id"})
 
 
 def download(url: str, dest: str) -> None:
@@ -62,20 +72,43 @@ def _replace(d: str, name: str, url: str, ok, get) -> None:
             os.remove(part)
 
 
+def _pages(get, url: str, dest: str) -> list:
+    """Every entry of a paged Scryfall or Commander Spellbook answer; dest holds a page at a time."""
+    out = []
+    while url:
+        get(url, dest)
+        with open(dest, encoding="utf-8") as f:
+            page = json.load(f)
+        out += page["data"] if "data" in page else page["results"]
+        url = page.get("next_page") or page.get("next")
+        time.sleep(0.1)  # Scryfall asks for 50-100 ms between requests
+    return out
+
+
 def _get_commanders(get):
-    """A `get` for _replace that follows Scryfall's pages and writes one card name per line."""
-    def pages(url, dest):
-        names = []
-        while url:
-            get(url, dest)
-            with open(dest, encoding="utf-8") as f:
-                page = json.load(f)
-            names += [c["name"] for c in page["data"]]
-            url = page.get("next_page")
-            time.sleep(0.1)  # Scryfall asks for 50-100 ms between requests
+    """A `get` for _replace that writes one card name per line."""
+    def names(url, dest):
+        found = [c["name"] for c in _pages(get, url, dest)]
         with open(dest, "w", encoding="utf-8") as f:
-            f.write("\n".join(names) + "\n")
-    return pages
+            f.write("\n".join(found) + "\n")
+    return names
+
+
+def _get_brackets(get):
+    """A `get` for _replace that writes brackets.json: front faces in lower case, combos as [card, card, early]."""
+    def write(url, dest):
+        front = lambda name: name.split(" // ")[0].lower()  # noqa: E731
+        out = {k: [front(c["name"]) for c in _pages(get, SCRYFALL_CARDS + urllib.parse.quote(q), dest)] for k, q in BRACKET_CARDS.items()}
+        combos = [(sorted({front(u["card"]["name"]) for u in v["uses"]}), v["bracketTag"] == "R") for v in _pages(get, url, dest)]
+        out["combos"] = [[*cards, early] for cards, early in combos if len(cards) == 2]  # not two copies of one card
+        with open(dest, "w", encoding="utf-8") as f:
+            json.dump(out, f)
+    return write
+
+
+def _brackets_ok(path: str) -> bool:
+    with open(path, encoding="utf-8") as f:
+        return all(json.load(f).values())
 
 
 def sync(d: str, get=download, now=time.time) -> str:
@@ -95,6 +128,10 @@ def sync(d: str, get=download, now=time.time) -> str:
 
     _replace(d, "tokens.xml", TOKENS_URL, _tokens_ok, get)
     _replace(d, "commanders.txt", COMMANDERS_URL, os.path.getsize, _get_commanders(get))
+    try:
+        _replace(d, "brackets.json", COMBOS_URL, _brackets_ok, _get_brackets(get))
+    except (OSError, ValueError, KeyError, TypeError) as ex:  # the old lists still serve, and the cards must not wait for these
+        print(f"feed: brackets: {ex!r}", file=sys.stderr, flush=True)
     if meta.get("version") == version and os.path.exists(os.path.join(d, CARDS)):
         return f"cards current at MTGJSON {version}; tokens refreshed"
     _replace(d, CARDS, MTGJSON + CARDS, _cards_ok, get)

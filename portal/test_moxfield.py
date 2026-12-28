@@ -28,7 +28,7 @@ def nap(_seconds):
 
 class FakeDB:
     def __init__(self):
-        self.files, self.rows, self.statuses, self.next_id = {}, {}, {}, 1
+        self.files, self.rows, self.statuses, self.next_id, self.given = {}, {}, {}, 1, {}
         self.own, self.subs, self.user_id, self.folders = [("moxfield", "someplayer")], [], 7, {}
 
     def lock(self, who, wait=0): return True
@@ -51,6 +51,7 @@ class FakeDB:
     def tracked(self, who): return dict(self.rows)
     def track(self, who, pid, *row): self.rows[pid] = row
     def forget(self, who, pid): del self.rows[pid]
+    def set_bracket(self, i, content, bracket): self.given[i] = (moxfield.sha(content), bracket)
     def set_status(self, who, m): self.statuses[who] = m
 
 
@@ -106,6 +107,29 @@ class Sync(unittest.TestCase):
 
     def synced(self, n):
         return self.db.files[self.db.rows[self.decks[n]["id"]][0]]
+
+    def test_brackets_come_from_the_deck_and_then_the_listing(self):
+        pid = self.decks[0]["id"]
+        self.live[pid] = {"bracket": 3}
+        self.run_sync()
+        file_id = self.db.rows[pid][0]
+        digest = moxfield.sha(self.db.files[file_id][1])
+        self.assertEqual(self.db.given[file_id], (digest, 3))
+        self.decks[0]["bracket"] = 4  # changed on the site without a new version of the deck
+        self.run_sync()
+        self.assertEqual(self.db.given[file_id], (digest, 4))
+        self.db.files[file_id] = ("x", "<edited/>")
+        self.decks[0]["bracket"] = 5
+        self.run_sync()
+        self.assertEqual(self.db.given[file_id], (digest, 4))
+
+    def test_moxfield_v3_answer(self):
+        old = json.loads(fixture("moxfield_deck.json"))
+        zones = [k for k in ("commanders", "mainboard", "sideboard") if k in old]
+        new = {**{k: v for k, v in old.items() if k not in zones}, "boards": {k: {"count": 1, "cards": old[k]} for k in zones}, "bracket": 3}
+        read = lambda deck: deck_links.fetch_deck("https://moxfield.com/decks/x", lambda *_a, **_k: io.BytesIO(json.dumps(deck).encode()))  # noqa: E731
+        self.assertEqual(read(new), {**read(old), "bracket": 3})
+        self.assertEqual([deck_links.bracket(d) for d in ({"edhBracket": 2}, {"bracket": None}, {"bracket": 9}, {"bracket": "3"})], [2, None, None, None])
 
     def test_first_run_then_nothing_to_do(self):
         self.assertEqual(self.run_sync(), "2 decks: 2 added, 0 updated, 0 removed.")

@@ -67,7 +67,7 @@ def _moxfield_page(username: str, number: int) -> str:
 
 def _moxfield_decks(answer: dict) -> tuple:
     decks = [([d.get("createdByUser") or {}, *(d.get("authors") or [])], "userName",
-              {"id": str(d["publicId"]), "updated": str(d.get("lastUpdatedAtUtc") or "")[:40]}) for d in answer["data"]]
+              {"id": str(d["publicId"]), "updated": str(d.get("lastUpdatedAtUtc") or "")[:40], "bracket": deck_links.bracket(d)}) for d in answer["data"]]
     return decks, int(answer["totalResults"]), int(answer["totalPages"])
 
 
@@ -77,14 +77,15 @@ def _archidekt_page(username: str, number: int) -> str:
 
 
 def _archidekt_decks(answer: dict) -> tuple:
-    decks = [([d.get("owner") or {}], "username", {"id": f"archidekt:{int(d['id'])}", "updated": str(d.get("updatedAt") or "")[:40]})
+    decks = [([d.get("owner") or {}], "username", {"id": f"archidekt:{int(d['id'])}", "updated": str(d.get("updatedAt") or "")[:40],
+                                                        "bracket": deck_links.bracket(d)})
              for d in answer["results"]]
     total = max(0, int(answer["count"]))  # -1: no such user
     return decks, total, -(-total // PAGE_SIZE)
 
 
 def list_decks(site: str, username: str, pages=MAX_PAGES, open_=deck_links._DECK_OPENER.open, sleep=time.sleep) -> tuple:
-    """([{id, updated}] newest first, complete) of the public decks `username` made."""
+    """([{id, updated, bracket}] newest first, complete) of the public decks `username` made."""
     page, read = (_moxfield_page, _moxfield_decks) if site == "moxfield" else (_archidekt_page, _archidekt_decks)
     decks, total = {}, 0
     for number in range(1, pages + 1):
@@ -294,6 +295,10 @@ class DB:
     def forget(self, who, public_id):
         self._q("DELETE FROM moxfield_decks WHERE authentik_user=%s AND public_id=%s", (who, public_id))
 
+    def set_bracket(self, file_id, content, bracket):
+        """The site's bracket for a deck, as long as its text stays this one (brackets.py)."""
+        self._q("REPLACE INTO deck_brackets (file_id, sha256, bracket) VALUES (%s,%s,%s)", (file_id, sha(content), bracket))
+
     def set_status(self, who, message):
         self._q("REPLACE INTO moxfield_status (authentik_user, message, finished_at) VALUES (%s,%s,UTC_TIMESTAMP())",
                 (who, message[:255]))
@@ -333,6 +338,7 @@ def _store(db, who, uid, public_id, source, fetch) -> tuple:
     edited = current is not None and sha(current) != row[2]
     if current == content or (edited and same_cards(current, content)):
         db.track(who, public_id, row[0], deck["updated"], row[2], source)  # an edited copy stays marked as edited
+        db.set_bracket(row[0], current, deck.get("bracket"))
         return row[0], "same"
     if current is not None and not edited:
         file_id, did = row[0], "updated"
@@ -340,6 +346,7 @@ def _store(db, who, uid, public_id, source, fetch) -> tuple:
     else:  # never synced, deleted by the player, or edited by them (their copy stays)
         file_id, did = db.insert(uid, db.folder(uid, folder_name(source)), name, content), "kept" if edited else "added"
     db.track(who, public_id, file_id, deck["updated"], sha(content), source)
+    db.set_bracket(file_id, content, deck.get("bracket"))
     return file_id, did
 
 
@@ -414,6 +421,8 @@ def _sync(db, who, only, list_, fetch, sleep) -> str:
             if current is not None and not is_newer(d["updated"], row[1]):
                 if row[3] != source:
                     db.track(who, d["id"], *row[:3], source)
+                if sha(current) == row[2]:
+                    db.set_bracket(row[0], current, d.get("bracket"))
                 continue
             sleep(DELAY)
             try:
@@ -496,7 +505,10 @@ def copy(db, who, link, fetch=deck_links.fetch_deck) -> tuple:
     """Copy a public deck once; (file id, message)."""
     deck = fetch(link)
     name = deck_name(deck["name"])
-    return add(db, who, name, cod(deck["text"], deck["name"], deck["format"], deck["updated"], deck.get("ids", {}))), f"Copied {name}."
+    content = cod(deck["text"], deck["name"], deck["format"], deck["updated"], deck.get("ids", {}))
+    file_id = add(db, who, name, content)
+    db.set_bracket(file_id, content, deck.get("bracket"))
+    return file_id, f"Copied {name}."
 
 
 def follow(db, who, link, fetch=deck_links.fetch_deck) -> tuple:
