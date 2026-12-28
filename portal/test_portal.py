@@ -458,7 +458,7 @@ class Api(unittest.TestCase):
         self.assertEqual(self.call("POST", "/api/avatar", {"image": "x"})[0], 400)
 
     def test_old_routes_and_app(self):
-        for path, to in (("/settings", "/#/settings"), ("/account/password", "/#/settings"), ("/moxfield/sync", "/#/settings"), ("/art", "/")):
+        for path, to in (("/settings", "/#/settings"), ("/account/password", "/#/settings"), ("/moxfield/sync", "/#/settings"), ("/art", "/#/art")):
             c = http.client.HTTPConnection(*self.srv.server_address)
             c.request("GET", path, headers={"X-Authentik-Username": "eve"})
             r = c.getresponse()

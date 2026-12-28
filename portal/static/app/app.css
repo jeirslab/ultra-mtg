@@ -150,7 +150,7 @@ dialog#dlg.wide-dlg{width:min(46rem,94vw)}
 .sheet .mc{box-shadow:none}
 .qtys button{min-height:32px;min-width:32px;padding:0;margin:0}
 
-.shot{border:2px dashed var(--field);border-radius:var(--r);aspect-ratio:16/9;display:grid;place-items:center;text-align:center;color:var(--muted);padding:1rem;font-size:.875rem;margin:.5rem 0 1rem}
+.shot{display:block;max-width:100%;height:auto;border:1px solid var(--edge-soft);border-radius:var(--r);margin:.5rem 0 1rem}
 .steps{counter-reset:s;list-style:none;padding:0;margin:0;display:grid;gap:1.25rem}
 .steps>li{counter-increment:s} .steps h2::before{content:counter(s) ". ";color:var(--act)}
 
@@ -370,6 +370,7 @@ main[data-view=collection] #owned{margin-bottom:1.5rem}
 .card-page{display:grid;grid-template-columns:18rem minmax(0,1fr);gap:1.5rem;align-items:start;margin-bottom:2rem}
 .card-page .faces{display:grid;gap:1rem}
 .own-prints{grid-template-columns:repeat(auto-fill,minmax(8rem,1fr))}
+.own-prints [aria-pressed=true] .pic{outline:3px solid var(--act);outline-offset:2px}
 @media(max-width:52rem){.card-page{grid-template-columns:minmax(0,1fr)}.card-page .faces{max-width:18rem;margin:0 auto}button.own{min-height:44px}}
 
 @media(max-width:52rem){

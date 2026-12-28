@@ -636,7 +636,7 @@ def make_handler(portal: Portal):
                 if path == "/" and not post:
                     return self._folder("app", "")
                 if path == "/art" and not post:
-                    return self._send(302, location="/")
+                    return self._send(302, location="/#/art")
                 if path == "/web/art-sw.js" and not post:
                     return self._bytes(200, RETIRED_SW, "text/javascript")
                 if path == "/proxies":

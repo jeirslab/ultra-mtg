@@ -265,8 +265,8 @@ const bracket = d => d.bracket ? `<span class="pill">Bracket ${d.bracket}${d.bra
 
 // A deck as a tile: its commander's art, then what there is to know before opening it. Art and colours arrive later (covers).
 const deckHref = d => `#/decks/${d.group ? d.group + "." : ""}${d.id}`;  // a friend's deck is asked for through the group
-const deckTile = d => `<li class="card deck-tile" data-cover="${d.id}"><p class="art"><span class="colors"></span></p><div>
-  <h3><a href="${deckHref(d)}">${esc(d.name)}</a></h3>${d.who ? `<p class="who small">${face(d.who, d.avatar)}${esc(d.who)}</p>` : ""}
+const deckTile = (d, href = deckHref(d)) => `<li class="card deck-tile" data-cover="${d.id}"><p class="art"><span class="colors"></span></p><div>
+  <h3><a href="${href}">${esc(d.name)}</a></h3>${d.who ? `<p class="who small">${face(d.who, d.avatar)}${esc(d.who)}</p>` : ""}
   <p class="pills">${d.format ? `<span class="pill plain">${esc(d.format)}</span>` : ""}${bracket(d)}</p>
   <p class="small muted">${d.cards} cards, edited ${esc(when(d.updated))}</p>${ownedOf(d)}</div></li>`;
 
@@ -276,7 +276,7 @@ async function viewDecks(key) {
   main.innerHTML = `<div class="wrap deck-page"><h1>Decks</h1><p role="status">Loading your decks&hellip;</p></div>`;
   const [decks, friends] = await Promise.all([api("decks"), api("groups/decks").then(d => d.decks, () => [])]);
   if (mine !== turn) return;
-  const grid = items => `<ul class="deck-grid">${[...items].sort((a, b) => b.updated.localeCompare(a.updated)).map(deckTile).join("")}</ul>`;
+  const grid = items => `<ul class="deck-grid">${[...items].sort((a, b) => b.updated.localeCompare(a.updated)).map(d => deckTile(d)).join("")}</ul>`;
   const section = (title, items, more = "") => items.length ? `<section><h2>${title} <span class="muted">${items.length}</span></h2>${more}${grid(items)}</section>` : "";
   const from = test => decks.synced.filter(test);
   const creators = [...new Set(from(d => d.creator).map(d => d.source + ":" + d.creator))].sort((a, b) => a.localeCompare(b));
@@ -314,7 +314,7 @@ async function viewDeck(key) {
       <p class="pills">${[group ? "Shared with your group" : "Private", deck.format, group ? "" : deck.creator ? `By ${deck.creator}` : SITE[deck.source] ? "Synced" : "This server", ...colors.map(x => COLOR[x])].filter(Boolean).map(t => `<span class="pill">${esc(t)}</span>`).join("")}${bracket(deck)}</p>
       <p>${deck.count} cards.${deck.bracketEstimated ? ` Bracket ${deck.bracket} is an estimate: ${esc(deck.bracketWhy)}.` : ""}</p>
       <p class="stats"><span>Updated ${esc(when(deck.updated))}</span></p>${ownedOf(deck)}</div></header>
-    <div class="dk-bar"><div class="wrap" role="group" aria-label="Deck actions"><a class="button" href="#/decks">All decks</a>${group ? "" : `<a class="button" href="/web/">Playtest</a><a class="button" href="/web/#/deck/${deck.id}">Open deck editor</a><a class="button" href="#/proxies/${deck.id}">Print proxies</a>${SITE[deck.source] ? `<button type="button" data-sync-deck="${deck.id}">Sync from ${SITE[deck.source]}</button>` : ""}${deck.followed ? `<button type="button" data-unfollow="${deck.id}">Stop syncing</button>` : ""}`}</div></div>
+    <div class="dk-bar"><div class="wrap" role="group" aria-label="Deck actions"><a class="button" href="#/decks">All decks</a>${group ? "" : `<a class="button" href="/web/">Playtest</a><a class="button" href="/web/#/deck/${deck.id}">Open deck editor</a><a class="button" href="#/art/${deck.id}">Card art</a><a class="button" href="#/proxies/${deck.id}">Print proxies</a>${SITE[deck.source] ? `<button type="button" data-sync-deck="${deck.id}">Sync from ${SITE[deck.source]}</button>` : ""}${deck.followed ? `<button type="button" data-unfollow="${deck.id}">Stop syncing</button>` : ""}`}</div></div>
     <div class="wrap">${deck.note ? `<p class="msg err">${esc(deck.note)}</p>` : ""}${ME.forge && cards.some(c => c.custom) ? `<p class="msg">This deck has custom cards (${esc(cards.filter(c => c.custom).map(c => c.name).join(", "))}). Forge and Grimorio have no rules for them, so the deck is only in Webatrice and Cockatrice.</p>` : ""}<div class="head dk-head"><h2>Deck list</h2><div class="dk-opts">${opt("view", "View", [["text", "Text"], ["images", "Images"]])}${opt("group", "Group", [["type", "Type"], ["mv", "Mana value"]])}${opt("sort", "Sort", [["name", "Name"], ["mv", "Mana value"]])}</div></div>
     <div class="dk-body">${lead?.img ? `<figure><img class="pic" src="${esc(lead.img)}" alt="${esc(lead.name)}"><figcaption class="small muted">${lead.commander ? "Commander" : "Cover card"}</figcaption></figure>` : "<figure></figure>"}<div id="dk-list"></div></div>
     ${group ? "" : `<p class="small muted">Editing happens in Webatrice. To build with your own assistant, see <a href="#/connect">Connect your AI</a>.</p>`}</div>
@@ -483,12 +483,13 @@ function viewConnect() {
 }
 function viewHelp(tab) {
   if (tab === "chat") return location.replace("#/connect");
-  const shot = t => `<div class="shot">Screenshot placeholder<br>${t}</div>`;
+  // Real screenshots (LAB-28): the Cockatrice site, and desktop Cockatrice 3.0 with this server's addresses.
+  const shot = (f, w, h, t) => `<img class="shot" src="/app/img/help-${f}.webp" width="${w}" height="${h}" alt="${t}" loading="lazy">`;
   main.innerHTML = helpTabs("#/help") + `<h1>Desktop Cockatrice</h1><p class="lead">Set it up once. Playing in the browser needs none of this.</p><ol class="steps">
-    <li class="card"><h2>Install Cockatrice</h2><p>Get the current release for Windows, macOS or Linux from the <a href="https://cockatrice.github.io/">Cockatrice site</a>.</p>${shot("the download page")}</li>
-    <li class="card"><h2>Connect to this server</h2><p>Choose <i>Connect</i>, add a new host, and use port 443 (websocket).</p>${copyLine(ME.playHost)}<p class="small muted">Sign in with your Cockatrice name${ME.cockatrice ? ` <b>${esc(ME.cockatrice)}</b>` : ""} and password. You can change the password in <a href="#/settings">settings</a>.${ME.lanHost ? ` At home, <code>${esc(ME.lanHost)}:4747</code> works too.` : ""}${ME.room ? ` Games are in the <b>${esc(ME.room)}</b> room.` : ""}</p>${shot("the Connect window filled in")}</li>
-    <li class="card"><h2>Card database</h2><p><i>Help &rarr; Check for Card Updates</i>, then paste this as the download URL.</p>${copyLine(ME.feedUrl)}<p class="small muted">${esc(ME.feedStatus)} New sets appear within a day of MTGJSON. Under <i>Settings &rarr; General</i>, set <i>Check for card database updates on startup</i> to update by itself.</p>${shot("the card update window")}</li>
-    <li class="card"><h2>Custom sets</h2><p>In the same card update, set the <i>token</i> download URL to this, so the group's custom cards and their pictures show in your games.</p>${copyLine(ME.tokensUrl)}${shot("the token download URL")}</li></ol>`;
+    <li class="card"><h2>Install Cockatrice</h2><p>Get the current release for Windows, macOS or Linux from the <a href="https://cockatrice.github.io/">Cockatrice site</a>.</p>${shot("download", 1100, 700, "The Cockatrice site, with download buttons for Windows, macOS and Linux")}</li>
+    <li class="card"><h2>Connect to this server</h2><p>Choose <i>Connect</i>, add a new host, and use port 443 (websocket).</p>${copyLine(ME.playHost)}<p class="small muted">Sign in with your Cockatrice name${ME.cockatrice ? ` <b>${esc(ME.cockatrice)}</b>` : ""} and password. You can change the password in <a href="#/settings">settings</a>.${ME.lanHost ? ` At home, <code>${esc(ME.lanHost)}:4747</code> works too.` : ""}${ME.room ? ` Games are in the <b>${esc(ME.room)}</b> room.` : ""}</p>${shot("connect", 356, 657, `The Connect window: New Host, host ${esc(ME.playHost)}, port 443, and a player name and password`)}</li>
+    <li class="card"><h2>Card database</h2><p><i>Help &rarr; Check for Card Updates</i>, then paste this as the download URL.</p>${copyLine(ME.feedUrl)}<p class="small muted">${esc(ME.feedStatus)} New sets appear within a day of MTGJSON. Under <i>Settings &rarr; General</i>, set <i>Check for card database updates on startup</i> to update by itself.</p>${shot("cards", 640, 245, "The card update window with this server's card database as the download URL")}</li>
+    <li class="card"><h2>Custom sets</h2><p>In the same card update, set the <i>token</i> download URL to this, so the group's custom cards and their pictures show in your games.</p>${copyLine(ME.tokensUrl)}${shot("tokens", 640, 245, "The tokens step of the card update, with this server's tokens URL")}</li></ol>`;
   wire();
 }
 
@@ -666,8 +667,8 @@ async function viewBans() {
 }
 
 /* ── router ── */
-const VIEWS = { home: viewHome, play: viewPlay, convoke: viewConvoke, decks: viewDecks, custom: viewEditor, collection: viewOwned, "my-cards": viewCollection, community: viewCommunity, proxies: viewProxies, help: viewHelp, connect: viewConnect, settings: viewSettings, card: viewCard, join: viewJoin, groups: viewGroup, bots: viewBots, bans: viewBans };
-const TITLES = { home: "Home", play: "Play", convoke: "Convoke", decks: "Decks", custom: "Card editor", collection: "Collection", "my-cards": "My cards", community: "Community cards", proxies: "Proxies", help: "Help", connect: "Connect your AI", settings: "Settings", card: "Card", join: "Join a group", groups: "Friend group", bots: "Bots", bans: "Bans" };
+const VIEWS = { home: viewHome, play: viewPlay, convoke: viewConvoke, decks: viewDecks, custom: viewEditor, collection: viewOwned, "my-cards": viewCollection, community: viewCommunity, proxies: viewProxies, help: viewHelp, connect: viewConnect, settings: viewSettings, card: viewCard, art: viewArt, join: viewJoin, groups: viewGroup, bots: viewBots, bans: viewBans };
+const TITLES = { home: "Home", play: "Play", convoke: "Convoke", decks: "Decks", custom: "Card editor", collection: "Collection", "my-cards": "My cards", community: "Community cards", proxies: "Proxies", help: "Help", connect: "Connect your AI", settings: "Settings", card: "Card", art: "Card art", join: "Join a group", groups: "Friend group", bots: "Bots", bans: "Bans" };
 async function route() {
   const [first, arg] = location.hash.slice(2).split("/");
   const v = Object.hasOwn(VIEWS, first) ? first : "home";
@@ -675,7 +676,7 @@ async function route() {
   main.onclick = main.oninput = main.onsubmit = null;
   if (dlg.open) dlg.close();
   main.dataset.view = v;
-  const section = ["my-cards", "community"].includes(v) ? "custom" : v === "connect" ? "help" : v === "convoke" ? "play" : v === "card" ? "decks" : v;
+  const section = ["my-cards", "community"].includes(v) ? "custom" : v === "connect" ? "help" : v === "convoke" ? "play" : ["card", "art"].includes(v) ? "decks" : v;
   $$(".top nav a, .top .avatar").forEach(a => a.getAttribute("href") === "#/" + section ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   document.title = `${TITLES[v]} - ultra-mtg`;
   try { await VIEWS[v](arg); }
