@@ -43,9 +43,9 @@ const SEARCHES = {
   async custom(v) {
     return (await api("cards?q=" + encodeURIComponent(v))).cards.slice(0, 12).map(c => `<li><a href="#/community" aria-label="${esc(oneLine(c.name))}, in community cards">${cardHTML(c)}</a><p class="small">by ${esc(c.creator)}</p></li>`);
   },
-  // shortcut: your own groups by name; public groups come with LAB-60's group API.
+  // Groups are invite-only: your own are all a search may show (agreed with LAB-60, whose group page is #/groups/<id>).
   async groups(v) {
-    return (await api("groups")).groups.filter(g => g.name.toLowerCase().includes(v.toLowerCase())).map(g => `<li><span><b>${esc(g.name)}</b> <span class="muted small">${g.members.length} players</span></span></li>`);
+    return (await api("groups")).groups.filter(g => g.name.toLowerCase().includes(v.toLowerCase())).map(g => deckLi("#/groups/" + g.id, g.name, `${g.members.length} member${g.members.length === 1 ? "" : "s"}`));
   },
   async brewers(v) {
     return (await api("brewers?q=" + encodeURIComponent(v))).brewers.map(b => `<li><span class="row" style="align-items:center">${face(b.name, b.avatar)}<b>${esc(b.name)}</b></span></li>`);
