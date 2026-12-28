@@ -605,6 +605,8 @@ def make_handler(portal: Portal):
                     return self._static(path.removeprefix("/static/"))
                 return self._send(403, banned_page(ban))
             if path.startswith("/api/"):
+                if self.headers.get("X-Authentik-Groups") is None:
+                    is_admin = None  # not told, as from the MCP server: no admin rights, but not "no admin" either
                 return self._bytes(*api.handle(self, portal, method, who, display, email, is_admin))
             if method not in ("GET", "POST"):
                 return self._send(405, page("Not allowed", "<p><a href=/>Portal</a></p>"))

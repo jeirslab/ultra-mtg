@@ -13,7 +13,7 @@ const allDecks = async () => { const d = await api("decks"); return { ...d, all:
 const SITE = { moxfield: "Moxfield", archidekt: "Archidekt" };
 const cardLink = name => "#/card/" + encodeURIComponent(name);
 // How much of a deck the player owns; pointing at it shows those cards (ownedPreview).
-const ownedOf = d => d.owned ? `<button type="button" class="own" data-owned="${d.id}" aria-expanded="false">${d.owned.owned} of ${d.owned.of} in your collection</button>` : "";
+const ownedOf = d => d.owned?.of ? `<button type="button" class="own" data-owned="${d.id}" aria-expanded="false">${d.owned.owned} of ${d.owned.of} in your collection</button>` : "";
 let turn = 0;                                                   // a view that answers late must not overwrite the next one
 
 function results(title, items, empty) {

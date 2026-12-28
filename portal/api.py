@@ -73,7 +73,7 @@ class Req(NamedTuple):
     who: str
     display: str
     email: str
-    is_admin: bool
+    is_admin: bool | None  # None: the request does not carry Authentik's groups
     query: dict
     body: dict
 
@@ -138,9 +138,10 @@ def post_avatar(r: Req) -> dict:
 
 def get_me(r: Req) -> dict:
     p, c = r.portal, r.portal.cfg
-    p.store.see_admin(r.who, r.is_admin)  # Authentik's groups are only known for who is asking (bans.py)
+    if r.is_admin is not None:
+        p.store.see_admin(r.who, r.is_admin)  # Authentik's groups are only known for who is asking (bans.py)
     base = f"https://{c.get('host', '')}"
-    return {"user": r.who, "name": r.display or r.who, "isAdmin": r.is_admin, "avatar": avatar_url(p, r.who),
+    return {"user": r.who, "name": r.display or r.who, "isAdmin": bool(r.is_admin), "avatar": avatar_url(p, r.who),
             "cockatrice": p.store.link_of(r.who), "suggestedName": p.suggested_name(r.who),
             "settings": p.store.settings_of(r.who), "moxfield": p.moxfield.last(r.who) if p.moxfield else "",
             "ai": bool(c.get("aiUrl")), "forge": bool(c.get("forgeUrl")), "room": c.get("roomName", ""), "playHost": c.get("playHost", ""),
@@ -436,7 +437,7 @@ def _body(h, limit: int) -> dict:
     raise ApiError(415, "Send JSON or multipart.")
 
 
-def handle(h, portal, method: str, who: str, display: str, email: str, is_admin: bool) -> tuple:
+def handle(h, portal, method: str, who: str, display: str, email: str, is_admin: bool | None) -> tuple:
     """(status, body bytes, content type) for a request under /api/."""
     url = urllib.parse.urlsplit(h.path)
     path = url.path.removeprefix("/api/")

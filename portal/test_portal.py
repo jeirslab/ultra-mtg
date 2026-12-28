@@ -18,10 +18,11 @@ class FakeStore:
     def __init__(self):
         self.users_ = {}   # name -> [hash, admin, active]
         self.links = {}    # authentik user -> cockatrice name
+        self.admins = set()  # seen_admins
         self.settings = {}  # (authentik user, key) -> value
         self.decks_ = {}   # cockatrice name -> [(id, name, uploaded, .cod, from Moxfield)]
 
-    def see_admin(self, who, is_admin): pass
+    def see_admin(self, who, is_admin): (self.admins.add if is_admin else self.admins.discard)(who)
     def ban_of(self, name): return None
     def decks(self, who): return self.decks_.get(self.links.get(who), [])
     def brackets(self, who): return {}
@@ -314,6 +315,14 @@ class Api(unittest.TestCase):
         self.assertEqual((me["user"], me["name"], me["isAdmin"], me["cockatrice"], me["avatar"], me["moxfield"]),
                          ("eve", "Eve", True, None, None, "Last sync: fine"))
         self.assertEqual(me["feedUrl"], "https://portal.example/feed/AllPrintings.json.xz")
+
+    def test_only_a_request_with_groups_changes_seen_admins(self):
+        for headers, is_admin, seen in (({"X-Authentik-Groups": "platform-admins"}, True, {"eve"}), ({}, False, {"eve"}),
+                                        ({"X-Authentik-Groups": "users"}, False, set()), ({}, False, set()),
+                                        ({"X-Authentik-Groups": "users|platform-admins"}, True, {"eve"}), ({"X-Authentik-Groups": ""}, False, set())):
+            code, me = self.call("GET", "/api/me", headers=headers)
+            self.assertEqual((code, me["isAdmin"], self.s.admins), (200, is_admin, seen), headers)
+        self.assertEqual(self.call("GET", "/api/bans")[0], 403)  # and without groups there are no admin rights
 
     def test_auth_and_origin(self):
         for method, path, _limit in [("GET", "/api/me", 0), ("GET", "/api/decks", 0), ("PUT", "/api/settings", 0), ("POST", "/api/avatar", 0)]:
