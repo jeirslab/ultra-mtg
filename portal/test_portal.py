@@ -6,6 +6,7 @@ import os
 import tempfile
 import threading
 import unittest
+from unittest import mock
 from socketserver import TCPServer
 
 import api
@@ -315,6 +316,29 @@ class Api(unittest.TestCase):
         self.assertEqual((me["user"], me["name"], me["isAdmin"], me["cockatrice"], me["avatar"], me["moxfield"]),
                          ("eve", "Eve", True, None, None, "Last sync: fine"))
         self.assertEqual(me["feedUrl"], "https://portal.example/feed/AllPrintings.json.xz")
+
+    def test_latest_release(self):
+        class Res:
+            def __init__(self, url): self.url = url
+            def __enter__(self): return self
+            def __exit__(self, *a): pass
+            def geturl(self): return self.url
+        answers, asked = [Res("https://github.com/o/r/releases/tag/v2026.12.27.2"), OSError("down"), Res("https://github.com/o/r/releases")], []
+        def open_(req, timeout):
+            asked.append((req.get_method(), req.full_url))
+            a = answers.pop(0)
+            if isinstance(a, Exception): raise a
+            return a
+        go = lambda: api.latest_release("https://github.com/o/r", open_, start=lambda f: f())
+        with mock.patch.dict(api._release, {"tag": "", "at": float("-inf"), "busy": False}):
+            self.assertEqual(api.latest_release(""), "")                    # no repository: nothing asked
+            self.assertEqual((go(), go()), ("v2026.12.27.2", "v2026.12.27.2"))  # the second is cached
+            self.assertEqual(asked, [("HEAD", "https://github.com/o/r/releases/latest")])
+            for _ in range(2):                                                  # a failure, then no release: the last tag stays
+                api._release["at"] = float("-inf")
+                self.assertEqual(go(), "v2026.12.27.2")
+            self.assertEqual(len(asked), 3)
+        self.assertEqual(self.call("GET", "/api/me")[1]["release"], "")     # the test config has no repoUrl
 
     def test_only_a_request_with_groups_changes_seen_admins(self):
         for headers, is_admin, seen in (({"X-Authentik-Groups": "platform-admins"}, True, {"eve"}), ({}, False, {"eve"}),

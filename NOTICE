@@ -1,0 +1,31 @@
+ultra-mtg
+=========
+
+Copyright (C) 2026 the ultra-mtg contributors.
+
+The code of this project is free software: you can redistribute it and/or modify it under the terms of the
+GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version (SPDX: GPL-3.0-or-later). See LICENSE. It is distributed WITHOUT ANY
+WARRANTY. It is a non-commercial project run for fun among friends.
+
+Other people's work
+-------------------
+
+This project builds on, patches and runs software it does not own. That software remains its authors', under
+its own licence; this project claims no ownership of it, and nothing here changes its terms.
+
+- Cockatrice, Servatrice and Webatrice (https://github.com/Cockatrice/Cockatrice): GPL-2.0-or-later.
+  nix/servatrice.nix, nix/webatrice.nix and the patches nix/commander.patch, nix/match-log.patch and
+  nix/no-password-change.patch build and change them; the patches are under the same licence as the code
+  they change.
+- Forge (https://github.com/Card-Forge/forge): GPL-3.0. nix/forge-package.nix and nix/forge.nix build and run it.
+- Grimório (https://github.com/hubertdungen/grimorio): PolyForm Noncommercial License 1.0.0, for noncommercial use only; the Forge classes it carries
+  are GPL-3.0. nix/grimorio.nix builds it and nix/grimorio.patch changes it; that patch is under the licence
+  of the files it changes, not this project's.
+- html-to-image (portal/static/app/vendor/html-to-image.js): MIT, see html-to-image-LICENSE.txt beside it.
+- The fonts under portal/static/ and portal/static/app/fonts/: SIL Open Font License 1.1, see the OFL.txt and
+  Inter-OFL.txt files beside them.
+
+Card data and images come from Scryfall and MTGJSON. Magic: The Gathering is (C) Wizards of the Coast. This is
+unofficial Fan Content permitted under the Wizards of the Coast Fan Content Policy, not approved or endorsed by
+Wizards of the Coast.

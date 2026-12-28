@@ -60,6 +60,12 @@ The Authentik username is the key every app links a player's data to. Today that
 columns or tables keyed the same way, so a deck synced from Moxfield shows up in Cockatrice and in Forge for the
 same player.
 
+## Licence
+
+The project's own code is GPL-3.0-or-later (`LICENSE`). Cockatrice, Servatrice and Webatrice (GPL-2.0-or-later),
+Forge (GPL-3.0) and Grimório (PolyForm Noncommercial, `nix/grimorio.patch`) stay their authors', under their own
+licences; this project claims no ownership of them. `NOTICE` lists them and the other third-party files.
+
 ## Layout
 
 | Path | What |

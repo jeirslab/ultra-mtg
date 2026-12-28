@@ -36,7 +36,10 @@ import os
 import re
 import sys
 import tempfile
+import threading
+import time
 import urllib.parse
+import urllib.request
 import xml.etree.ElementTree as ET
 from typing import NamedTuple
 
@@ -137,6 +140,33 @@ def post_avatar(r: Req) -> dict:
 
 # ── who and what ────────────────────────────────────────────────────────────
 
+_release = {"tag": "", "at": float("-inf"), "busy": False}
+RELEASE_TTL = 3600
+
+
+def latest_release(repo_url: str, open_=urllib.request.urlopen,
+                   start=lambda f: threading.Thread(target=f, daemon=True).start()) -> str:
+    """The tag of the repository's latest GitHub release (LAB-67), "" until known. Looked up in the background at
+    most hourly, so /api/me never waits on GitHub; a failed lookup keeps the last tag and is tried an hour later."""
+    if not repo_url or _release["busy"] or time.monotonic() - _release["at"] < RELEASE_TTL:
+        return _release["tag"]
+    _release["busy"] = True
+
+    def refresh():
+        try:
+            req = urllib.request.Request(repo_url + "/releases/latest", method="HEAD", headers={"User-Agent": "ultra-mtg/1.0"})
+            with open_(req, timeout=10) as res:  # GitHub redirects it to /releases/tag/<tag>
+                m = re.search(r"/releases/tag/([\w.+-]{1,40})$", res.geturl())
+            if m:
+                _release["tag"] = m[1]
+        except (OSError, ValueError) as ex:
+            print(f"portal: latest release: {ex!r}", file=sys.stderr, flush=True)
+        finally:
+            _release.update(at=time.monotonic(), busy=False)
+    start(refresh)
+    return _release["tag"]
+
+
 def get_me(r: Req) -> dict:
     p, c = r.portal, r.portal.cfg
     if r.is_admin is not None:
@@ -149,7 +179,8 @@ def get_me(r: Req) -> dict:
             "lanHost": c.get("lanHost", ""), "logoutUrl": c.get("logoutUrl", ""),
             "feedUrl": base + "/feed/AllPrintings.json.xz", "tokensUrl": base + "/feed/tokens.xml",
             "feedStatus": p.feed_status(), "mcpUrl": c.get("mcpUrl", ""),
-            "accountUrl": c.get("accountUrl", ""), "repoUrl": c.get("repoUrl", "")}
+            "accountUrl": c.get("accountUrl", ""), "repoUrl": c.get("repoUrl", ""),
+            "release": latest_release(c.get("repoUrl", ""))}
 
 
 def get_brewers(r: Req) -> dict:

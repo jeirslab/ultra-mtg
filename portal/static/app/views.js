@@ -118,7 +118,7 @@ async function viewHome() {
       <h1><span class="mark" aria-hidden="true"></span>ultra-mtg</h1><p class="tagline">Decks, custom cards and games for your playgroup</p>
       <form id="find" role="search"><span class="find">${SEARCH}<input type="search" id="findq" aria-label="Search decks, cards, groups and brewers" placeholder="Search decks, cards, groups"></span>
       <fieldset><legend>In:</legend>${SOURCES.map(([k, t]) => `<label><input type="checkbox" name="in" value="${k}" ${searchIn.has(k) ? "checked" : ""}><span>${t}</span></label>`).join("")}</fieldset></form>
-      ${ME.repoUrl ? `<p class="news"><span class="new">NEW</span> <a href="${esc(ME.repoUrl)}/releases/latest" target="_blank" rel="noopener">What changed in the latest release</a></p>` : ""}</div></section>
+      ${ME.repoUrl ? `<p class="news"><a href="${esc(ME.repoUrl)}/releases/latest" target="_blank" rel="noopener" aria-label="What changed in the latest release${ME.release ? `, ${esc(ME.release)}` : ""}"><span class="new">NEW</span>${ME.release ? ` ${esc(ME.release)}` : ""}</a></p>` : ""}</div></section>
     <div class="wrap"><h2>Hi ${esc(ME.name)}, pull up a chair.</h2>
     ${ME.cockatrice ? "" : `<p class="msg err">Make your Cockatrice account before you sit down at a table: <a href="#/settings">account settings</a>.</p>`}
     <div class="actions" style="margin-bottom:1.5rem"><a class="button" href="#/play">Play a game</a><a class="button plain" href="#/custom">Make a card</a><a class="button plain" href="#/decks">Your decks</a></div>
