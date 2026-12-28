@@ -1,24 +1,36 @@
 """Friend groups and the home feed (LAB-33). Groups are the portal's own, not Authentik's.
 
   GET  /api/groups                  the player's groups, members and invite tokens, and what they share
+  GET  /api/groups/find?q=          the player's groups whose name has every word, for the header search
   POST /api/groups         {name}
   POST /api/groups/join    {token, preview}   preview: only say which group the invite is for
   PUT  /api/groups/share   {results, replays, cards, decks}
   POST /api/groups/<id>/leave
   POST /api/groups/<id>/invite      a new invite link, the old one stops working (owner)
   POST /api/groups/<id>/revoke      no invite link until a new one is made (owner)
-  GET  /api/groups/<id>/feed        what the other members did, members only
+  GET  /api/groups/<id>/feed        what the members did, members only
   GET  /api/groups/<id>/decks/<id>  a member's deck, if they share decks
+  GET  /api/groups/<id>/replays/<game id>  a game's replay (.cor, for desktop Cockatrice), if a member in it shares replays
 
-The feed holds only what the server records: games (who and when; servatrice stores no winner), decks saved and
-custom cards made. Replays are not shown: Webatrice cannot play them.
+The feed holds what the server records: games, decks saved and custom cards made. A game's players, decks and winner
+come from its match log (nix/match-log.patch): a deck by its hash, the winner the one player left who has not
+conceded, by the button or by saying only "concede" in chat. A replay is omniscient: every hand, once the game is over.
 """
 import datetime
+import hashlib
+import json
+import os
+import re
 import secrets
+import xml.etree.ElementTree as ET
 
-# what a member can show their groups, and whether they do before choosing
-SHARE = {"results": True, "replays": False, "cards": True, "decks": False}
+# what a member can show their groups, and whether they do before choosing: everything (LAB-60, the owner's call)
+SHARE = {"results": True, "replays": True, "cards": True, "decks": True}
 MAX_GROUPS, MAX_MEMBERS, FEED_LIMIT = 20, 50, 40
+# LAB-60: the first group, made once with everyone who had an account then. Leaving it later sticks.
+FIRST_GROUP, FIRST_OWNER = "Closeted Magical Gays", "jeirmeister"
+# a whole chat message that concedes; "don't concede yet" or "should I concede?" do not
+CONCEDE = re.compile(r"\s*(gg[\s,.!]*)?(i\s+)?concede[sd]?[\s.!]*", re.I)
 
 
 def migrate(store) -> None:
@@ -30,6 +42,70 @@ def migrate(store) -> None:
              "CREATE TABLE IF NOT EXISTS friend_members ("
              " group_id BIGINT NOT NULL, authentik_user VARCHAR(150) NOT NULL,"
              " joined_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (group_id, authentik_user))")
+
+
+def bootstrap(store, bots=()) -> None:
+    """Make FIRST_GROUP once, with every person linked to a Cockatrice account (not bots or the moderator)."""
+    import bans
+    if store.settings_of("").get("first_group"):
+        return
+    people = sorted({u for u, _ in _q(store, "SELECT authentik_user, cockatrice_name FROM accounts")}
+                    - set(bots) - {bans.MOD})
+    if FIRST_OWNER not in people:
+        return  # nobody to own it yet; tried again at the next start
+    gid = secrets.randbits(31) + 1
+    _q(store, "INSERT INTO friend_groups (id, name, owner, token) VALUES (%s,%s,%s,%s)",
+       (gid, FIRST_GROUP, FIRST_OWNER, secrets.token_urlsafe(24)))
+    for who in people:
+        _q(store, "INSERT INTO friend_members (group_id, authentik_user) VALUES (%s,%s)", (gid, who))
+    store.set_setting("", "first_group", str(gid))
+
+
+def deck_hash(content: str) -> str:
+    """Cockatrice's hash of a .cod deck (DecklistNodeTree::computeDeckHash), as servatrice puts it in the match log."""
+    cards = []
+    for zone in ET.fromstring(content.encode("utf-8")).iter("zone"):
+        if zone.get("name") in ("main", "side"):
+            prefix = "SB:" if zone.get("name") == "side" else ""
+            for c in zone.iter("card"):
+                cards += [prefix + (c.get("name") or "").lower()] * int(c.get("number") or 1)
+    n = int.from_bytes(hashlib.sha1(";".join(sorted(cards)).encode("utf-8")).digest()[:5], "big")
+    digits = ""
+    while n:
+        n, d = divmod(n, 32)
+        digits = "0123456789abcdefghijklmnopqrstuv"[d] + digits
+    return digits.rjust(8, "0")
+
+
+def outcome(path: str) -> dict:
+    """{"players": [{name, deck hash, commanders}] in seat order, "winner": name or None} of a game's match log."""
+    seats, conceded = {}, set()
+    with open(path, encoding="utf-8") as f:
+        for text in f:
+            try:
+                events = json.loads(text)["events"]
+            except (ValueError, KeyError):  # the line being written now
+                continue
+            for e in events:
+                kind, v, pid = e.get("type"), e.get("v") or {}, e.get("player_id", 0)
+                props = v.get("player_properties") or {}
+                if kind == "Event_Join" and not props.get("spectator"):
+                    seats[props.get("player_id", 0)] = {"name": props["user_info"]["name"], "deck": None, "commanders": []}
+                elif kind == "Event_PlayerPropertiesChanged" and pid in seats:
+                    seats[pid]["deck"] = props.get("deck_hash") or seats[pid]["deck"]
+                    if "conceded" in props:
+                        (conceded.add if props["conceded"] else conceded.discard)(pid)
+                elif kind == "Event_GameSay" and pid in seats and CONCEDE.fullmatch(v.get("message", "")):
+                    conceded.add(pid)
+                elif kind == "Event_GameStateChanged":
+                    for p in v.get("player_list", []):
+                        seat = seats.get(p.get("properties", {}).get("player_id", 0))
+                        named = [c["name"] for z in p.get("zone_list", []) if z.get("name") == "command"
+                                 for c in z.get("card_list", []) if c.get("name")]
+                        if seat and named:
+                            seat["commanders"] = named
+    standing = [s["name"] for pid, s in seats.items() if pid not in conceded]
+    return {"players": list(seats.values()), "winner": standing[0] if len(seats) > 1 and len(standing) == 1 else None}
 
 
 def _q(store, sql, args=()):
@@ -77,6 +153,14 @@ def get_groups(r) -> dict:
                         "members": [_person(r, m) for m in _members(store, gid)]}
                        for gid, name, owner, token in _groups_of(store, r.who)],
             "share": shares(store, r.who)}
+
+
+def get_find(r) -> dict:
+    """The header search's groups: the player's own whose name has every word. Groups are invite-only, so no others."""
+    words, store = str(r.query.get("q", "")).lower().split(), r.portal.store
+    return {"groups": [{"id": gid, "name": name, "members": len(_members(store, gid)), "joined": True,
+                        "href": f"#/groups/{gid}"}
+                       for gid, name, _, _ in _groups_of(store, r.who) if all(w in name.lower() for w in words)][:30]}
 
 
 def _room(r) -> None:
@@ -153,10 +237,48 @@ def _age(value) -> int:
     return max(0, int((datetime.datetime.now() - then).total_seconds()))
 
 
+def _deck_names(store, players: list) -> dict:
+    """{(Cockatrice name in lower case, deck hash): deck name} of these players' saved decks."""
+    if not players:
+        return {}
+    out = {}
+    for owner, title, content in store._q("servatrice",
+                                          "SELECT u.name, f.name, f.content FROM cockatrice_decklist_files f"
+                                          " JOIN cockatrice_users u ON u.id=f.id_user"
+                                          f" WHERE u.name IN ({_marks(players)})", tuple(players))[1]:
+        try:
+            out[(owner.lower(), deck_hash(content))] = title
+        except (ET.ParseError, ValueError):
+            continue
+    return out
+
+
+def _result(r, gid, known: dict, decks: dict) -> list:
+    """[seats, result] from the game's match log; only members (known: lower-case name -> user) are named."""
+    folder = r.portal.cfg.get("matchDir")
+    try:
+        game = outcome(os.path.join(folder, f"{int(gid)}.jsonl")) if folder else None
+    except OSError:
+        game = None
+    if not game:
+        return []
+    seats = []
+    for p in game["players"]:
+        low = p["name"].lower()
+        if low in known:
+            deck = decks.get((low, p["deck"])) or " and ".join(p["commanders"])
+            label = "you" if known[low] == r.who else p["name"]
+            seats.append(f"{label} with {deck}" if deck else label)
+    winner = (game["winner"] or "").lower()
+    won = ("no result" if not winner else "you won" if known.get(winner) == r.who
+           else f"{game['winner']} won" if winner in known else "someone else won")
+    return [", ".join(seats), won]
+
+
 def _games(r, members: list, share: dict, names: dict) -> list:
-    """Games the others played. Only players who are in the group and share results are named."""
+    """Games the members played. Only players who are in the group and share results are named."""
     store = r.portal.store
-    sharers = {names[m].lower(): m for m in members if m != r.who and names[m] and share[m]["results"]}
+    sharers = {names[m].lower(): m for m in members if names[m] and share[m]["results"]}
     if not sharers:
         return []
     games = store._q("servatrice",
@@ -166,30 +288,55 @@ def _games(r, members: list, share: dict, names: dict) -> list:
                      (*[names[m] for m in sharers.values()], FEED_LIMIT))[1]
     if not games:
         return []
+    ids = tuple(g[0] for g in games)
     players = {}
     for gid, name in store._q("servatrice", "SELECT id_game, player_name FROM cockatrice_games_players WHERE id_game"
-                                            f" IN ({_marks(games)})", tuple(g[0] for g in games))[1]:
+                                            f" IN ({_marks(ids)})", ids)[1]:
         players.setdefault(int(gid), set()).add(name.lower())
+    replays = {int(g) for (g,) in store._q("servatrice", "SELECT DISTINCT id_game FROM cockatrice_replays WHERE id_game"
+                                                         f" IN ({_marks(ids)}) AND replay IS NOT NULL", ids)[1]}
+    decks = _deck_names(store, [names[m] for m in sharers.values()])
     out, me = [], (names[r.who] or "").lower()
     for gid, descr, types, started in games:
         here = players.get(int(gid), set())
         if len(here) < 2:
             continue  # nobody played anybody
         friends_ = [m for name, m in sharers.items() if name in here]
-        shown = (["you"] if me in here else []) + [names[m] for m in friends_[1:]]
-        others = len(here) - len(friends_) - (me in here)
+        if not friends_:
+            continue
+        known = {names[m].lower(): m for m in friends_} | ({me: r.who} if me in here else {})
+        actor = next((m for m in friends_ if m != r.who), r.who)
+        shown = (["you"] if me in here and actor != r.who else []) + [names[m] for m in friends_ if m not in (actor, r.who)]
+        others = len(here) - len(known)
         if others:
             shown.append("someone else" if others == 1 else f"{others} others")
         with_ = ", ".join(shown[:-1]) + (" and " if len(shown) > 1 else "") + shown[-1]
-        out.append({"kind": "games", "user": friends_[0], "age": _age(started),
-                    "text": f"played a {types + ' ' if types else ''}game with {with_}",
-                    "detail": f"{descr + ', ' if descr else ''}{len(here)} players"})
+        detail = " · ".join(x for x in [descr, *_result(r, gid, known, decks)] if x)
+        event = {"kind": "games", "user": actor, "age": _age(started),
+                 "text": f"played a {types + ' ' if types else ''}game with {with_}", "detail": detail}
+        if int(gid) in replays and any(share[m]["replays"] for m in friends_):
+            event["replay"] = int(gid)
+        out.append(event)
     return out
+
+
+def get_replay(r, group_id: str, game_id: str):
+    """The replay servatrice stored for a game a member who shares replays played in, as Cockatrice saves it (.cor)."""
+    import api
+    store = r.portal.store
+    sharing = [n for m in _mine(r, int(group_id)) if (n := store.link_of(m)) and shares(store, m)["replays"]]
+    rows = store._q("servatrice",
+                    "SELECT replay FROM cockatrice_replays WHERE id_game=%s AND replay IS NOT NULL AND id_game IN"
+                    f" (SELECT id_game FROM cockatrice_games_players WHERE player_name IN ({_marks(sharing)}))"
+                    " ORDER BY id DESC LIMIT 1", (int(game_id), *sharing))[1] if sharing else []
+    if not rows:
+        raise api.ApiError(404, "No replay of that game is shared with this group.")
+    return api.Raw(bytes(rows[0][0]), "application/octet-stream")
 
 
 def _decks_saved(r, members: list, share: dict, names: dict) -> list:
     import api
-    users = {names[m].lower(): m for m in members if m != r.who and names[m] and share[m]["decks"]}
+    users = {names[m].lower(): m for m in members if names[m] and share[m]["decks"]}
     if not users:
         return []
     rows = r.portal.store._q("servatrice",
@@ -204,7 +351,7 @@ def _decks_saved(r, members: list, share: dict, names: dict) -> list:
 
 
 def _cards_made(r, members: list, share: dict) -> list:
-    users = [m for m in members if m != r.who and share[m]["cards"]]
+    users = [m for m in members if share[m]["cards"]]
     if not users or not r.portal.custom.dir:
         return []
     rows = _q(r.portal.store, "SELECT id, owner, name, ext, created_at FROM custom_cards WHERE hidden=0 AND owner IN"
@@ -245,7 +392,7 @@ def get_shared_decks(r) -> dict:
 def get_friend_deck(r, group_id: str, deck_id: str) -> dict:
     import api
     for m in _mine(r, int(group_id)):
-        if m != r.who and shares(r.portal.store, m)["decks"]:
+        if shares(r.portal.store, m)["decks"]:
             for row in r.portal.store.decks(m):
                 if row[0] == int(deck_id):
                     return {"name": row[1], "cards": [{"qty": c["qty"], "name": c["name"]}

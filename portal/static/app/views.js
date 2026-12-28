@@ -90,6 +90,28 @@ function picture(src, name) {
   dlg.onclick = e => { if (e.target.closest("button")) dlg.close(); };
   dlg.showModal();
 }
+// A group's feed in #feed, with its own clicks: open a card, view a deck, filter by kind. A replay is a download.
+const FEED_KINDS = [["", "All"], ["games", "Games"], ["cards", "Cards"], ["decks", "Decks"]];
+const kindsBar = () => `<span class="seg">${FEED_KINDS.map(([k, t]) => `<button type="button" data-kind="${k}" aria-pressed="${feed.kind === k}">${t}</button>`).join("")}</span>`;
+function showFeed(events, empty) {
+  let items = [];
+  const draw = () => {
+    items = events.filter(f => !feed.kind || f.kind === feed.kind);
+    $("#feed").innerHTML = items.map((f, i) => `<li class="card">${face(f.who, f.avatar)}<div class="what"><p><b>${esc(f.who)}</b> ${esc(f.text)} <span class="muted small">${ago(f.age)}</span></p>
+      ${f.detail ? `<p class="small">${esc(f.detail)}</p>` : ""}${f.kind === "decks" ? `<button type="button" class="small ghost" data-deck="${f.deck}">View deck</button>` : ""}
+      ${f.replay ? `<a class="button small ghost" href="/api/groups/${feed.group}/replays/${f.replay}" download="cockatrice-game-${f.replay}.cor" title="Opens in desktop Cockatrice: File, Watch replay. It shows every hand.">Download replay</a>` : ""}
+      ${f.card ? `<p class="small">${esc(f.card)}</p>` : ""}</div>${f.card ? `<button type="button" class="open thumbcard" data-pic="${i}" aria-label="Open ${esc(f.card)}"><img class="pic" src="${esc(f.img)}" alt="${esc(f.card)}" loading="lazy"></button>` : ""}</li>`).join("")
+      || `<li class="card"><span>${empty}</span></li>`;
+  };
+  main.onclick = e => {
+    const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
+    if (d.pic) picture(items[d.pic].img, items[d.pic].card);
+    if (d.deck) api(`groups/${feed.group}/decks/${d.deck}`).then(k => results(k.name, [`<ul class="list">${k.cards.map(c => `<li><span>${c.qty} ${esc(c.name)}</span></li>`).join("")}</ul>`], "No cards."), ex => toast(ex.message));
+    if (d.kind !== undefined) { feed.kind = d.kind; $$("[data-kind]").forEach(x => x.setAttribute("aria-pressed", x === b)); draw(); }
+  };
+  draw();
+}
+const memberList = g => `<ul class="list">${g.members.map(m => `<li><span class="row" style="align-items:center">${face(m.name, m.avatar)}<b>${esc(m.name)}</b></span></li>`).join("")}</ul>`;
 async function viewHome() {
   const mine = turn;
   main.innerHTML = `<section class="hero" style="--art:url('${HERO}')" aria-label="Search"><div>
@@ -100,34 +122,21 @@ async function viewHome() {
     <div class="wrap"><h2>Hi ${esc(ME.name)}, pull up a chair.</h2>
     ${ME.cockatrice ? "" : `<p class="msg err">Make your Cockatrice account before you sit down at a table: <a href="#/settings">account settings</a>.</p>`}
     <div class="actions" style="margin-bottom:1.5rem"><a class="button" href="#/play">Play a game</a><a class="button plain" href="#/custom">Make a card</a><a class="button plain" href="#/decks">Your decks</a></div>
-    <div class="work"><section><div class="head"><h2 style="margin:0">What your friends have been up to</h2><span class="seg">${[["", "All"], ["games", "Games"], ["cards", "Cards"], ["decks", "Decks"]].map(([k, t]) => `<button type="button" data-kind="${k}" aria-pressed="${feed.kind === k}">${t}</button>`).join("")}</span></div><ul class="feed" id="feed"><li class="card">Loading&hellip;</li></ul></section>
+    <div class="work"><section><div class="head"><h2 style="margin:0">What your friends have been up to</h2>${kindsBar()}</div><ul class="feed" id="feed"><li class="card">Loading&hellip;</li></ul></section>
     <aside class="card" id="side"></aside></div></div>`;
-  let groups = [], events = [], items = [];
+  let groups = [];
   main.onsubmit = e => {
     e.preventDefault(); findAll($("#findq").value.trim()).catch(ex => toast(ex.message));
   };
   $("#find").onchange = e => { if (e.target.name !== "in") return; e.target.checked ? searchIn.add(e.target.value) : searchIn.delete(e.target.value); localStorage.setItem("searchIn", JSON.stringify([...searchIn])); };
-  const draw = () => {
-    items = events.filter(f => !feed.kind || f.kind === feed.kind);
-    $("#feed").innerHTML = items.map((f, i) => `<li class="card">${face(f.who, f.avatar)}<div class="what"><p><b>${esc(f.who)}</b> ${esc(f.text)} <span class="muted small">${ago(f.age)}</span></p>
-      ${f.detail ? `<p class="small">${esc(f.detail)}</p>` : ""}${f.kind === "decks" ? `<button type="button" class="small ghost" data-deck="${f.deck}">View deck</button>` : ""}
-      ${f.card ? `<p class="small">${esc(f.card)}</p>` : ""}</div>${f.card ? `<button type="button" class="open thumbcard" data-pic="${i}" aria-label="Open ${esc(f.card)}"><img class="pic" src="${esc(f.img)}" alt="${esc(f.card)}" loading="lazy"></button>` : ""}</li>`).join("")
-      || `<li class="card"><span>${groups.length ? "Nothing from this group yet. <a href=\"#/settings\">Invite friends from settings</a>." : "You are in no friend group yet. <a href=\"#/settings\">Start one in settings</a>, or open a friend's invite link."}</span></li>`;
-  };
-  main.onclick = e => {
-    const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
-    if (d.pic) picture(items[d.pic].img, items[d.pic].card);
-    if (d.deck) api(`groups/${feed.group}/decks/${d.deck}`).then(k => results(k.name, [`<ul class="list">${k.cards.map(c => `<li><span>${c.qty} ${esc(c.name)}</span></li>`).join("")}</ul>`], "No cards."), ex => toast(ex.message));
-    if (d.kind !== undefined) { feed.kind = d.kind; $$("[data-kind]").forEach(x => x.setAttribute("aria-pressed", x === b)); draw(); }
-  };
   const show = async () => {
     const g = groups.find(g => g.id === feed.group) || groups[0], id = feed.group = g?.id || 0;
     $("#side").innerHTML = (g ? `<label for="fg" style="margin-top:0">Friend group</label><select id="fg">${groups.map(x => `<option value="${x.id}" ${x === g ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>
-      <ul class="list">${g.members.map(m => `<li><span class="row" style="align-items:center">${face(m.name, m.avatar)}<b>${esc(m.name)}</b></span></li>`).join("")}</ul>`
+      <p class="small"><a href="#/groups/${g.id}">Open the group's page</a></p>${memberList(g)}`
       : `<p class="small">Friend groups decide whose games, cards and decks you see.</p>`) + `<p class="small"><a href="#/settings">Manage groups and what you share</a></p>`;
     const found = g ? (await api(`groups/${id}/feed`)).events : [];
     if (mine !== turn || feed.group !== id) return;
-    events = found; draw();
+    showFeed(found, groups.length ? "Nothing from this group yet. <a href=\"#/settings\">Invite friends from settings</a>." : "You are in no friend group yet. <a href=\"#/settings\">Start one in settings</a>, or open a friend's invite link.");
   };
   main.oninput = e => { if (e.target.id === "fg") { feed.group = +e.target.value; show().catch(ex => toast(ex.message)); } };
   const found = await api("groups");
@@ -467,12 +476,25 @@ async function drawGroups() {
   if (mine !== turn) return;
   const act = (g, what, label) => `<button type="button" class="small ghost" data-group="${g.id}" data-do="${what}" data-name="${esc(g.name)}">${label}</button>`;
   $("#groups").innerHTML = `<h2>Friend groups</h2>
-    ${groups.length ? `<ul class="list">${groups.map(g => `<li><span><b>${esc(g.name)}</b><span class="small muted">${esc(g.members.map(m => m.name).join(", "))}</span></span><span class="actions">
+    ${groups.length ? `<ul class="list">${groups.map(g => `<li><span><b><a href="#/groups/${g.id}">${esc(g.name)}</a></b><span class="small muted">${esc(g.members.map(m => m.name).join(", "))}</span></span><span class="actions">
       ${g.invite ? `<button type="button" class="small ghost" data-copy="${esc(inviteLink(g.invite))}">Copy invite link</button>` : ""}
       ${g.owner ? act(g, "invite", "New link") + (g.invite ? act(g, "revoke", "Revoke link") : "") : ""}${act(g, "leave", "Leave")}</span></li>`).join("")}</ul>` : `<p class="muted small">None yet. Make one and send your friends its invite link.</p>`}
     <form data-f="groups"><label for="gn">New group</label><input type="text" id="gn" name="name" maxlength="60" required><button>Create group</button></form>
     <h3 style="margin-top:1rem">What you share with your groups</h3>${SHARES.map(([k, t]) => `<p style="margin:0"><label class="check"><input type="checkbox" data-share="${k}" ${share[k] ? "checked" : ""}> ${t}</label></p>`).join("")}
-    <p class="small muted">Webatrice cannot play replays yet, so the feed shows none.</p>`;
+    <p class="small muted">A replay downloads for desktop Cockatrice (File, Watch replay) and shows every hand once the game is over. Webatrice cannot play replays.</p>`;
+}
+async function viewGroup(id) {
+  const mine = turn, { groups } = await api("groups");
+  if (mine !== turn) return;
+  const g = groups.find(x => x.id === +id);
+  if (!g) { main.innerHTML = `<h1>Friend group</h1><p class="msg err">That is not one of your groups. <a href="#/home">Go home</a>.</p>`; return; }
+  document.title = `${g.name} - ultra-mtg`;
+  feed.group = g.id;
+  main.innerHTML = `<h1>${esc(g.name)}</h1><p class="lead">${g.members.length} ${g.members.length === 1 ? "member" : "members"}. Games, decks and cards of everyone in the group, as each shares them.</p>
+    <div class="work"><section><div class="head"><h2 style="margin:0">Recent activity</h2>${kindsBar()}</div><ul class="feed" id="feed"><li class="card">Loading&hellip;</li></ul></section>
+    <aside class="card"><h2 style="margin-top:0">Members</h2>${memberList(g)}<p class="small"><a href="#/settings">Invite friends and choose what you share</a></p></aside></div>`;
+  const { events } = await api(`groups/${g.id}/feed`);
+  if (mine === turn) showFeed(events, "Nothing from this group yet.");
 }
 function viewJoin(token) {
   const mine = turn;
@@ -611,8 +633,8 @@ async function viewBans() {
 }
 
 /* ── router ── */
-const VIEWS = { home: viewHome, play: viewPlay, convoke: viewConvoke, decks: viewDecks, custom: viewEditor, collection: viewCollection, community: viewCommunity, proxies: viewProxies, help: viewHelp, connect: viewConnect, settings: viewSettings, card: viewCard, join: viewJoin, bots: viewBots, bans: viewBans };
-const TITLES = { home: "Home", play: "Play", convoke: "Convoke", decks: "Decks", custom: "Card editor", collection: "My collection", community: "Community cards", proxies: "Proxies", help: "Help", connect: "Connect your AI", settings: "Settings", card: "Card", join: "Join a group", bots: "Bots", bans: "Bans" };
+const VIEWS = { home: viewHome, play: viewPlay, convoke: viewConvoke, decks: viewDecks, custom: viewEditor, collection: viewCollection, community: viewCommunity, proxies: viewProxies, help: viewHelp, connect: viewConnect, settings: viewSettings, card: viewCard, join: viewJoin, groups: viewGroup, bots: viewBots, bans: viewBans };
+const TITLES = { home: "Home", play: "Play", convoke: "Convoke", decks: "Decks", custom: "Card editor", collection: "My collection", community: "Community cards", proxies: "Proxies", help: "Help", connect: "Connect your AI", settings: "Settings", card: "Card", join: "Join a group", groups: "Friend group", bots: "Bots", bans: "Bans" };
 async function route() {
   const [first, arg] = location.hash.slice(2).split("/");
   const v = Object.hasOwn(VIEWS, first) ? first : "home";

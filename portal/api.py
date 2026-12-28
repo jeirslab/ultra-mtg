@@ -407,6 +407,7 @@ ROUTES = [
     ("POST", r"forge/stop", forge.post_stop, MAX_BODY),
     ("POST", r"forge/tests", forge.post_test, MAX_BODY),
     ("GET", r"groups", friends.get_groups, 0),
+    ("GET", r"groups/find", friends.get_find, 0),
     ("POST", r"groups", friends.post_group, MAX_BODY),
     ("POST", r"groups/join", friends.post_join, MAX_BODY),
     ("PUT", r"groups/share", friends.put_share, MAX_BODY),
@@ -414,6 +415,7 @@ ROUTES = [
     ("GET", r"groups/decks", friends.get_shared_decks, 0),
     ("GET", r"groups/(\d{1,10})/feed", friends.get_feed, 0),
     ("GET", r"groups/(\d{1,10})/decks/(\d{1,10})", friends.get_friend_deck, 0),
+    ("GET", r"groups/(\d{1,10})/replays/(\d{1,10})", friends.get_replay, 0),
 ]
 
 

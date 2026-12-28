@@ -7,6 +7,7 @@ runCommand "ultra-mtg-${test}-test"
     cd ${servatrice.src}/libcockatrice_protocol/libcockatrice/protocol/pb
     protoc --python_out=$OLDPWD/pb -I . *.proto
     cd $OLDPWD
-    HOME=$TMPDIR python3 ${../tests}/${test}.py ${servatrice}/bin/servatrice pb
+    cp ${../portal/friends.py} friends.py # match_log.py reads the log as the portal does
+    HOME=$TMPDIR PYTHONPATH=$PWD python3 ${../tests}/${test}.py ${servatrice}/bin/servatrice pb
     touch $out
   ''

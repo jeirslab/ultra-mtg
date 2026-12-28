@@ -708,6 +708,7 @@ def main() -> None:
     import moxfield
     app = Portal(store, cfg)
     bots.provision(app)
+    friends.bootstrap(store, bots.names(app))  # LAB-60, once
     app.moxfield = moxfield.Hub(store)
     socketserver.ThreadingTCPServer.allow_reuse_address = True
     socketserver.ThreadingTCPServer.daemon_threads = True

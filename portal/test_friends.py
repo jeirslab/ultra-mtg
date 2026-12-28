@@ -30,10 +30,12 @@ class SqlStore(test_portal.FakeStore):
             "CREATE TABLE ai_seats (authentik_user TEXT, cockatrice_name TEXT);"  # the portal's ban check
             "CREATE TABLE cockatrice_games (id INTEGER, descr TEXT, game_types TEXT, time_started TEXT, time_finished TEXT);"
             "CREATE TABLE cockatrice_games_players (id_game INTEGER, player_name TEXT);"
+            "CREATE TABLE cockatrice_replays (id INTEGER, id_game INTEGER, replay BLOB);"
             "CREATE TABLE custom_cards (id TEXT, owner TEXT, name TEXT, set_code TEXT DEFAULT 'CSTM', mana_cost TEXT DEFAULT '2W',"
             " type_line TEXT DEFAULT 'Creature', pt TEXT DEFAULT '', text TEXT DEFAULT '', ext TEXT DEFAULT 'png',"
             " hidden INTEGER DEFAULT 0, created_at TEXT DEFAULT CURRENT_TIMESTAMP, data TEXT, updated_at INTEGER DEFAULT 0);")
-        self.db.executescript("ATTACH ':memory:' AS ultra_mtg; CREATE TABLE ultra_mtg.moxfield_decks (file_id INTEGER, source TEXT);")
+        self.db.executescript("ATTACH ':memory:' AS ultra_mtg; CREATE TABLE ultra_mtg.moxfield_decks (file_id INTEGER, source TEXT);"
+                              " CREATE TABLE ultra_mtg.accounts (authentik_user TEXT, cockatrice_name TEXT);")
         friends.migrate(self)
         proxies.migrate(self)
 
@@ -45,6 +47,7 @@ class SqlStore(test_portal.FakeStore):
     def add_player(self, who, name, decks=()):
         self.create_user(name, "h", "")
         self.link(who, name)
+        self.db.execute("INSERT INTO accounts VALUES (?,?)", (who, name))
         uid = self.db.execute("INSERT INTO cockatrice_users (name) VALUES (?)", (name,)).lastrowid
         now = str(datetime.datetime.now())[:19]
         for deck_id, title in decks:
@@ -61,7 +64,8 @@ class SqlStore(test_portal.FakeStore):
 class Server(unittest.TestCase):
     def setUp(self):
         self.s = SqlStore()
-        self.p = portal.Portal(self.s, {**test_portal.CFG, "customDir": tempfile.mkdtemp()})
+        self.matches = tempfile.mkdtemp()
+        self.p = portal.Portal(self.s, {**test_portal.CFG, "customDir": tempfile.mkdtemp(), "matchDir": self.matches})
         self.p.lookup = test_portal.lookup
         self.srv = TCPServer(("127.0.0.1", 0), portal.make_handler(self.p))
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
@@ -113,6 +117,13 @@ class Groups(Server):
         self.call("POST", f"/api/groups/{gid}/leave", {}, who="bob")
         self.assertEqual(self.s.db.execute("SELECT COUNT(*) FROM friend_groups").fetchone()[0], 0)
 
+    def test_find(self):
+        gid, _ = self.group()
+        self.assertEqual(self.call("GET", "/api/groups/find?q=fri%20%3Cb")[1]["groups"],
+                         [{"id": gid, "name": "Friday <b>", "members": 1, "joined": True, "href": f"#/groups/{gid}"}])
+        self.assertEqual(self.call("GET", "/api/groups/find?q=saturday")[1]["groups"], [])
+        self.assertEqual(self.call("GET", "/api/groups/find?q=fri", who="bob")[1]["groups"], [])  # not a member
+
     def test_outsiders_and_cross_site(self):
         gid, _ = self.group()
         for method, path in (("GET", f"/api/groups/{gid}/feed"), ("GET", f"/api/groups/{gid}/decks/5"),
@@ -124,6 +135,10 @@ class Groups(Server):
     def test_feed_follows_share_settings(self):
         gid, token = self.group()
         self.call("POST", "/api/groups/join", {"token": token}, who="bob")
+        self.assertEqual(self.call("GET", "/api/groups", who="bob")[1]["share"],
+                         {"results": True, "replays": True, "cards": True, "decks": True})  # public by default
+        self.call("PUT", "/api/groups/share", {"results": True, "replays": False, "cards": True, "decks": False}, who="bob")
+        self.call("PUT", "/api/groups/share", {"results": False, "replays": False, "cards": False, "decks": False})
         self.card("a" * 16, "bob", "Snack")
         self.card("b" * 16, "bob", "Secret", hidden=1)
         self.card("c" * 16, "sam", "Outsider")
@@ -135,7 +150,7 @@ class Groups(Server):
         got = sorted(feed(), key=lambda e: e["kind"])
         self.assertEqual([(e["kind"], e["who"]) for e in got], [("cards", "Bob1"), ("games", "Bob1")])  # decks off
         self.assertEqual(got[1]["text"], "played a Commander game with you and someone else")
-        self.assertEqual(got[1]["detail"], "friday, 3 players")
+        self.assertEqual(got[1]["detail"], "friday")  # no match log
         self.assertNotIn("user", got[1])
         self.assertEqual(self.call("GET", f"/api/groups/{gid}/decks/5")[0], 404)
         share = {"results": False, "replays": False, "cards": False, "decks": True}
@@ -153,6 +168,94 @@ class Groups(Server):
         self.s.db.execute("UPDATE moxfield_decks SET source='moxfield:SomeCreator'")
         self.assertEqual(feed(), [])  # someone else's deck, which they only follow
         self.assertEqual(self.call("PUT", "/api/groups/share", {"results": "no"})[0], 400)
+        self.call("PUT", "/api/groups/share", {"results": False, "replays": False, "cards": True, "decks": False})
+        self.card("d" * 16, "eve", "Mine")
+        self.assertEqual([e["who"] for e in feed()], ["Eve1"])  # your own activity is in the group's feed too
+
+    def log(self, gid, lines):
+        with open(os.path.join(self.matches, f"{gid}.jsonl"), "w", encoding="utf-8") as f:
+            f.write("".join(json.dumps({"t": 1, "game_id": gid, "events": events}) + "\n" for events in lines))
+
+    def test_game_result_decks_and_replay(self):
+        gid, token = self.group()
+        self.call("POST", "/api/groups/join", {"token": token}, who="bob")
+        self.s.game(7, ["Eve1", "Bob1", "stranger"])
+        self.s.db.execute("INSERT INTO cockatrice_replays VALUES (1, 7, ?)", (b"\x08\x01replay",))
+        self.log(7, [[join(0, "Eve1"), join(1, "Bob1"), join(2, "stranger"), join(3, "carol", spectator=True)],
+                     [props(1, deck_hash=friends.deck_hash(COD))],
+                     [state({2: ["Atraxa, Praetors' Voice"], 0: ["The Ur-Dragon"]})],
+                     [say(2, "gg I concede")], [props(0, conceded=True)]])
+        game = self.call("GET", f"/api/groups/{gid}/feed")[1]["events"][0]
+        self.assertEqual(game["detail"], "friday · you with The Ur-Dragon, Bob1 with Goblins · Bob1 won")
+        self.assertEqual(game["replay"], 7)
+        self.assertEqual(self.call("GET", f"/api/groups/{gid}/replays/7")[1], b"\x08\x01replay")
+        self.assertEqual(self.call("GET", f"/api/groups/{gid}/replays/7", who="sam")[0], 404)  # not a member
+        self.call("PUT", "/api/groups/share", {"results": True, "replays": False, "cards": True, "decks": True}, who="bob")
+        self.call("PUT", "/api/groups/share", {"results": True, "replays": False, "cards": True, "decks": True})
+        self.assertEqual(self.call("GET", f"/api/groups/{gid}/replays/7")[0], 404)
+        self.assertNotIn("replay", self.call("GET", f"/api/groups/{gid}/feed")[1]["events"][0])
+
+    def test_first_group_once(self):
+        self.s.add_player("jeirmeister", "jeirmeister")
+        self.s.add_player("ultra-bot", "ultra-bot")
+        friends.bootstrap(self.s, ["ultra-bot"])
+        friends.bootstrap(self.s, ["ultra-bot"])
+        mine = self.call("GET", "/api/groups", who="bob")[1]["groups"]
+        self.assertEqual([(g["name"], [m["name"] for m in g["members"]]) for g in mine],
+                         [("Closeted Magical Gays", ["Bob1", "Eve1", "jeirmeister", "Sam1"])])
+        self.assertTrue(self.call("GET", "/api/groups", who="jeirmeister")[1]["groups"][0]["owner"])
+        self.call("POST", f"/api/groups/{mine[0]['id']}/leave", {}, who="bob")
+        friends.bootstrap(self.s, ["ultra-bot"])
+        self.assertEqual(self.call("GET", "/api/groups", who="bob")[1]["groups"], [])  # leaving sticks
+
+
+def join(pid, name, spectator=False):
+    return {"type": "Event_Join", "v": {"player_properties": {"player_id": pid, "user_info": {"name": name},
+                                                              "spectator": spectator, "conceded": False}}}
+
+
+def props(pid, **p):
+    return {"player_id": pid, "type": "Event_PlayerPropertiesChanged", "v": {"player_properties": p}}
+
+
+def say(pid, message):
+    return {"player_id": pid, "type": "Event_GameSay", "v": {"message": message}}
+
+
+def state(commanders):
+    return {"type": "Event_GameStateChanged", "v": {"player_list": [
+        {"properties": {"player_id": pid}, "zone_list": [{"name": "command", "card_list": [{"name": n} for n in names]},
+                                                         {"name": "hand", "card_count": 7}]}
+        for pid, names in commanders.items()]}}
+
+
+class Outcome(unittest.TestCase):
+    def result(self, *events):
+        with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False) as f:
+            f.write(json.dumps({"events": [join(0, "a"), join(1, "b")]}) + "\n")
+            for e in events:
+                f.write(json.dumps({"events": [e]}) + "\n")
+            f.write('{"events": [{"type": "Event_Ga')  # the line being written
+        self.addCleanup(os.remove, f.name)
+        return friends.outcome(f.name)["winner"]
+
+    def test_concede(self):
+        self.assertIsNone(self.result())                                         # no result
+        self.assertEqual(self.result(props(0, conceded=True)), "b")              # the button
+        self.assertIsNone(self.result(props(0, conceded=True), props(0, conceded=False)))  # took it back
+        for said in ("concede", "I concede", "gg I concede", "GG, i concede!", " Concede. "):
+            self.assertEqual(self.result(say(1, said)), "a", said)
+        for said in ("don't concede yet", "should I concede?", "I concede nothing", "concede?"):
+            self.assertIsNone(self.result(say(1, said)), said)
+
+    def test_deck_hash(self):
+        # order, case and zones other than main and side do not change it (tests/match_log.py checks the value)
+        self.assertEqual(friends.deck_hash('<cockatrice_deck><zone name="main"><card number="1" name="Sol Ring"/>'
+                                           '</zone><zone name="side"><card number="1" name="Island"/></zone>'
+                                           '<zone name="tokens"><card number="9" name="Goblin"/></zone></cockatrice_deck>'),
+                         friends.deck_hash('<cockatrice_deck><zone name="side"><card name="island"/></zone>'
+                                           '<zone name="main"><card name="SOL RING"/></zone></cockatrice_deck>'))
+        self.assertEqual(len(friends.deck_hash(COD)), 8)
 
 
 if __name__ == "__main__":
