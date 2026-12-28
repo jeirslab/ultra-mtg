@@ -64,7 +64,8 @@ async function viewOwned() {
     if (running) watch().catch(later);
     if (full.length && fresh) show();
   }
-  const again = r => { toast(r.message); draw.done = false; return draw(); };
+  // id: a read just asked for; one that failed at once is over before the list is drawn, and still gets its notice.
+  const again = (r, id) => { toast(r.message); draw.done = false; if (id) draw.was = [...draw.was || [], id]; return draw(); };
   main.onclick = e => {
     const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
     if ("more" in d) return show(true);
@@ -78,18 +79,18 @@ async function viewOwned() {
     if (d.coll) {
       if (d.do === "remove" && !confirm(`Remove ${d.name} from ultra-mtg? Nothing changes on its site.`)) return;
       b.disabled = true;
-      api(`owned/${d.coll}${d.do === "sync" ? "/sync" : ""}`, d.do === "sync" ? "POST" : "DELETE", {}).then(again).catch(ex => { toast(ex.message); b.disabled = false; });
+      api(`owned/${d.coll}${d.do === "sync" ? "/sync" : ""}`, d.do === "sync" ? "POST" : "DELETE", {}).then(r => again(r, d.do === "sync" && d.coll)).catch(ex => { toast(ex.message); b.disabled = false; });
     }
   };
   main.oninput = e => {
     const t = e.target, k = t.dataset.own;
-    if (t.dataset.printed) return api("owned/" + t.dataset.printed, "PUT", { printed: t.checked }).then(again, ex => { t.checked = !t.checked; toast(ex.message); });
+    if (t.dataset.printed) return api("owned/" + t.dataset.printed, "PUT", { printed: t.checked }).then(r => again(r), ex => { t.checked = !t.checked; toast(ex.message); });
     if (!k || !t.checkValidity()) return;
     own[k] = t.value; clearTimeout(timer); timer = setTimeout(show, t.type === "search" ? 300 : 0);
   };
   main.onsubmit = e => {
     e.preventDefault(); const f = e.target, go = $("button", f); go.disabled = true;
-    api("owned", "POST", { link: f.elements.link.value.trim(), printed: f.elements.printed.checked }).then(r => { f.reset(); $("#own-add").open = false; return again(r); }).catch(ex => toast(ex.message)).finally(() => go.disabled = false);
+    api("owned", "POST", { link: f.elements.link.value.trim(), printed: f.elements.printed.checked }).then(r => { f.reset(); $("#own-add").open = false; return again(r, r.id); }).catch(ex => toast(ex.message)).finally(() => go.disabled = false);
   };
   await draw();
 }
