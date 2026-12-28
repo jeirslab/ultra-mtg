@@ -117,13 +117,6 @@ class Groups(Server):
         self.call("POST", f"/api/groups/{gid}/leave", {}, who="bob")
         self.assertEqual(self.s.db.execute("SELECT COUNT(*) FROM friend_groups").fetchone()[0], 0)
 
-    def test_find(self):
-        gid, _ = self.group()
-        self.assertEqual(self.call("GET", "/api/groups/find?q=fri%20%3Cb")[1]["groups"],
-                         [{"id": gid, "name": "Friday <b>", "members": 1, "joined": True, "href": f"#/groups/{gid}"}])
-        self.assertEqual(self.call("GET", "/api/groups/find?q=saturday")[1]["groups"], [])
-        self.assertEqual(self.call("GET", "/api/groups/find?q=fri", who="bob")[1]["groups"], [])  # not a member
-
     def test_outsiders_and_cross_site(self):
         gid, _ = self.group()
         for method, path in (("GET", f"/api/groups/{gid}/feed"), ("GET", f"/api/groups/{gid}/decks/5"),

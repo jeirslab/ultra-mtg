@@ -1,7 +1,6 @@
 """Friend groups and the home feed (LAB-33). Groups are the portal's own, not Authentik's.
 
   GET  /api/groups                  the player's groups, members and invite tokens, and what they share
-  GET  /api/groups/find?q=          the player's groups whose name has every word, for the header search
   POST /api/groups         {name}
   POST /api/groups/join    {token, preview}   preview: only say which group the invite is for
   PUT  /api/groups/share   {results, replays, cards, decks}
@@ -153,14 +152,6 @@ def get_groups(r) -> dict:
                         "members": [_person(r, m) for m in _members(store, gid)]}
                        for gid, name, owner, token in _groups_of(store, r.who)],
             "share": shares(store, r.who)}
-
-
-def get_find(r) -> dict:
-    """The header search's groups: the player's own whose name has every word. Groups are invite-only, so no others."""
-    words, store = str(r.query.get("q", "")).lower().split(), r.portal.store
-    return {"groups": [{"id": gid, "name": name, "members": len(_members(store, gid)), "joined": True,
-                        "href": f"#/groups/{gid}"}
-                       for gid, name, _, _ in _groups_of(store, r.who) if all(w in name.lower() for w in words)][:30]}
 
 
 def _room(r) -> None:
