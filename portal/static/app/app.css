@@ -246,7 +246,7 @@ main[data-view=home]>.wrap{padding-block:1.75rem 4rem}
 .hero h1{display:flex;gap:.75rem;align-items:center;justify-content:center;font-size:clamp(2.4rem,1rem + 6vw,4.5rem);margin:0}
 .hero h1 .mark{width:.85em;height:.85em;background:#fff}
 .hero .tagline{font-size:clamp(1.05rem,.8rem + 1vw,1.45rem);font-weight:300;margin:0 auto 2.5rem}
-.hero fieldset{border:0;padding:0;margin:0 0 .75rem;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:.25rem}
+.hero fieldset{border:0;padding:0;margin:.75rem 0 0;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:.25rem}
 .hero legend{float:left;padding:0;margin-right:.75rem}
 .hero fieldset label{margin:0;position:relative;font-weight:400;font-size:.875rem}
 .hero fieldset input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:pointer}

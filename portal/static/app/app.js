@@ -74,6 +74,7 @@ async function loadMe() {
   const a = $(".top .avatar");
   a.style.backgroundImage = ME.avatar ? `url("${ME.avatar}")` : "";
   a.textContent = ME.avatar ? "" : ME.name.slice(0, 2);
+  if (ME.repoUrl) { const c = $("#code"); c.innerHTML = `<a href="${esc(ME.repoUrl)}" target="_blank" rel="noopener">The code on GitHub</a> &middot; <a href="${esc(ME.repoUrl)}/releases">Releases</a>`; c.hidden = false; }
 }
 
 /* ── games open in a tab of their own ── */

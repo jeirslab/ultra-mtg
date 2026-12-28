@@ -21,7 +21,7 @@ worked answers {"message": text}. portal.py has already checked sign-in and, for
   POST /api/avatar           multipart, field "image"
   /api/catalog, /api/cards*  the card editor, collection and community (cards_api.py)
   /api/proxies...            proxy sheets (proxies.py)
-  /api/groups...             friend groups and their feed (friends.py)
+  /api/groups...             friend groups and their feed; /api/groups/decks?q=: decks friends share (friends.py)
   /api/bots, /api/bot/order  the bot players (bots.py)
   /api/now                   what the player is doing right now (now.py)
   /api/forge...              the Forge table and deck tests (forge.py)
@@ -147,7 +147,7 @@ def get_me(r: Req) -> dict:
             "lanHost": c.get("lanHost", ""), "logoutUrl": c.get("logoutUrl", ""),
             "feedUrl": base + "/feed/AllPrintings.json.xz", "tokensUrl": base + "/feed/tokens.xml",
             "feedStatus": p.feed_status(), "mcpUrl": c.get("mcpUrl", ""),
-            "accountUrl": c.get("accountUrl", "")}
+            "accountUrl": c.get("accountUrl", ""), "repoUrl": c.get("repoUrl", "")}
 
 
 def get_brewers(r: Req) -> dict:
@@ -411,6 +411,7 @@ ROUTES = [
     ("POST", r"groups/join", friends.post_join, MAX_BODY),
     ("PUT", r"groups/share", friends.put_share, MAX_BODY),
     ("POST", r"groups/(\d{1,10})/(leave|invite|revoke)", friends.post_action, MAX_BODY),
+    ("GET", r"groups/decks", friends.get_shared_decks, 0),
     ("GET", r"groups/(\d{1,10})/feed", friends.get_feed, 0),
     ("GET", r"groups/(\d{1,10})/decks/(\d{1,10})", friends.get_friend_deck, 0),
 ]

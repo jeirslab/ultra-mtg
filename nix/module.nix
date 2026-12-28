@@ -64,7 +64,7 @@ let
     // { "roomlist\\1\\game_types\\size" = lib.length gameTypes; };
   feedDir = "/var/lib/ultra-mtg-feed";
   portalConfig = pkgs.writeText "ultra-mtg-portal.json" (builtins.toJSON (cfg.portal.extraConfig // {
-    inherit (cfg.portal) title port adminGroups apps logoutUrl host ticketUrl;
+    inherit (cfg.portal) title port adminGroups apps logoutUrl host ticketUrl repoUrl;
     inherit feedDir;
     inherit (cfg) roomName;
     customDir = "/var/lib/ultra-mtg-custom";
@@ -156,6 +156,12 @@ in
         };
       };
       logoutUrl = lib.mkOption { type = lib.types.str; default = "/outpost.goauthentik.io/sign_out"; };
+      repoUrl = lib.mkOption {
+        type = lib.types.str;
+        default = "";
+        example = "https://github.com/jeirslab/ultra-mtg";
+        description = "Public code repository: the home page's NEW links its latest release, the footer its code. Empty shows neither.";
+      };
       apps = lib.mkOption {
         type = lib.types.listOf (lib.types.submodule {
           options = {

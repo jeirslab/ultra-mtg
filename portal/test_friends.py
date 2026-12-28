@@ -143,6 +143,11 @@ class Groups(Server):
         self.assertEqual(self.call("GET", "/api/groups", who="bob")[1]["share"], share)
         self.assertEqual([(e["kind"], e["detail"]) for e in feed()], [("decks", "Goblins, 32 cards")])
         self.assertEqual(self.call("GET", f"/api/groups/{gid}/decks/5")[1]["name"], "Goblins")
+        shared = lambda q, who="eve": [d["name"] for d in self.call("GET", "/api/groups/decks?q=" + q, who=who)[1]["decks"]]
+        self.assertEqual(shared("gob"), ["Goblins"])
+        self.assertEqual(shared("elves"), [])
+        self.assertEqual(shared("gob", who="sam"), [])  # not in the group
+        self.assertEqual(shared("", who="bob"), [])     # not your own
         self.s.db.execute("INSERT INTO moxfield_decks VALUES (5, 'moxfield')")
         self.assertEqual(len(feed()), 1)  # synced from their own profile
         self.s.db.execute("UPDATE moxfield_decks SET source='moxfield:SomeCreator'")

@@ -227,6 +227,21 @@ def get_feed(r, group_id: str) -> dict:
     return {"events": out}
 
 
+def get_shared_decks(r) -> dict:
+    """Decks friends in any of your groups share, by words in the name: the home search's "Friends' decks"."""
+    store, q = r.portal.store, " ".join(str(r.query.get("q", "")).split()).lower()[:100]
+    out, seen = [], {r.who}
+    for gid, _name, _owner, _token in _groups_of(store, r.who):
+        for m in _members(store, gid):
+            if m in seen or not shares(store, m)["decks"]:
+                continue
+            seen.add(m)
+            person = _person(r, m)
+            out += [{"group": gid, "id": row[0], "name": row[1], "who": person["name"], "avatar": person["avatar"]}
+                    for row in store.decks(m) if q in row[1].lower()]
+    return {"decks": out[:30]}
+
+
 def get_friend_deck(r, group_id: str, deck_id: str) -> dict:
     import api
     for m in _mine(r, int(group_id)):

@@ -23,24 +23,63 @@ function results(title, items, empty) {
   dlg.showModal();
 }
 
+// The home search: one box over every source, a chip per source (LAB-58). Each answers a list of <li> or throws.
+const deckLi = (href, name, by, attrs = "") => `<li><span><a href="${esc(href)}" ${attrs}>${esc(name)}</a>${by ? ` <span class="muted small">${by}</span>` : ""}</span></li>`;
 const SEARCHES = {
-  async Decks(v) {
-    if (!v) return location.hash = "#/decks";
-    const d = (await allDecks()).all.find(d => d.name.toLowerCase().includes(v.toLowerCase()));
-    d ? location.hash = "#/decks/" + d.id : toast("No deck of yours by that name");
+  async mine(v) {
+    return (await allDecks()).all.filter(d => d.name.toLowerCase().includes(v.toLowerCase())).slice(0, 30).map(d => deckLi("#/decks/" + d.id, d.name, d.creator ? `by ${esc(d.creator)}` : ""));
   },
-  async Cards(v) {
-    if (!v) return toast("Type a card name first");
-    let found = [];
-    const r = await fetch("https://api.scryfall.com/cards/search?q=" + encodeURIComponent(v), { referrerPolicy: "no-referrer" });
-    if (r.ok) found = (await r.json()).data.slice(0, 12); else if (r.status !== 404) throw new Error("Scryfall did not answer.");
-    results(`Cards: ${v}`, found.length ? [`<ul class="cards">${found.map(c => `<li><a href="${esc(cardLink(c.name))}"><img class="pic" src="${esc((c.image_uris || c.card_faces?.[0].image_uris)?.normal)}" alt="${esc(c.name)}" loading="lazy"></a></li>`).join("")}</ul>`] : [], "No card matches.");
+  async friends(v) {
+    return (await api("groups/decks?q=" + encodeURIComponent(v))).decks.map(d => `<li><span class="row" style="align-items:center">${face(d.who, d.avatar)}<span><b>${esc(d.name)}</b> <span class="muted small">${esc(d.who)}</span></span></span><button type="button" class="small ghost" data-fdeck="${d.group}/${d.id}">View deck</button></li>`);
   },
-  async Brewers(v) {
-    const { brewers } = await api("brewers?q=" + encodeURIComponent(v));
-    results("Brewers", brewers.length ? [`<ul class="list">${brewers.map(b => `<li><span class="row" style="align-items:center">${face(b.name, b.avatar)}<b>${esc(b.name)}</b></span></li>`).join("")}</ul>`] : [], "No brewer by that name.");
+  moxfield: v => sites("moxfield", v),
+  archidekt: v => sites("archidekt", v),
+  async cards(v) {
+    const r = await fetch("https://api.scryfall.com/cards/search?q=" + encodeURIComponent(v), { referrerPolicy: "no-referrer" }).catch(() => ({}));
+    if (r.status === 404) return [];
+    if (!r.ok) throw new Error("Scryfall did not answer.");
+    return (await r.json()).data.slice(0, 12).map(c => `<li><a href="${esc(cardLink(c.name))}"><img class="pic" src="${esc((c.image_uris || c.card_faces?.[0].image_uris)?.normal)}" alt="${esc(c.name)}" loading="lazy"></a></li>`);
+  },
+  async custom(v) {
+    return (await api("cards?q=" + encodeURIComponent(v))).cards.slice(0, 12).map(c => `<li><a href="#/community" aria-label="${esc(oneLine(c.name))}, in community cards">${cardHTML(c)}</a><p class="small">by ${esc(c.creator)}</p></li>`);
+  },
+  // shortcut: your own groups by name; public groups come with LAB-60's group API.
+  async groups(v) {
+    return (await api("groups")).groups.filter(g => g.name.toLowerCase().includes(v.toLowerCase())).map(g => `<li><span><b>${esc(g.name)}</b> <span class="muted small">${g.members.length} players</span></span></li>`);
+  },
+  async brewers(v) {
+    return (await api("brewers?q=" + encodeURIComponent(v))).brewers.map(b => `<li><span class="row" style="align-items:center">${face(b.name, b.avatar)}<b>${esc(b.name)}</b></span></li>`);
   },
 };
+const sites = async (site, v) => (await api(`decks/search?site=${site}&q=${encodeURIComponent(v)}`)).decks.slice(0, 10)
+  .map(d => deckLi(d.link, d.name, `by ${esc(d.by)}${d.format ? `, ${esc(d.format)}` : ""}${d.bracket ? `, bracket ${d.bracket}` : ""}`, 'target="_blank" rel="noreferrer"'));
+// [key, chip, heading, list class]; cards show as pictures, the rest as lines.
+const SOURCES = [["mine", "My decks", "Your decks", "list"], ["friends", "Friends' decks", "Decks your friends share", "list"],
+  ["moxfield", "Moxfield", "Moxfield decks", "list"], ["archidekt", "Archidekt", "Archidekt decks", "list"],
+  ["cards", "Cards", "Cards on Scryfall", "cards"], ["custom", "Custom cards", "Community custom cards", "cards"],
+  ["groups", "Groups", "Your groups", "list"], ["brewers", "Brewers", "Brewers", "list"]];
+const searchIn = new Set(JSON.parse(localStorage.getItem("searchIn") || "null") || SOURCES.map(s => s[0]));
+
+async function findAll(v) {
+  if (!v) return toast("Type something to search for first");
+  const on = SOURCES.filter(s => searchIn.has(s[0]));
+  if (!on.length) return toast("Pick at least one place to search");
+  dlg.className = "wide-dlg";
+  const body = on.map(([k, , h]) => `<section aria-labelledby="sr-${k}"><h3 id="sr-${k}">${h}</h3><div id="sr-${k}-out"><p class="muted small">Searching&hellip;</p></div></section>`).join("");
+  dlg.innerHTML = `<h2>Search: ${esc(v)}</h2>${body}<div class="actions"><button type="button" class="plain" data-close>Close</button></div>`;
+  dlg.onclick = e => {
+    if (e.target.closest("[data-close]")) return dlg.close();
+    const f = e.target.closest("[data-fdeck]")?.dataset.fdeck;
+    if (f) api(`groups/${f.replace("/", "/decks/")}`).then(k => results(k.name, [`<ul class="list">${k.cards.map(c => `<li><span>${c.qty} ${esc(c.name)}</span></li>`).join("")}</ul>`], "No cards."), ex => toast(ex.message));
+    if (e.target.closest('a[href^="#"]')) dlg.close();
+  };
+  dlg.showModal();
+  await Promise.all(on.map(async ([k, , , cls]) => {
+    const out = $(`#sr-${k}-out`, dlg);
+    try { const items = await SEARCHES[k](v); if (out) out.innerHTML = items.length ? `<ul class="${cls}">${items.join("")}</ul>` : `<p class="muted small">Nothing here.</p>`; }
+    catch (ex) { if (out) out.innerHTML = `<p class="small">${esc(ex.message)}</p>`; }
+  }));
+}
 
 const feed = { kind: "", group: 0 };
 const ago = s => { const [n, unit] = s < 3600 ? [Math.floor(s / 60), "minute"] : s < 86400 ? [Math.floor(s / 3600), "hour"] : [Math.floor(s / 86400), "day"];
@@ -55,9 +94,9 @@ async function viewHome() {
   const mine = turn;
   main.innerHTML = `<section class="hero" style="--art:url('${HERO}')" aria-label="Search"><div>
       <h1><span class="mark" aria-hidden="true"></span>ultra-mtg</h1><p class="tagline">Decks, custom cards and games for your playgroup</p>
-      <form id="find" role="search"><fieldset><legend>Search:</legend>${Object.keys(SEARCHES).map((t, i) => `<label><input type="radio" name="what" value="${t}" ${i ? "" : "checked"}><span>${t}</span></label>`).join("")}</fieldset>
-      <span class="find">${SEARCH}<input type="search" id="findq" aria-label="Search decks, cards or brewers" placeholder="Search"></span></form>
-      <p class="news"><span class="new">NEW</span> <a href="#/proxies">Proxy sheets for every deck</a></p></div></section>
+      <form id="find" role="search"><span class="find">${SEARCH}<input type="search" id="findq" aria-label="Search decks, cards, groups and brewers" placeholder="Search decks, cards, groups"></span>
+      <fieldset><legend>In:</legend>${SOURCES.map(([k, t]) => `<label><input type="checkbox" name="in" value="${k}" ${searchIn.has(k) ? "checked" : ""}><span>${t}</span></label>`).join("")}</fieldset></form>
+      ${ME.repoUrl ? `<p class="news"><span class="new">NEW</span> <a href="${esc(ME.repoUrl)}/releases/latest" target="_blank" rel="noopener">What changed in the latest release</a></p>` : ""}</div></section>
     <div class="wrap"><h2>Hi ${esc(ME.name)}, pull up a chair.</h2>
     ${ME.cockatrice ? "" : `<p class="msg err">Make your Cockatrice account before you sit down at a table: <a href="#/settings">account settings</a>.</p>`}
     <div class="actions" style="margin-bottom:1.5rem"><a class="button" href="#/play">Play a game</a><a class="button plain" href="#/custom">Make a card</a><a class="button plain" href="#/decks">Your decks</a></div>
@@ -65,9 +104,9 @@ async function viewHome() {
     <aside class="card" id="side"></aside></div></div>`;
   let groups = [], events = [], items = [];
   main.onsubmit = e => {
-    e.preventDefault(); const what = new FormData(e.target).get("what");
-    SEARCHES[what]($("#findq").value.trim()).catch(ex => toast(ex.message));
+    e.preventDefault(); findAll($("#findq").value.trim()).catch(ex => toast(ex.message));
   };
+  $("#find").onchange = e => { if (e.target.name !== "in") return; e.target.checked ? searchIn.add(e.target.value) : searchIn.delete(e.target.value); localStorage.setItem("searchIn", JSON.stringify([...searchIn])); };
   const draw = () => {
     items = events.filter(f => !feed.kind || f.kind === feed.kind);
     $("#feed").innerHTML = items.map((f, i) => `<li class="card">${face(f.who, f.avatar)}<div class="what"><p><b>${esc(f.who)}</b> ${esc(f.text)} <span class="muted small">${ago(f.age)}</span></p>

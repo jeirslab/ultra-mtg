@@ -84,6 +84,7 @@ same player.
 | `portal/convoke.py` | Paper cards over webcam: players' open tables at convoke.games on the Play page |
 | `portal/forge.py`, `portal/forge_table.py`, `nix/forge.nix` | Forge on the Play tab (LAB-47): one shared table that starts on demand, and AI-against-AI deck tests, for the portal and the MCP (`services.ultra-mtg.forge`) |
 | `portal/plugin.py` | The Claude Code plugin's sign-in and AI seat (LAB-17) |
+| `scripts/release.sh` | A GitHub release after a deploy, its notes the commit subjects since the last one (LAB-59) |
 | `portal/test_portal.py` | Its tests (`nix flake check`, or `python3 -m unittest test_portal` in `portal/`) |
 
 ## How it is deployed
@@ -92,6 +93,8 @@ The fleet repository (`jeirslab/fleet`) declares the host: guest `ultra-mtg` (CT
 imports `nixosModules.default` through its flake input `ultra-mtg`. Caddy puts the portal behind Authentik
 (application `ultra-mtg`, open to `platform-admins`, `users` and `lab-guests`) and proxies the websocket. A change
 here reaches the host by moving that input's pin in fleet and deploying the guest.
+After a deploy, `scripts/release.sh <rev>` tags it (`vYYYY.MM.DD`) and writes the GitHub release; with
+`services.ultra-mtg.portal.repoUrl` set, the home page's NEW links the latest release and the footer the code.
 
 ## What comes next
 
