@@ -79,6 +79,19 @@ class Owned(test_friends.Server):
         self.assertEqual([(x["name"], x["qty"], x["owned"]) for x in shown], [("Sol Ring", 2, 5)])
         self.assertEqual(shown[0]["img"], f"https://cards.scryfall.io/normal/front/1/0/{SID.format(1)}.jpg")
 
+    def test_progress_of_a_read(self):
+        seen, ask = [], self.ask
+
+        def look(url, body=None):  # the read runs inside the request here, so the server cannot be asked
+            seen.append([owned.get_progress(mock.Mock(who=who))["progress"] for who in ("eve", "bob")])
+            return ask(url, body)
+        with mock.patch.object(owned.deck_tools, "ask", look):
+            cid = self.add()
+        self.assertEqual([[(s["done"], s["total"]) for s in mine[cid]["steps"]] for mine, _ in seen], [[(0, 0)], [(4, 9)], [(8, 9)]])
+        self.assertEqual(seen[1][0][cid]["latest"][-1], {"name": "Sol Ring", "img": owned.image(SID.format(2))})
+        self.assertEqual([other for _, other in seen], [{}, {}, {}])  # nobody else's
+        self.assertEqual(self.call("GET", "/api/owned/progress")[1], {"progress": {}})
+
     def test_search_filters(self):
         self.add()
         self.assertEqual(self.search(colors="WUBR"), {"Sol Ring": 5, "Zur, Eternal Schemer": 1})

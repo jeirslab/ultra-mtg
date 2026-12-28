@@ -410,6 +410,7 @@ ROUTES = [
     ("POST", r"decks/(\d{1,10})/unfollow", deck_tools.post_unfollow, MAX_BODY),
     ("GET", r"decks/(\d{1,10})/owned", owned.get_deck_owned, 0),
     ("GET", r"owned", owned.get_owned, 0),
+    ("GET", r"owned/progress", owned.get_progress, 0),
     ("POST", r"owned", owned.post_owned, MAX_BODY),
     ("GET", r"owned/cards", owned.get_cards, 0),
     ("POST", r"owned/check", owned.post_check, MAX_BODY),

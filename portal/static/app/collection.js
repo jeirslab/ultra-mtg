@@ -26,7 +26,22 @@ async function viewOwned() {
   }
   const show = more => cards(more).catch(ex => { if (mine === turn) toast(ex.message); });
 
-  // The list of collections; asks again every few seconds while one is being read.
+  // What the server is doing with a collection right now, asked every second; the list is drawn again when a read ends.
+  const feed = p => `<ol>${p.steps.map((s, i) => {
+    const last = i === p.steps.length - 1, n = s.total ? `${s.done.toLocaleString()} of ${s.total.toLocaleString()}` : "";
+    return `<li${last ? ' aria-current="step"' : ""}><span>${esc(s.text)}</span><span class="muted">${last ? n : "Done"}</span>${last ? `<progress aria-label="${esc(s.text)}" max="${s.total || 1}"${s.total ? ` value="${s.done}"` : ""}></progress>` : ""}</li>`;
+  }).join("")}</ol>${p.latest.length ? `<p class="small muted">Latest cards</p><ul class="own-latest">${p.latest.map(c => `<li><img src="${esc(c.img)}" alt="${esc(c.name)}" title="${esc(c.name)}"></li>`).join("")}</ul>` : ""}<p class="small muted">${p.seconds} s so far. You can leave this page; it carries on.</p>`;
+  async function watch() {
+    const { progress } = await api("owned/progress");
+    if (mine !== turn) return;
+    const boxes = $$("[data-feed]");
+    if (boxes.some(b => !progress[b.dataset.feed])) return draw();
+    for (const b of boxes) b.innerHTML = feed(progress[b.dataset.feed]);
+    later();
+  }
+  const later = () => { clearTimeout(watch.t); watch.t = setTimeout(() => mine === turn && watch().catch(later), 1000); };
+
+  // The list of collections.
   async function draw() {
     const { collections: all } = await api("owned");
     if (mine !== turn) return;
@@ -35,16 +50,18 @@ async function viewOwned() {
       <form><label for="own-link">Collection link</label><input type="url" id="own-link" name="link" required placeholder="https://moxfield.com/collection/...">
       <label class="check"><input type="checkbox" name="printed"> Print owned: I have these cards on paper</label><button>Add collection</button></form></details>`;
     $("#own-list").innerHTML = all.length ? `<ul class="list">${all.map(c => `<li><span><b><a href="${esc(c.link)}" target="_blank" rel="noreferrer">${esc(c.name)}</a></b><span class="small muted" role="status">${SITE[c.site]}. ${c.running ? "Reading it&hellip;" : esc(c.message)}${c.synced ? ` Synced ${esc(when(c.synced))}.` : ""}</span><br><label class="check"><input type="checkbox" data-printed="${c.id}" ${c.printed ? "checked" : ""}> Print owned</label></span>
-      <span class="dk-acts"><button type="button" class="small ghost" data-coll="${c.id}" data-do="sync" aria-label="Sync ${esc(c.name)}" ${c.running ? "disabled" : ""}>Sync</button><button type="button" class="small ghost" data-coll="${c.id}" data-do="remove" data-name="${esc(c.name)}" aria-label="Remove ${esc(c.name)}">Remove</button></span></li>`).join("")}</ul>` : `<p class="muted">None yet. Once one is here, your decks show which of their cards you have.</p>`;
+      <span class="dk-acts"><button type="button" class="small ghost" data-coll="${c.id}" data-do="sync" aria-label="Sync ${esc(c.name)}" ${c.running ? "disabled" : ""}>Sync</button><button type="button" class="small ghost" data-coll="${c.id}" data-do="remove" data-name="${esc(c.name)}" aria-label="Remove ${esc(c.name)}">Remove</button></span>${c.running ? `<div class="own-feed" data-feed="${c.id}"></div>` : ""}</li>`).join("")}</ul>` : `<p class="muted">None yet. Once one is here, your decks show which of their cards you have.</p>`;
     const full = all.filter(c => c.cards), printed = full.some(c => c.printed), before = own.collection;
     if (!full.some(c => c.id === own.collection)) own.collection = printed ? "" : full[0]?.id || "";
     if (!own.collection && !printed) own.collection = full[0]?.id || "";
     $("#oc").innerHTML = (printed ? `<option value="">All print owned</option>` : "") + full.map(c => `<option value="${c.id}" ${c.id === own.collection ? "selected" : ""}>${esc(c.name)}</option>`).join("");
     $("#own-cards").hidden = !full.length;
-    if (!full.length) $("#own-count").textContent = all.some(c => c.running) ? "Reading your collection. A large one takes a minute or two." : "No cards here yet.";
+    if (!full.length) $("#own-count").textContent = all.some(c => c.running) ? "Your cards show here once the collection is read." : "No cards here yet.";
     const running = all.some(c => c.running), fresh = !draw.done || (reading && !running) || before !== own.collection;
     draw.done = true; reading = running;
-    if (running) setTimeout(() => mine === turn && draw().catch(() => {}), 3000);
+    for (const c of all) if (draw.was?.includes(c.id) && !c.running) toast(`${c.name}: ${c.message}`);
+    draw.was = all.filter(c => c.running).map(c => c.id);
+    if (running) watch().catch(later);
     if (full.length && fresh) show();
   }
   const again = r => { toast(r.message); draw.done = false; return draw(); };

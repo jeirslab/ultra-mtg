@@ -1,6 +1,7 @@
 """Owned cards (LAB-54): a player's public Moxfield or Archidekt collections, copied here to read, never to edit.
 
   GET    /api/owned                    {collections: [{id, name, site, link, printed, cards, message, synced, running}]}
+  GET    /api/owned/progress           {progress: {id: {seconds, steps: [{text, done, total}], latest: [{name, img}]}}}: reads going on now
   POST   /api/owned {link, printed}    add one collection by its link, and read it
   POST   /api/owned/<id>/sync          read it again
   PUT    /api/owned/<id> {printed}     whether the player has these cards on paper ("Print owned")
@@ -16,6 +17,7 @@ A read is stored under a new `run` and shown once complete, so a failed one leav
 """
 import csv
 import datetime
+import functools
 import io
 import re
 import secrets
@@ -42,7 +44,8 @@ COOLDOWN = 60     # seconds between two reads of a collection
 PAGE = 40         # cards in a search answer: the MCP cuts answers at 100 kB
 NOT_CARDS = {"token", "double_faced_token", "emblem", "art_series"}
 BASICS = {"plains", "island", "swamp", "mountain", "forest"}
-_running, _pressed, _guard = set(), {}, threading.Lock()
+LATEST = 6        # cards shown while a collection is read
+_running, _pressed, _guard = {}, {}, threading.Lock()  # _running: {collection id: what get_progress shows of its read}
 
 
 class Refused(ValueError):
@@ -77,8 +80,9 @@ def parse_link(link: str) -> tuple:
                "or https://archidekt.com/collection/v2/...")
 
 
-def _moxfield(kind: str, ref: str, ask, _lookup) -> tuple:
-    """(name, [(copies, finish, card)])"""
+def _moxfield(kind: str, ref: str, ask, _lookup, tell) -> tuple:
+    """(name, [(copies, finish, card)]); tell(step, done, total, its latest cards) as it goes."""
+    tell("Reading it from Moxfield", 0, 0)
     rows, page, pages, name = {}, 1, 1, ""
     while page <= pages:
         d = ask(MOXFIELD[kind].format(ref) + urllib.parse.urlencode({"pageNumber": page, "pageSize": 100}))
@@ -86,6 +90,7 @@ def _moxfield(kind: str, ref: str, ask, _lookup) -> tuple:
         if total > MAX_ROWS:
             raise Refused(f"That collection has more than {MAX_ROWS} entries, the most this server reads.")
         rows.update((r["id"], r) for r in d["data"])
+        tell("Reading it from Moxfield", len(rows), total, [(r["card"]["name"], r["card"].get("scryfall_id")) for r in d["data"][-LATEST:]])
         if page == 1 and d["data"]:
             name = d["data"][0]["tradeBinder"]["name"] if kind == "binder" else f"{d['user']['userName']}'s collection"
         page += 1
@@ -94,8 +99,9 @@ def _moxfield(kind: str, ref: str, ask, _lookup) -> tuple:
     return name, [(r["quantity"], r["finish"], r["card"]) for r in rows.values() if r.get("game") == "paper" and not r.get("isProxy")]
 
 
-def _archidekt(_kind: str, ref: str, ask, lookup) -> tuple:
+def _archidekt(_kind: str, ref: str, ask, lookup, tell) -> tuple:
     rows, page, more, columns = [], 1, True, None
+    tell("Reading it from Archidekt", 0, 0)
     while more:
         d = ask(ARCHIDEKT.format(ref), body={"fields": FIELDS, "page": page, "game": 1, "pageSize": 2500})  # game 1: paper
         if d["totalRows"] > MAX_ROWS:
@@ -103,11 +109,15 @@ def _archidekt(_kind: str, ref: str, ask, lookup) -> tuple:
         got = list(csv.reader(io.StringIO(d["content"])))
         columns = columns or got.pop(0)  # only the first page names them
         rows, page, more = rows + [dict(zip(columns, x)) for x in got], page + 1, d["moreContent"] and bool(got)
+        tell("Reading it from Archidekt", len(rows), d["totalRows"], [(r["Name"], r["Scryfall ID"]) for r in rows[-LATEST:]])
     if len(rows) != d["totalRows"]:
         raise Refused("The collection changed while it was being read. Sync it again.")
     # The export has no card text.
+    ids, known = [{"id": i} for i in dict.fromkeys(r["Scryfall ID"] for r in rows) if i], {}
     try:
-        known = {p["id"]: p for p in lookup([{"id": i} for i in dict.fromkeys(r["Scryfall ID"] for r in rows) if i])}
+        for i in range(0, len(ids), 75):  # as many as Scryfall takes at once
+            tell("Looking the cards up on Scryfall", i, len(ids), [(p["name"], p["id"]) for p in [*known.values()][-LATEST:]])
+            known.update((p["id"], p) for p in lookup(ids[i:i + 75]))
     except ValueError as ex:
         raise Refused("Scryfall did not answer. Sync it again later.") from ex
     return f"Archidekt collection {ref}", [
@@ -125,9 +135,9 @@ def _row(card: dict) -> tuple:
             "\n//\n".join(t for f in faces if (t := f.get("oracle_text") or "")) or card.get("oracle_text") or "")
 
 
-def _read(site: str, kind: str, ref: str, ask, lookup) -> tuple:
+def _read(site: str, kind: str, ref: str, ask, lookup, tell) -> tuple:
     """(name, {(Scryfall id, finish): [copies, kept fields]}, entries left out)"""
-    name, entries = {"moxfield": _moxfield, "archidekt": _archidekt}[site](kind, ref, ask, lookup)
+    name, entries = {"moxfield": _moxfield, "archidekt": _archidekt}[site](kind, ref, ask, lookup, tell)
     cards, skipped = {}, 0
     for qty, finish, card in entries:
         sid, finish = str(card.get("scryfall_id") or card.get("id") or ""), str(finish).lower()
@@ -141,11 +151,19 @@ def _read(site: str, kind: str, ref: str, ask, lookup) -> tuple:
     return name, cards, skipped
 
 
+def _tell(cid: str, text: str, done: int, total: int, latest=()) -> None:
+    """Keep how far the read of a collection is, for get_progress."""
+    now = _running[cid]
+    now["steps"] = [*(s for s in now["steps"] if s["text"] != text), {"text": text, "done": done, "total": total}]
+    if latest:
+        now["latest"] = [{"name": name, "img": image(sid)} for name, sid in latest if re.fullmatch(r"[0-9a-f-]{36}", str(sid))]
+
+
 def sync(store, cid: str, ask=None, lookup=None) -> None:
     """Read one collection and replace what is here of it."""
     site, kind, ref, name, old = store._q("ultra_mtg", "SELECT site, kind, ref, name, run FROM owned_collections WHERE id=%s", (cid,))[1][0]
     try:
-        new, cards, skipped = _read(site, kind, ref, ask or deck_tools.ask, lookup)
+        new, cards, skipped = _read(site, kind, ref, ask or deck_tools.ask, lookup, functools.partial(_tell, cid))
     except Refused as ex:
         message = str(ex)
     except urllib.error.HTTPError as ex:
@@ -160,6 +178,7 @@ def sync(store, cid: str, ask=None, lookup=None) -> None:
         store._q("ultra_mtg", "DELETE FROM owned_cards WHERE collection=%s AND run<>%s", (cid, old))  # of a read that was cut off
         rows = [(cid, run, sid, finish, qty, *kept) for (sid, finish), (qty, kept) in cards.items() if qty > 0]
         for i in range(0, len(rows), 500):
+            _tell(cid, "Saving the cards", i, len(rows))
             part = rows[i:i + 500]
             store._q("ultra_mtg", "INSERT INTO owned_cards (collection, run, scryfall_id, finish, qty, front, name, set_code, number, type_line,"
                                   " cost, mv, colors, rules) VALUES " + ",".join(["(" + ",".join(["%s"] * 14) + ")"] * len(part)),
@@ -181,7 +200,7 @@ def _start(r, cid: str) -> None:
     with _guard:
         if cid in _running or time.monotonic() - _pressed.get(cid, float("-inf")) < COOLDOWN:
             raise _bad("That collection was just synced; give it a minute.")
-        _running.add(cid)
+        _running[cid] = {"who": r.who, "started": time.monotonic(), "steps": [], "latest": []}
         _pressed[cid] = time.monotonic()
     store, lookup = r.portal.store, r.portal.lookup
 
@@ -192,7 +211,7 @@ def _start(r, cid: str) -> None:
             print(f"owned: {cid}: {ex!r}", file=sys.stderr, flush=True)
             store._q("ultra_mtg", "UPDATE owned_collections SET message=%s WHERE id=%s", ("The sync failed; tell an admin.", cid))
         finally:
-            _running.discard(cid)
+            _running.pop(cid, None)
     _spawn(go)
 
 
@@ -216,6 +235,11 @@ def _mine(r, cid: str) -> dict:
 
 def get_owned(r) -> dict:
     return {"collections": _collections(r)}
+
+
+def get_progress(r) -> dict:
+    return {"progress": {cid: {"seconds": int(time.monotonic() - p["started"]), "steps": p["steps"], "latest": p["latest"]}
+                         for cid, p in list(_running.items()) if p["who"] == r.who}}
 
 
 def post_owned(r) -> dict:
