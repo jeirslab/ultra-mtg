@@ -291,11 +291,33 @@ main[data-view=home]>.wrap{padding-block:1.75rem 4rem}
 .caret::after{content:"";position:absolute;left:4px;top:5px;border:3px solid transparent;border-top-color:var(--muted)}
 .dk-imgs section{margin-bottom:1.25rem}
 .dk-imgs ul{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(8.5rem,44%),1fr));gap:.75rem;margin-top:.75rem}
-.dk-name{font-weight:700;display:block}
-.dk-kind{font-weight:700;margin:1rem 0 0}
-.dk-name[aria-current]{text-decoration:none;color:var(--ink)}
-.dk-name[aria-current]::after{content:" (shown)";font-weight:400;color:var(--muted)}
-.dk-body+p+.work{padding-bottom:2rem}
+/* the grid of decks: a tile is one link, the owned count a button above it */
+.deck-page{padding-block:1.75rem 4rem}
+.deck-page .actions .button,.deck-page .actions button{margin:0}
+.deck-page section{margin-bottom:2.25rem}
+.deck-page h2 .muted,.deck-page summary .muted{font-size:.875rem;font-weight:400;margin-left:.25rem}
+.deck-page details{border-top:1px solid var(--line)}
+.deck-page summary{padding:.75rem 0;cursor:pointer;font-weight:700}
+#dk-link{margin-bottom:1.75rem}
+#own-add .check{display:flex;margin-bottom:.75rem}
+.deck-grid{list-style:none;margin:0 0 1rem;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(16rem,100%),1fr));gap:1.25rem}
+.deck-tile{position:relative;padding:0;overflow:hidden;display:flex;flex-direction:column;border-radius:12px;transition:transform .18s ease,box-shadow .18s ease}
+.deck-tile .art{position:relative;margin:0;aspect-ratio:2;background:#3d1b59;max-width:none}
+.deck-tile .art>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 25%;border-radius:0}
+.deck-tile .colors{position:absolute;right:.6rem;bottom:.6rem;display:flex;gap:3px;font-size:1.25rem;filter:drop-shadow(0 1px 3px rgb(0 0 0/.7))}
+.deck-tile>div{padding:.9rem 1rem 1rem;display:flex;flex-direction:column;align-items:flex-start;gap:.45rem;flex:1}
+.deck-tile h3{margin:0;font-size:1.0625rem;font-weight:700;line-height:1.3;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.deck-tile h3 a{color:var(--ink);text-decoration:none}
+.deck-tile h3 a::after{content:"";position:absolute;inset:0;border-radius:inherit}
+.deck-tile p{margin:0}
+.deck-tile .who{display:flex;align-items:center;gap:.4rem}
+.deck-tile .who .avatar{width:24px;height:24px;min-height:0;font-size:.625rem}
+.deck-tile .own{margin-top:auto;position:relative;z-index:1}
+.deck-tile:hover{transform:translateY(-4px);box-shadow:0 14px 28px rgb(0 0 0/.25)}
+.deck-tile:hover h3 a{color:var(--act)}
+.deck-tile:focus-within{outline:3px solid var(--act);outline-offset:2px}
+.pill.plain{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
+@media(prefers-reduced-motion:reduce){.deck-tile{transition:none}.deck-tile:hover{transform:none}}
 .dk-foot{position:sticky;bottom:0;z-index:10;background:var(--brand);color:#fff;padding:.7rem 0}
 .dk-foot .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem 2rem}
 .dk-foot ul{list-style:none;margin:0 0 0 auto;padding:0;display:flex;gap:1.1rem}
@@ -303,8 +325,14 @@ main[data-view=home]>.wrap{padding-block:1.75rem 4rem}
 main[data-view=decks]~.toast{bottom:5rem}
 
 /* ── owned cards ── */
-button.own{display:inline-block;min-height:0;margin:.3rem 0 0;padding:.1rem .5rem;font-size:.75rem;font-weight:700;background:var(--ok-bg);color:var(--ok);border:1px solid currentColor;border-radius:var(--r)}
-.list button.own{margin-left:.5rem}
+.own{display:inline-block;min-height:0;margin:.3rem 0 0;padding:.1rem .5rem;font-size:.75rem;font-weight:700;background:var(--ok-bg);color:var(--ok);border:1px solid currentColor;border-radius:var(--r)}
+.own-grid a{position:relative;display:block}
+.own-grid .own-n{position:absolute;right:.4rem;bottom:.4rem;min-width:1.9rem;padding:.1rem .45rem;text-align:center;font-weight:700;font-size:.875rem;color:#fff;background:rgb(20 8 30/.88);border-radius:var(--r)}
+.own-grid a:hover img,.own-grid a:focus-visible img{outline:3px solid var(--act);outline-offset:2px}
+.own-grid .none{grid-column:1/-1}
+main[data-view=collection] #owned{margin-bottom:1.5rem}
+#own-add summary{cursor:pointer;font-weight:700;padding:.75rem 0;color:var(--act)}
+.filters .label{display:block;font-size:.875rem;font-weight:550;margin:.75rem 0 .3rem}
 #own-pop{position:fixed;inset:auto;margin:0;width:min(27rem,calc(100vw - 16px));max-height:min(24rem,60vh);overflow:auto;padding:.75rem;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:var(--r);box-shadow:0 12px 30px rgb(0 0 0/.35)}
 #own-pop p{margin:0;font-size:.875rem}
 #own-pop ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(5.5rem,1fr));gap:.6rem}
@@ -333,8 +361,7 @@ button.own{display:inline-block;min-height:0;margin:.3rem 0 0;padding:.1rem .5re
   .hero fieldset span{padding:.7rem 1rem}
   .dk-body{grid-template-columns:minmax(0,1fr)}
   .dk-body figure{width:12rem;margin:0 auto}
-  .dk-row,.dk-name{min-height:44px;align-items:center}
-  .dk-name{display:flex;gap:.3rem}
+  .dk-row{min-height:44px;align-items:center}
   .dk-foot{font-size:.75rem;padding:.4rem 0}
   .dk-foot .wrap{gap:.2rem .9rem}
   .dk-foot ul{margin:0;width:100%;justify-content:space-between;gap:.25rem}

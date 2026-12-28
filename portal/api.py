@@ -7,6 +7,7 @@ worked answers {"message": text}. portal.py has already checked sign-in and, for
   GET  /api/me                                who is signed in, settings, and the addresses the app shows
   GET  /api/decks                             {cockatrice: [deck], synced: [deck]}; Commander decks have a bracket (brackets.py)
   GET  /api/decks/<id>                        one deck with its cards
+  GET  /api/decks/covers                      {covers: {deck id: {art, colors}}}: the banner of your decks and friends'
   /api/decks/search, POST /api/decks...       find, copy, follow and edit decks; /api/printings: artwork (deck_tools.py)
   GET  /api/brewers?q=                        {brewers: [{name, avatar}]}
   GET  /api/avatar/<key>                      a player's picture
@@ -320,12 +321,39 @@ def get_decks(r: Req) -> dict:
     return out
 
 
+MAX_LOOKUP = 1500
+
+
+def get_covers(r: Req) -> dict:
+    """{deck id: {art, colors}} for the tiles of /api/decks and /api/groups/decks: the commander's, else the whole deck's.
+    Apart from those lists because after a restart it waits for Scryfall."""
+    decks, key = {}, lambda c: (c["name"], c["set"], c["number"])
+    for row in [*r.portal.store.decks(r.who), *(row for _gid, _m, row in friends.shared(r))]:
+        cards, names = cod_cards(row[3]), deck_tools.commanders(row[3])
+        lead = [c for c in cards if c["commander"] or deck_tools._front(c["name"]) in names]
+        decks[row[0]] = (bool(lead), lead or [c for c in cards if not c["side"]])
+    # shortcut: at most MAX_LOOKUP cards, commanders first; when more decks have none, keep the covers in a table.
+    ask = {key(c): c for _lead, cards in sorted(decks.values(), key=lambda d: not d[0]) for c in cards}
+    known = {key(c): c for c in card_data(list(ask.values())[:MAX_LOOKUP], r.portal.lookup, r.portal.custom)[0]}
+    out = {}
+    for deck_id, (_lead, cards) in decks.items():
+        cards = [known[key(c)] for c in cards if key(c) in known]
+        cover = next((c for c in cards if c["art"] and "Land" not in c["type"]), None) or next((c for c in cards if c["art"]), NO_CARD)
+        out[deck_id] = {"art": cover["art"], "colors": "".join(x for x in "WUBRG" if any(x in c["colors"] for c in cards))}
+    return {"covers": out}
+
+
 def get_deck(r: Req, deck_id: str) -> dict:
     row = next((x for x in r.portal.store.decks(r.who) if x[0] == int(deck_id)), None)  # the player's own only
     if not row:
         raise ApiError(404, "No such deck of yours.")
+    return deck_page(r, row, r.portal.store.brackets(r.who))
+
+
+def deck_page(r: Req, row: tuple, given: dict) -> dict:
+    """A whole deck with its cards' details, and how many of each the one asking owns."""
     have = owned.counts(r.portal.store, r.who)
-    s = _summary(r, row, r.portal.store.brackets(r.who), have)
+    s = _summary(r, row, given, have)
     cards, note = card_data(cod_cards(row[3]), r.portal.lookup, r.portal.custom)
     if have is not None:
         cards = [{**c, "owned": c["qty"] if deck_tools._front(c["name"]) in owned.BASICS else have.get(deck_tools._front(c["name"]), 0)} for c in cards]
@@ -342,6 +370,7 @@ ROUTES = [
     ("GET", r"me", get_me, 0),
     ("GET", r"decks", get_decks, 0),
     ("GET", r"decks/(\d{1,10})", get_deck, 0),
+    ("GET", r"decks/covers", get_covers, 0),
     ("POST", r"decks", deck_tools.post_deck, MAX_BODY),
     ("GET", r"decks/search", deck_tools.get_search, 0),
     ("GET", r"decks/public", deck_tools.get_public, 0),

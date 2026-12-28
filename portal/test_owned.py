@@ -71,6 +71,8 @@ class Owned(test_friends.Server):
         self.assertEqual((c["name"], c["link"], c["cards"], c["printed"], c["running"]), ("Box", BINDER, 7, True, False))
         self.assertIn("1 entries without", c["message"])
         self.assertEqual(self.search(), {"Sol Ring": 5, "Zur, Eternal Schemer": 1, "Wax // Wane": 1})  # no proxy, no token
+        page = self.call("GET", "/api/owned/cards?text=ring")[1]
+        self.assertEqual((page["total"], page["copies"], page["cards"][0]["img"]), (1, 5, owned.image(SID.format(1))))
         deck = self.call("GET", "/api/decks")[1]["cockatrice"][0]
         self.assertEqual(deck["owned"], {"owned": 32, "of": 32})  # basic lands always
         shown = self.call("GET", "/api/decks/1/owned")[1]["cards"]

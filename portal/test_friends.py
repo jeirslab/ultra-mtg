@@ -12,6 +12,7 @@ from socketserver import TCPServer
 import portal
 import test_portal
 import friends
+import owned
 import proxies
 
 COD = ('<cockatrice_deck><zone name="main"><card number="2" name="Sol Ring"/><card number="30" name="Mountain"/>'
@@ -37,6 +38,7 @@ class SqlStore(test_portal.FakeStore):
         self.db.executescript("ATTACH ':memory:' AS ultra_mtg; CREATE TABLE ultra_mtg.moxfield_decks (file_id INTEGER, source TEXT);"
                               " CREATE TABLE ultra_mtg.accounts (authentik_user TEXT, cockatrice_name TEXT);")
         friends.migrate(self)
+        owned.migrate(self)
         proxies.migrate(self)
 
     def _q(self, db, sql, args=()):
@@ -164,6 +166,25 @@ class Groups(Server):
         self.call("PUT", "/api/groups/share", {"results": False, "replays": False, "cards": True, "decks": False})
         self.card("d" * 16, "eve", "Mine")
         self.assertEqual([e["who"] for e in feed()], ["Eve1"])  # your own activity is in the group's feed too
+
+    def test_the_decks_page_shows_friends_decks_as_tiles(self):
+        gid, token = self.group()
+        self.call("POST", "/api/groups/join", {"token": token}, who="bob")
+        cod = ('<cockatrice_deck><format>commander</format><zone name="main"><card number="99" name="Mountain"/></zone>'
+               '<zone name="commander"><card number="1" name="Krenko, Mob Boss"/></zone></cockatrice_deck>')
+        self.s.decks_["Bob1"] = [(5, "Goblins", "2026-12-27 10:00:00", cod, None), (6, "Followed", "2026-12-27 10:00:00", cod, "moxfield:Someone")]
+        self.call("PUT", "/api/groups/share", {"results": False, "replays": False, "cards": False, "decks": True}, who="bob")
+        tiles = self.call("GET", "/api/groups/decks")[1]["decks"]
+        self.assertEqual([(d["name"], d["who"], d["group"], d["cards"], d["format"]) for d in tiles], [("Goblins", "Bob1", gid, 100, "Commander")])
+        covers = self.call("GET", "/api/decks/covers")[1]["covers"]
+        self.assertEqual(covers["5"], {"art": "a", "colors": "R"})
+        self.assertNotIn("6", covers)
+        deck = self.call("GET", f"/api/groups/{gid}/decks/5")[1]
+        self.assertEqual((deck["who"], deck["count"], [c["name"] for c in deck["cards"] if c["commander"]]), ("Bob1", 100, ["Krenko, Mob Boss"]))
+        self.assertEqual(self.call("GET", "/api/decks/5")[0], 404)  # still not one of yours
+        self.assertEqual(self.call("GET", "/api/decks/covers", who="sam")[1]["covers"], {})
+        self.call("PUT", "/api/groups/share", {"results": False, "replays": False, "cards": False, "decks": False}, who="bob")
+        self.assertNotIn("5", self.call("GET", "/api/decks/covers")[1]["covers"])
 
     def log(self, gid, lines):
         with open(os.path.join(self.matches, f"{gid}.jsonl"), "w", encoding="utf-8") as f:

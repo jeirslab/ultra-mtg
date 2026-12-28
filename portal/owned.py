@@ -303,7 +303,7 @@ def post_check(r) -> dict:
         raise _bad(f'Send a deck id, or cards as a list of 1 to {deck_tools.MAX_CHANGES} like {{"name": "Sol Ring", "qty": 1}}.')
     out = tally(cards, counts(r.portal.store, r.who))
     if out is None:
-        raise _bad("No collection here is marked Print owned yet. Add one under Settings, Owned cards.")
+        raise _bad("No collection here is marked Print owned yet. Add one in the Collection tab.")
     return out
 
 
@@ -352,12 +352,12 @@ def get_cards(r) -> dict:
             where += f" AND INSTR(o.colors, '{c}') = 0"
     if q["max_mv"]:
         where, args = where + " AND o.mv <= %s", [*args, int(q["max_mv"])]
-    total = r.portal.store._q("ultra_mtg", "SELECT COUNT(DISTINCT o.front)" + where, tuple(args))[1][0][0]
-    rows = r.portal.store._q("ultra_mtg", "SELECT MIN(o.name), SUM(o.qty), MAX(o.type_line), MAX(o.cost), MAX(o.colors), MAX(o.rules)" + where
+    total, copies = r.portal.store._q("ultra_mtg", "SELECT COUNT(DISTINCT o.front), COALESCE(SUM(o.qty), 0)" + where, tuple(args))[1][0]
+    rows = r.portal.store._q("ultra_mtg", "SELECT MIN(o.name), SUM(o.qty), MAX(o.type_line), MAX(o.cost), MAX(o.colors), MAX(o.rules), MIN(o.scryfall_id)" + where
                              + " GROUP BY o.front ORDER BY o.front LIMIT %s OFFSET %s", (*args, PAGE, PAGE * (int(q["page"]) - 1)))[1]
-    return {"cards": [{"name": name, "owned": int(n), "type": type_line, "cost": cost, "colors": colors, "text": rules}
-                      for name, n, type_line, cost, colors, rules in rows],
-            "total": int(total), "page": int(q["page"]), "pages": -(-int(total) // PAGE),
+    return {"cards": [{"name": name, "owned": int(n), "type": type_line, "cost": cost, "colors": colors, "text": rules, "img": image(sid)}
+                      for name, n, type_line, cost, colors, rules, sid in rows],
+            "total": int(total), "copies": int(copies), "page": int(q["page"]), "pages": -(-int(total) // PAGE),
             "collections": [{k: c[k] for k in ("id", "name", "printed", "cards", "synced")} for c in _collections(r)]}
 
 

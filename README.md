@@ -25,7 +25,7 @@ breakage.
 
 ## Owned cards
 
-Under *Settings, Owned cards*, add a public Moxfield collection, a single Moxfield binder or an Archidekt collection by
+In the *Collection* tab, add a public Moxfield collection, a single Moxfield binder or an Archidekt collection by
 its link (`portal/owned.py`). It is a copy to read: change it on its site and press *Sync*; nothing is read on a
 schedule. Mark it *Print owned* when you have the cards on paper: then your decks show how many of their cards you
 have, pointing at that count shows them, and a card's page lists your printings. Any printing counts, basic lands

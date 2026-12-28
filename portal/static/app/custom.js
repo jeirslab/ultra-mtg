@@ -378,7 +378,7 @@ function officialPicker() {
 }
 dlg.addEventListener("close", () => dlg.onclick = null);
 
-const subnav = here => `<nav class="sub" aria-label="Custom cards">${[["#/custom", "Editor"], ["#/collection", "My collection"], ["#/community", "Community"]].map(([h, t]) => `<a href="${h}" ${h === here ? 'aria-current="page"' : ""}>${t}</a>`).join("")}</nav>`;
+const subnav = here => `<nav class="sub" aria-label="Custom cards">${[["#/custom", "Editor"], ["#/my-cards", "My cards"], ["#/community", "Community"]].map(([h, t]) => `<a href="${h}" ${h === here ? 'aria-current="page"' : ""}>${t}</a>`).join("")}</nav>`;
 
 /* ── collection ── */
 const fresh = () => ({ q: "", colors: [], type: "", sort: "name", dir: 1 });
@@ -393,7 +393,7 @@ async function viewCollection() {
   const at = turn;
   let [{ cards }] = await Promise.all([api("cards/mine"), loadCatalog()]);
   if (at !== turn) return;
-  main.innerHTML = subnav("#/collection") + `<div class="head"><div><h1>My collection</h1><p class="muted" id="count" role="status"></p></div>
+  main.innerHTML = subnav("#/my-cards") + `<div class="head"><div><h1>My cards</h1><p class="muted" id="count" role="status"></p></div>
     <div class="actions"><span class="seg">${["grid", "table"].map(v => `<button type="button" data-view="${v}" aria-pressed="${col.view === v}">${v === "grid" ? "Grid" : "Table"}</button>`).join("")}</span>
     <button type="button" class="small ghost" data-official>Rename an official card</button><a class="button small" href="#/custom">New card</a></div></div>
     <div class="filters"><div><label for="cq">Name or text</label><input type="search" id="cq" value="${esc(col.q)}"></div><div><label for="ct">Type</label>${typeSelect("ct", col.type)}</div>

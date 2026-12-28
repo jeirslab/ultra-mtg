@@ -374,19 +374,30 @@ def get_feed(r, group_id: str) -> dict:
     return {"events": out, "more": len(events) > (page + 1) * per}
 
 
-def get_shared_decks(r) -> dict:
-    """Decks friends in any of your groups share, by words in the name: the home search's "Friends' decks"."""
-    store, q = r.portal.store, " ".join(str(r.query.get("q", "")).split()).lower()[:100]
-    out, seen = [], {r.who}
+def shared(r) -> list:
+    """(group, member, deck row) of the decks friends in your groups share, a friend in two groups once. Not the decks of
+    creators they subscribe to."""
+    store, out, seen = r.portal.store, [], {r.who}
     for gid, _name, _owner, _token in _groups_of(store, r.who):
         for m in _members(store, gid):
             if m in seen or not shares(store, m)["decks"]:
                 continue
             seen.add(m)
-            person = _person(r, m)
-            out += [{"group": gid, "id": row[0], "name": row[1], "who": person["name"], "avatar": person["avatar"]}
-                    for row in store.decks(m) if q in row[1].lower()]
-    return {"decks": out[:30]}
+            out += [(gid, m, row) for row in store.decks(m) if ":" not in (row[4] or "")]
+    return out
+
+
+def get_shared_decks(r) -> dict:
+    """Decks friends share, by words in the name: the home search (30), and without words the Decks page."""
+    import api
+    import owned
+    q = " ".join(str(r.query.get("q", "")).split()).lower()[:100]
+    found = [x for x in shared(r) if q in x[2][1].lower()][:30 if q else 200]
+    have, people = owned.counts(r.portal.store, r.who), {}
+    for m in {m for _gid, m, _row in found}:
+        people[m] = (_person(r, m), r.portal.store.brackets(m))
+    return {"decks": [{**api._summary(r, row, people[m][1], have), "group": gid, "who": people[m][0]["name"], "avatar": people[m][0]["avatar"]}
+                      for gid, m, row in found]}
 
 
 def get_friend_deck(r, group_id: str, deck_id: str) -> dict:
@@ -395,6 +406,6 @@ def get_friend_deck(r, group_id: str, deck_id: str) -> dict:
         if shares(r.portal.store, m)["decks"]:
             for row in r.portal.store.decks(m):
                 if row[0] == int(deck_id):
-                    return {"name": row[1], "cards": [{"qty": c["qty"], "name": c["name"]}
-                                                      for c in api.cod_cards(row[3])]}
+                    person = _person(r, m)
+                    return {**api.deck_page(r, row, r.portal.store.brackets(m)), "group": int(group_id), "who": person["name"], "avatar": person["avatar"]}
     raise api.ApiError(404, "That deck is not shared with this group.")
