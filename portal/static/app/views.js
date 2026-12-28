@@ -172,7 +172,7 @@ function viewPlay() {
       ["/ai/", "grimorio", "Grimorio", "Build and tune a deck, then play it alone against the computer.", ME.ai],
       ["#/convoke", "convoke", "Convoke", "Play with your paper cards over webcam. Friends without a webcam can join with a decklist."],
       ["#/connect", "ai", "Connect your AI", "Let Claude, ChatGPT or Grok build and test decks with you, or play against you."],
-      ["#/help", "cockatrice", "Desktop Cockatrice", "Prefer the classic app? Set it up once and join this server."]].map(deckTile).join("")}</ul>
+      ["#/help", "cockatrice", "Desktop Cockatrice", "Prefer the classic app? Set it up once and join this server."]].map(tile).join("")}</ul>
     ${ME.forge ? `<p class="small muted"><span id="fg-now" role="status"></span> Forge has one shared table, takes about 15 seconds to start, and shows everyone at it the group's decks. <button type="button" class="small ghost" id="fg-stop" hidden>Close the table</button></p>
     <section class="card" id="fg-test"><h2>Test a deck</h2><p>The computer plays your Commander deck against others and counts the wins. It plays simply, so read the result as a hint.</p><div id="fg-form"></div><div id="fg-result" aria-live="polite"></div></section>` : ""}`;
   if (ME.forge) forgeTable().catch(ex => toast(ex.message));
