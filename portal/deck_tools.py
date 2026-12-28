@@ -2,6 +2,7 @@
 
   GET  /api/decks/search?site=&q=&commander=&format=&bracket=&sort=&page=   public decks on Moxfield and Archidekt
   GET  /api/decks/public?link=                {name, format, text}: a public deck, without saving it
+  POST /api/decks/bracket    {cards: [name]}  {bracket, bracketEstimated, bracketWhy}: the estimate of a Commander deck with these cards
   POST /api/decks            {link, sync}     copy a public deck into the player's storage; sync keeps it up to date
                              {name, format, cards}: a new deck, cards as below
   POST /api/decks/<id>       {name, format, cards: [{name, qty, zone, printing}]}
@@ -28,6 +29,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 
 import ai
+import brackets
 import custom_cards as cc
 import deck_links
 import moxfield
@@ -120,7 +122,18 @@ def get_search(r, ask_=None) -> dict:
                 notes.append(f"{moxfield.SITES[site]} did not answer.")
     if not decks:
         raise _bad(" ".join(notes), 503)
-    return {"decks": [d for found in decks for d in found], "page": int(q["page"]), "note": " ".join(notes)}
+    # Moxfield also finds decks by its automatic bracket while showing the one the author set: keep those that show the wanted one.
+    return {"decks": [d for found in decks for d in found if not q["bracket"] or d["bracket"] == int(q["bracket"])], "page": int(q["page"]), "note": " ".join(notes)}
+
+
+def post_bracket(r) -> dict:
+    names, known = r.body.get("cards"), brackets.lists(r.portal.cfg.get("feedDir", ""))
+    if not isinstance(names, list) or not 0 < len(names) <= MAX_CHANGES or not all(isinstance(n, str) for n in names):
+        raise _bad(f"cards is a list of 1 to {MAX_CHANGES} card names.")
+    if not known:
+        raise _bad("The bracket lists are not here yet. Try again later.", 503)
+    level, why = brackets.estimate([" ".join(n.split()) for n in names], known)
+    return {"bracket": level, "bracketEstimated": True, "bracketWhy": why}
 
 
 def get_public(r) -> dict:

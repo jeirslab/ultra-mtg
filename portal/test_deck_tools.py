@@ -188,6 +188,23 @@ class Decks(Base):
             with self.assertRaises(api.ApiError, msg=bad):
                 deck_tools.get_search(self.r(**bad), ask)
 
+    def test_search_keeps_only_decks_that_show_the_bracket(self):
+        def ask(url):
+            if "moxfield" in url:  # found by its automatic bracket, shown with the author's
+                return {"data": [{"publicId": "a", "name": "A", "bracket": 4, "autoBracket": 3}, {"publicId": "b", "name": "B", "bracket": 3}]}
+            return {"results": [{"id": 1, "name": "C", "edhBracket": 3}, {"id": 2, "name": "D", "edhBracket": None}]}
+        self.assertEqual([d["name"] for d in deck_tools.get_search(self.r(bracket="3"), ask)["decks"]], ["B", "C"])
+        self.assertEqual([d["name"] for d in deck_tools.get_search(self.r(), ask)["decks"]], ["A", "B", "C", "D"])
+
+    def test_bracket_of_card_names(self):
+        known = {"game_changers": ["rhystic study"], "land_denial": [], "extra_turns": [], "combos": []}
+        with mock.patch.object(deck_tools.brackets, "lists", lambda _dir: known):
+            self.assertEqual(deck_tools.post_bracket(self.r({"cards": ["Island", "Rhystic  Study"]})),
+                             {"bracket": 3, "bracketEstimated": True, "bracketWhy": "1 Game Changer (Rhystic Study)"})
+            for bad in (None, [], [1], ["Island"] * 301):
+                self.assertRaises(api.ApiError, deck_tools.post_bracket, self.r({"cards": bad}))
+        self.assertRaises(api.ApiError, deck_tools.post_bracket, self.r({"cards": ["Island"]}))  # no lists yet
+
     def test_own_picture_on_a_real_card(self):
         def post(**body):
             with mock.patch.object(ai_cards, "download", lambda *_a: picture):

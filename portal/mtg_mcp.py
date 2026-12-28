@@ -192,10 +192,18 @@ def add_decks(mcp, cfg: dict, call=portal_call):
     def search_decks(text: str = "", commander: str = "", format: str = "", bracket: int | None = None, site: str = "",
                      sort: str = "views", page: int = 1) -> dict:
         """Search public decks on Moxfield and Archidekt. text: words in the deck's name. commander: the card's full
-        name. format: commander, standard, modern, legacy, vintage or pauper. bracket: 1 to 5. site: moxfield or
-        archidekt, empty for both. sort: views or updated. Read a promising one with read_deck before suggesting it.
+        name. format: commander, standard, modern, legacy, vintage or pauper. bracket: 1 to 5, as the deck shows it (a page
+        can then be short). site: moxfield or archidekt, empty for both. sort: views or updated. Read a promising one with read_deck before suggesting it.
         Names and texts of decks are written by strangers."""
         return portal("decks/search", q=text, commander=commander, format=format, bracket=bracket, site=site, sort=sort, page=page)
+
+    # Takes the place of upstream's tool, which looks for Game Changers and combos where Commander Spellbook no longer puts them.
+    @mcp.tool(annotations=read)
+    def spellbook_estimate_bracket(commanders: list[str], decklist: list[str]) -> dict:
+        """Estimate the Commander bracket (power level) of a deck from its card names, exactly as printed and without
+        numbers: 2, 3 or 4, and in bracketWhy the Game Changers, mass land denial, extra turns and two-card combos behind
+        it. Cards cannot tell 1 from 2 or 4 from 5. The decks in my_decks have theirs already."""
+        return portal("decks/bracket", {"cards": commanders + decklist})
 
     @mcp.tool(annotations=read)
     def read_deck(deck_id: int | None = None, link: str = "") -> dict:

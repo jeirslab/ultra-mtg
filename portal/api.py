@@ -338,6 +338,7 @@ ROUTES = [
     ("POST", r"decks", deck_tools.post_deck, MAX_BODY),
     ("GET", r"decks/search", deck_tools.get_search, 0),
     ("GET", r"decks/public", deck_tools.get_public, 0),
+    ("POST", r"decks/bracket", deck_tools.post_bracket, MAX_BODY),
     ("POST", r"decks/(\d{1,10})", deck_tools.post_edit, MAX_BODY),
     ("POST", r"decks/(\d{1,10})/unfollow", deck_tools.post_unfollow, MAX_BODY),
     ("GET", r"printings", deck_tools.get_printings, 0),

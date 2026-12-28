@@ -78,6 +78,8 @@ class McpTest(unittest.TestCase):
         with mock.patch.object(mtg_mcp, "username", lambda: "ann"):
             asyncio.run(go("search_decks", commander="Krenko, Mob Boss", bracket=3))
             self.assertEqual(seen.pop()[1], "decks/search?commander=Krenko%2C+Mob+Boss&bracket=3&sort=views&page=1")
+            asyncio.run(go("spellbook_estimate_bracket", commanders=["Baral"], decklist=["Sol Ring"]))
+            self.assertEqual(seen.pop(), ("ann", "decks/bracket", {"cards": ["Baral", "Sol Ring"]}, None))
             self.assertEqual(asyncio.run(go("read_deck", deck_id=7)).data["cards"], [
                 {"name": "Sol Ring", "qty": 1, "zone": "side", "printing": "cmm:703", "type": "Artifact", "cost": "{1}"}])
             asyncio.run(go("edit_deck", deck_id=7, cards=[{"name": "Sol Ring", "printing": "neo:1"}]))
@@ -92,6 +94,16 @@ class McpTest(unittest.TestCase):
             out = asyncio.run(go("own_card_art", name="Sol Ring", art="https://x.example/a.png"))
             self.assertEqual([c.type for c in out.content], ["text", "image"])
             self.assertEqual(seen[-1][2], {"name": "Sol Ring", "art_url": "https://x.example/a.png", "full_card": False, "shown_name": "", "flavor": "", "save": False})
+
+    def test_our_bracket_estimate_replaces_upstreams(self):
+        from mtg_mcp_server.server import mcp
+        mtg_mcp.add_decks(mcp, {}, lambda *_a, **_k: {"bracket": 3, "bracketWhy": "1 Game Changer (Mana Drain)"})
+
+        async def go():
+            async with Client(mcp) as c:
+                return await c.call_tool("spellbook_estimate_bracket", {"commanders": ["Baral"], "decklist": ["Mana Drain"]})
+        with mock.patch.object(mtg_mcp, "username", lambda: "ann"):
+            self.assertEqual(asyncio.run(go()).data["bracket"], 3)
 
     def test_cards_are_drawn_and_uploaded_as_the_player(self):
         from starlette.testclient import TestClient
