@@ -302,6 +302,23 @@ main[data-view=home]>.wrap{padding-block:1.75rem 4rem}
 .dk-foot li{display:flex;gap:.3rem;align-items:center}
 main[data-view=decks]~.toast{bottom:5rem}
 
+/* ── owned cards ── */
+button.own{display:inline-block;min-height:0;margin:.3rem 0 0;padding:.1rem .5rem;font-size:.75rem;font-weight:700;background:var(--ok-bg);color:var(--ok);border:1px solid currentColor;border-radius:var(--r)}
+.list button.own{margin-left:.5rem}
+#own-pop{position:fixed;inset:auto;margin:0;width:min(27rem,calc(100vw - 16px));max-height:min(24rem,60vh);overflow:auto;padding:.75rem;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:var(--r);box-shadow:0 12px 30px rgb(0 0 0/.35)}
+#own-pop p{margin:0;font-size:.875rem}
+#own-pop ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(5.5rem,1fr));gap:.6rem}
+#own-pop li{display:block;border:0;padding:0}
+#own-pop a{display:block;color:var(--ink);font-size:.75rem;text-align:center;text-decoration:none}
+#own-pop a:hover img,#own-pop a:focus-visible img{outline:3px solid var(--act);outline-offset:1px}
+.own-short{flex:none;font-size:.6875rem;font-weight:700;color:var(--err);background:var(--err-bg);border-radius:var(--r);padding:0 .35rem;align-self:center}
+.zoom{position:relative}
+.zoom .own-short{position:absolute;left:.4rem;bottom:.4rem;padding:.1rem .4rem}
+.card-page{display:grid;grid-template-columns:18rem minmax(0,1fr);gap:1.5rem;align-items:start;margin-bottom:2rem}
+.card-page .faces{display:grid;gap:1rem}
+.own-prints{grid-template-columns:repeat(auto-fill,minmax(8rem,1fr))}
+@media(max-width:52rem){.card-page{grid-template-columns:minmax(0,1fr)}.card-page .faces{max-width:18rem;margin:0 auto}button.own{min-height:44px}}
+
 @media(max-width:52rem){
   .top div{padding:0 .5rem;min-height:0}
   .top nav{margin:0}

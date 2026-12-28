@@ -95,6 +95,23 @@ class McpTest(unittest.TestCase):
             self.assertEqual([c.type for c in out.content], ["text", "image"])
             self.assertEqual(seen[-1][2], {"name": "Sol Ring", "art_url": "https://x.example/a.png", "full_card": False, "shown_name": "", "flavor": "", "save": False})
 
+    def test_owned_cards_ask_the_portal_as_the_player(self):
+        mcp, seen = FastMCP("t"), []
+        mtg_mcp.add_decks(mcp, {}, lambda _cfg, who, path, body=None, method=None: seen.append((who, path, body)) or {"ok": 1})
+
+        async def go():
+            async with Client(mcp) as c:
+                await c.call_tool("search_my_cards", {"colors": "WU", "max_mv": 0})
+                await c.call_tool("check_owned", {"deck_id": 7})
+                await c.call_tool("check_owned", {"cards": [{"name": "Sol Ring"}]})
+        with self.assertRaises(Exception):
+            asyncio.run(go())
+        self.assertEqual(seen, [])
+        with mock.patch.object(mtg_mcp, "username", lambda: "ann"):
+            asyncio.run(go())
+        self.assertEqual(seen, [("ann", "owned/cards?colors=WU&max_mv=0&page=1", None), ("ann", "owned/check", {"deck": 7}),
+                                ("ann", "owned/check", {"cards": [{"name": "Sol Ring"}]})])
+
     def test_our_bracket_estimate_replaces_upstreams(self):
         from mtg_mcp_server.server import mcp
         mtg_mcp.add_decks(mcp, {}, lambda *_a, **_k: {"bracket": 3, "bracketWhy": "1 Game Changer (Mana Drain)"})

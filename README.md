@@ -23,6 +23,14 @@ The sync only changes files it wrote: a synced deck you edited is kept, and a ne
 Unsubscribing removes that creator's decks except the ones you edited. Both sites' APIs are unofficial, so expect
 breakage.
 
+## Owned cards
+
+Under *Settings, Owned cards*, add a public Moxfield collection, a single Moxfield binder or an Archidekt collection by
+its link (`portal/owned.py`). It is a copy to read: change it on its site and press *Sync*; nothing is read on a
+schedule. Mark it *Print owned* when you have the cards on paper: then your decks show how many of their cards you
+have, pointing at that count shows them, and a card's page lists your printings. Any printing counts, basic lands
+always do. Only you see your cards. Your AI searches them with `search_my_cards` and checks a deck with `check_owned`.
+
 ## Deck-building with an AI assistant
 
 With `services.ultra-mtg.mcp` on, add `https://<mcp host>/mcp` to Claude, ChatGPT or another MCP client as a
@@ -70,6 +78,7 @@ same player.
 | `portal/ai_cards.py` | Custom cards made in the player's own AI app, through the MCP (LAB-24) |
 | `portal/deck_tools.py`, `portal/deck_links.py` | Deck search, copying, following, editing and artwork, for the app and the MCP |
 | `portal/card_maker.py` | AI card maker at `/card-maker` (`services.ultra-mtg.cardMaker`): LLM text, ComfyUI art, our own frame; saved as set `AICM` |
+| `portal/owned.py` | Owned cards: collections imported by link, what a deck lacks, a card's page |
 | `portal/moxfield.py`, `nix/moxfield.nix` | Moxfield and Archidekt deck sync and subscriptions: the app's buttons and the daily unit |
 | `portal/ai.py`, `nix/ai.nix`, `nix/grimorio.nix` | Play against the AI (LAB-11): Grimório + Forge (`services.ultra-mtg.ai`); Grimório is PolyForm Noncommercial |
 | `portal/convoke.py` | Paper cards over webcam: players' open tables at convoke.games on the Play page |

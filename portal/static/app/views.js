@@ -11,6 +11,9 @@ const HERO = "https://cards.scryfall.io/art_crop/front/7/0/702c4781-670b-49ae-b5
 const when = iso => { const d = Math.floor((Date.now() - Date.parse(iso.replace(" ", "T"))) / 864e5); return d < 1 ? "today" : d < 2 ? "yesterday" : d < 30 ? `${d} days ago` : iso.slice(0, 10); };
 const allDecks = async () => { const d = await api("decks"); return { ...d, all: [...d.cockatrice, ...d.synced].sort((a, b) => !!a.creator - !!b.creator) }; };  // the player's own first
 const SITE = { moxfield: "Moxfield", archidekt: "Archidekt" };
+const cardLink = name => "#/card/" + encodeURIComponent(name);
+// How much of a deck the player owns; pointing at it shows those cards (ownedPreview).
+const ownedOf = d => d.owned ? `<button type="button" class="own" data-owned="${d.id}" aria-expanded="false">${d.owned.owned} of ${d.owned.of} in your collection</button>` : "";
 let turn = 0;                                                   // a view that answers late must not overwrite the next one
 
 function results(title, items, empty) {
@@ -31,7 +34,7 @@ const SEARCHES = {
     let found = [];
     const r = await fetch("https://api.scryfall.com/cards/search?q=" + encodeURIComponent(v), { referrerPolicy: "no-referrer" });
     if (r.ok) found = (await r.json()).data.slice(0, 12); else if (r.status !== 404) throw new Error("Scryfall did not answer.");
-    results(`Cards: ${v}`, found.length ? [`<ul class="cards">${found.map(c => `<li><a href="${esc(c.scryfall_uri)}" target="_blank" rel="noreferrer"><img class="pic" src="${esc((c.image_uris || c.card_faces?.[0].image_uris)?.normal)}" alt="${esc(c.name)}" loading="lazy"></a></li>`).join("")}</ul>`] : [], "No card matches.");
+    results(`Cards: ${v}`, found.length ? [`<ul class="cards">${found.map(c => `<li><a href="${esc(cardLink(c.name))}"><img class="pic" src="${esc((c.image_uris || c.card_faces?.[0].image_uris)?.normal)}" alt="${esc(c.name)}" loading="lazy"></a></li>`).join("")}</ul>`] : [], "No card matches.");
   },
   async Brewers(v) {
     const { brewers } = await api("brewers?q=" + encodeURIComponent(v));
@@ -202,7 +205,7 @@ async function viewDecks(key) {
   const id = decks.all.some(d => d.id === +key) ? +key : [...decks.all].sort((a, b) => !!a.creator - !!b.creator || b.updated.localeCompare(a.updated))[0]?.id;
   const deck = id === undefined ? null : await api("decks/" + id);
   if (mine !== turn) return;
-  const rows = items => `<ul class="list">${items.map(d => `<li><span><a class="dk-name" href="#/decks/${d.id}" ${d.id === id ? 'aria-current="page"' : ""}>${esc(d.name)}</a>${bracket(d)} <span class="small muted">${d.cards} cards, ${when(d.updated)}</span></span><span class="dk-acts">${SITE[d.source] ? `<button type="button" class="small ghost" data-sync-deck="${d.id}" aria-label="Sync ${esc(d.name)} from ${SITE[d.source]}">Sync</button>` : ""}<a class="button small ghost" href="/web/#/deck/${d.id}">Edit</a></span></li>`).join("")}</ul>`;
+  const rows = items => `<ul class="list">${items.map(d => `<li><span><a class="dk-name" href="#/decks/${d.id}" ${d.id === id ? 'aria-current="page"' : ""}>${esc(d.name)}</a>${bracket(d)} <span class="small muted">${d.cards} cards, ${when(d.updated)}</span>${ownedOf(d)}</span><span class="dk-acts">${SITE[d.source] ? `<button type="button" class="small ghost" data-sync-deck="${d.id}" aria-label="Sync ${esc(d.name)} from ${SITE[d.source]}">Sync</button>` : ""}<a class="button small ghost" href="/web/#/deck/${d.id}">Edit</a></span></li>`).join("")}</ul>`;
   const list = items => [["Commander", items.filter(d => d.commander)], ["Other formats", items.filter(d => !d.commander)]]
     .map(([title, l]) => l.length ? `<p class="dk-kind">${title} (${l.length})</p>${rows(l)}` : "").join("") || `<p class="muted">None yet.</p>`;
   const from = [...new Set(decks.synced.filter(d => !d.followed).map(d => d.source + ":" + d.creator))].sort((a, b) => a.endsWith(":") ? -1 : b.endsWith(":") ? 1 : a.localeCompare(b));
@@ -227,7 +230,7 @@ async function viewDecks(key) {
       <p class="who">${face(ME.name, ME.avatar)}<b>${esc(ME.name)}</b></p><h1>${esc(deck.name)}</h1>
       <p class="pills">${["Private", deck.format, deck.creator ? `By ${deck.creator}` : SITE[deck.source] ? "Synced" : "This server", ...colors.map(x => COLOR[x])].filter(Boolean).map(t => `<span class="pill">${esc(t)}</span>`).join("")}${bracket(deck)}</p>
       <p>${deck.count} cards.${deck.bracketEstimated ? ` Bracket ${deck.bracket} is an estimate: ${esc(deck.bracketWhy)}.` : ""}</p>
-      <p class="stats"><span>Updated ${esc(when(deck.updated))}</span></p></div></header>
+      <p class="stats"><span>Updated ${esc(when(deck.updated))}</span></p>${ownedOf(deck)}</div></header>
     <div class="dk-bar"><div class="wrap" role="group" aria-label="Deck actions"><a class="button" href="/web/">Playtest</a><a class="button" href="/web/#/deck/${deck.id}">Open deck editor</a><a class="button" href="#/proxies/${deck.id}">Print proxies</a>${SITE[deck.source] ? `<button type="button" data-sync-deck="${deck.id}">Sync from ${SITE[deck.source]}</button>` : ""}${deck.followed ? `<button type="button" data-unfollow="${deck.id}">Stop syncing</button>` : ""}</div></div>
     <div class="wrap">${deck.note ? `<p class="msg err">${esc(deck.note)}</p>` : ""}${ME.forge && cards.some(c => c.custom) ? `<p class="msg">This deck has custom cards (${esc(cards.filter(c => c.custom).map(c => c.name).join(", "))}). Forge and Grimorio have no rules for them, so the deck is only in Webatrice and Cockatrice.</p>` : ""}<div class="head dk-head"><h2>Deck list</h2><div class="dk-opts">${opt("view", "View", [["text", "Text"], ["images", "Images"]])}${opt("group", "Group", [["type", "Type"], ["mv", "Mana value"]])}${opt("sort", "Sort", [["name", "Name"], ["mv", "Mana value"]])}</div></div>
     <div class="dk-body">${lead?.img ? `<figure><img class="pic" src="${esc(lead.img)}" alt="${esc(lead.name)}"><figcaption class="small muted">${lead.commander ? "Commander" : "Cover card"}</figcaption></figure>` : "<figure></figure>"}<div id="dk-list"></div></div>
@@ -235,6 +238,7 @@ async function viewDecks(key) {
     ${lists}</div>
     <div class="dk-foot"><div class="wrap"><span>${deck.count} cards</span>${deck.format ? `<span>${esc(deck.format)}</span>` : ""}
       <ul aria-label="Cards by type">${KINDS.slice(0, -1).map(([t, many, d]) => `<li title="${many}">${svg(d)}<span class="vh">${many} </span>${count(main_.filter(c => kindOf(c)[0] === t))}</li>`).join("")}</ul></div></div>`;
+  const short = c => c.owned < c.qty ? `<span class="own-short">${c.owned ? `own ${c.owned}` : "not owned"}</span>` : "";  // undefined without a collection
   const draw = () => {
     const order = (x, y) => (deckView.sort === "mv" && x.mv - y.mv) || x.name.localeCompare(y.name);
     const groups = deckView.group === "type"
@@ -243,22 +247,71 @@ async function viewDecks(key) {
     groups.push(["Sideboard", "", cards.filter(c => c.side)]);
     $("#dk-list").className = deckView.view === "text" ? "dk-cols" : "dk-imgs";
     $("#dk-list").innerHTML = groups.filter(g => g[2].length).map(([title, icon, l]) => `<section><h3>${icon} ${title} (${count(l)})</h3><ul>${l.sort(order).map(c => `<li>${deckView.view === "text"
-      ? `<button type="button" class="dk-row" data-peek="${cards.indexOf(c)}" aria-label="${esc(c.name)}, details"><span>${c.qty}</span><span>${esc(c.name)}</span><span class="cost">${costSyms(c.cost).map(sym).join("")}</span><span class="caret" aria-hidden="true"></span></button>`
-      : `<button type="button" class="zoom" data-peek="${cards.indexOf(c)}">${c.img ? `<img class="pic" src="${esc(c.img)}" alt="${esc(c.name)}" loading="lazy">` : esc(c.name)}</button>`}</li>`).join("")}</ul></section>`).join("");
+      ? `<button type="button" class="dk-row" data-peek="${cards.indexOf(c)}" aria-label="${esc(c.name)}, details"><span>${c.qty}</span><span>${esc(c.name)}</span>${short(c)}<span class="cost">${costSyms(c.cost).map(sym).join("")}</span><span class="caret" aria-hidden="true"></span></button>`
+      : `<button type="button" class="zoom" data-peek="${cards.indexOf(c)}">${c.img ? `<img class="pic" src="${esc(c.img)}" alt="${esc(c.name)}" loading="lazy">` : esc(c.name)}${short(c)}</button>`}</li>`).join("")}</ul></section>`).join("");
   };
   wireDecks(); const act = main.onclick;
   main.onclick = e => {
     const n = e.target.closest("button")?.dataset.peek; if (n === undefined) return act(e);
     const c = cards[n];
-    if (!c.img) return toast("No picture for that card");
-    dlg.className = "";
-    dlg.innerHTML = `<img class="pic" src="${esc(c.img)}" alt="${esc(c.name)}"><div class="actions"><button type="button" class="plain">Close</button></div>`;
-    dlg.onclick = ev => { if (ev.target.closest("button")) dlg.close(); };
-    dlg.showModal();
+    if (!c.img) return c.custom ? toast("No picture for that card") : location.hash = cardLink(c.name);
+    picture(c.img, c.name);
+    if (!c.custom) $(".actions", dlg).insertAdjacentHTML("afterbegin", `<a class="button" href="${esc(cardLink(c.name))}">Open card page</a>`);  // a custom card has none
   };
   main.oninput = e => { const k = e.target.id.slice(3); if (k in deckView) { deckView[k] = e.target.value; draw(); } };
   draw();
 }
+/* ── the cards of a deck the player owns, shown while pointing at (or pressing) its count ── */
+const ownedPreview = (() => {
+  const pop = document.createElement("div");
+  pop.id = "own-pop"; pop.popover = "auto"; pop.setAttribute("role", "group"); pop.setAttribute("aria-label", "Cards you own");
+  let from = null, timer = 0;
+  const later = (fn, ms) => { clearTimeout(timer); timer = setTimeout(fn, ms); };
+  const place = () => {
+    const b = from.getBoundingClientRect(), h = pop.offsetHeight;
+    pop.style.left = Math.max(8, Math.min(b.left, innerWidth - pop.offsetWidth - 8)) + "px";
+    pop.style.top = (b.bottom + 6 + h > innerHeight && b.top - 6 - h > 0 ? b.top - 6 - h : b.bottom + 6) + "px";
+  };
+  async function show(button) {
+    clearTimeout(timer);
+    if (from === button && pop.matches(":popover-open")) return;
+    if (pop.matches(":popover-open")) pop.hidePopover();
+    from = button; button.after(pop);  // next in the tab order
+    button.setAttribute("aria-expanded", "true");
+    pop.innerHTML = `<p role="status">Loading&hellip;</p>`;
+    pop.showPopover(); place();
+    try {
+      const { cards } = await api(`decks/${button.dataset.owned}/owned`);
+      if (from !== button) return;
+      pop.innerHTML = cards.length ? `<ul>${cards.map(c => `<li><a href="${esc(cardLink(c.name))}"><img class="pic" src="${esc(c.img)}" alt="${esc(c.name)}" loading="lazy"><span>${c.owned} owned</span></a></li>`).join("")}</ul>` : `<p>You own none of these cards.</p>`;
+    } catch (ex) { pop.innerHTML = `<p>${esc(ex.message)}</p>`; }
+    if (pop.matches(":popover-open")) place();
+  }
+  pop.addEventListener("toggle", e => { if (e.newState === "closed" && from) { from.setAttribute("aria-expanded", "false"); from = null; } });
+  const over = e => e.target.closest?.("[data-owned], #own-pop");
+  document.addEventListener("pointerover", e => {
+    if (e.pointerType !== "mouse") return;
+    const at = over(e);
+    if (at?.dataset.owned) return later(() => at.isConnected && show(at), 150);
+    at ? clearTimeout(timer) : from ? later(() => pop.isConnected && pop.matches(":popover-open") && pop.hidePopover(), 300) : clearTimeout(timer);
+  });
+  document.addEventListener("click", e => { const b = e.target.closest?.("[data-owned]"); if (b) show(b); });
+})();
+
+async function viewCard(arg) {
+  const mine = turn;
+  main.innerHTML = `<p role="status">Loading the card&hellip;</p>`;
+  const c = await api("card?name=" + encodeURIComponent(decodeURIComponent(arg || "")));
+  if (mine !== turn) return;
+  const n = c.printings.reduce((s, p) => s + p.qty, 0);
+  document.title = `${c.name} - ultra-mtg`;
+  main.innerHTML = `<h1>${esc(c.name)}</h1><div class="card-page"><div class="faces">${c.faces.filter(f => f.img).map(f => `<img class="pic" src="${esc(f.img)}" alt="${esc(f.name)}">`).join("")}</div><div class="stack">
+    <section class="card">${c.faces.map(f => `${c.faces.length > 1 ? `<h2>${esc(f.name)}</h2>` : ""}<p><b>${esc(f.type)}</b> ${costSyms(f.cost).map(sym).join("")}</p>${f.text.split("\n").map(t => `<p>${rich(t)}</p>`).join("")}${f.pt ? `<p><b>${esc(f.pt)}</b></p>` : ""}`).join("")}
+      <p class="small"><a href="${esc(c.url)}" target="_blank" rel="noreferrer">Rulings and prices on Scryfall</a></p></section>
+    <section class="card"><h2>${n ? `You own ${n}` : "In your collection"}</h2>${n ? `<ul class="cards own-prints">${c.printings.map(p => `<li><img class="pic" src="${esc(p.img)}" alt="${esc(p.name)}, ${esc(p.set.toUpperCase())} ${esc(p.number)}" loading="lazy"><p>${p.qty} &times; ${esc(p.set.toUpperCase())} ${esc(p.number)}${p.finish ? `, ${esc(p.finish)}` : ""}<br>${esc(p.collection)}</p></li>`).join("")}</ul>` : `<p class="muted">None in a collection marked &ldquo;Print owned&rdquo;. <a href="#/settings">Your collections</a></p>`}</section>
+    <section class="card"><h2>In your decks</h2>${c.decks.length ? `<ul class="list">${c.decks.map(d => `<li><a href="#/decks/${d.id}">${esc(d.name)}</a><span class="small muted">${d.qty} ${d.qty > 1 ? "copies" : "copy"}</span></li>`).join("")}</ul>` : `<p class="muted">None of them.</p>`}</section></div></div>`;
+}
+
 function wireDecks() {
   wire(); const act = main.onclick;
   main.onclick = e => {
@@ -400,11 +453,24 @@ async function drawSubscriptions() {
     ${subscriptions.length ? `<ul class="list">${subscriptions.map(s => `<li><span><b>${esc(s.name)}</b><span class="small muted">${SITE[s.site]}, ${s.decks} ${s.decks === 1 ? "deck" : "decks"} here</span></span><button type="button" class="small ghost" data-unsub="${esc(s.name)}" data-site="${s.site}" aria-label="Unsubscribe from ${esc(s.name)}">Unsubscribe</button></li>`).join("")}</ul>` : ""}
     <form data-f="subscriptions"><label for="sub">Username, or a link to their profile</label><input type="text" id="sub" name="name" maxlength="120" required><label for="subsite">Site</label><select id="subsite" name="site">${Object.entries(SITE).map(([k, t]) => `<option value="${k}">${t}</option>`).join("")}</select><button>Subscribe</button></form>`;
 }
+// The player's imported collections; asks again every few seconds while one is being read.
+async function drawOwned() {
+  const mine = turn, { collections } = await api("owned"), box = $("#owned");
+  if (mine !== turn || !box) return;
+  if (!$("#own-list")) box.innerHTML = `<h2>Owned cards</h2><p class="small">Bring in a public Moxfield or Archidekt collection to see on your decks which cards you have. It is a copy to read: change it on its site, then sync. Only you see it.</p><div id="own-list"></div>
+    <form data-f="owned"><label for="own-link">Collection link</label><input type="url" id="own-link" name="link" required placeholder="https://moxfield.com/collection/..."><p class="small muted">One collection at a time. A single Moxfield binder works too.</p>
+      <label class="check"><input type="checkbox" name="printed"> Print owned: I have these cards on paper</label><button>Add collection</button></form>`;
+  $("#own-list").innerHTML = collections.length ? `<ul class="list">${collections.map(c => `<li><span><a href="${esc(c.link)}" target="_blank" rel="noreferrer"><b>${esc(c.name)}</b></a> <span class="small muted">${SITE[c.site]}</span><br><span class="small muted" role="status">${c.running ? "Reading it&hellip;" : esc(c.message)}${c.synced ? ` Synced ${esc(when(c.synced))}.` : ""}</span><br><label class="check"><input type="checkbox" data-printed="${c.id}" ${c.printed ? "checked" : ""}> Print owned</label></span>
+      <span class="dk-acts"><button type="button" class="small ghost" data-coll="${c.id}" data-do="sync" aria-label="Sync ${esc(c.name)}" ${c.running ? "disabled" : ""}>Sync</button><button type="button" class="small ghost" data-coll="${c.id}" data-do="remove" data-name="${esc(c.name)}" aria-label="Remove ${esc(c.name)}">Remove</button></span></li>`).join("")}</ul>` : "";
+  if (collections.some(c => c.running)) setTimeout(() => mine === turn && drawOwned().catch(() => {}), 3000);
+}
+
 function viewSettings() {
   main.innerHTML = `<h1>Account settings</h1><p class="lead">Signed in as ${esc(ME.user)}. <a href="${esc(ME.logoutUrl)}">Sign out</a></p><div class="work even"><div class="stack">
     <section class="card"><h2>Profile picture</h2><div class="row" style="align-items:center"><span class="avatar big" ${ME.avatar ? `style="background-image:url('${esc(ME.avatar)}')"` : ""}>${ME.avatar ? "" : esc(ME.name.slice(0, 2))}</span><button type="button" class="plain" data-avatar>Upload picture</button></div><p class="small muted">PNG or JPEG, up to 2 MiB.</p></section>
     <section class="card"><h2>Your Moxfield and Archidekt</h2><form data-f="mox"><label for="mox">Moxfield username</label><input type="text" id="mox" name="moxfield_user" value="${esc(ME.settings.moxfield_user || "")}" maxlength="40"><label for="adk">Archidekt username</label><input type="text" id="adk" name="archidekt_user" value="${esc(ME.settings.archidekt_user || "")}" maxlength="40"><button>Save usernames</button><p class="small muted">Your public decks there are brought in, and synced daily. Leave one empty to stop.</p></form>
       <p class="small" role="status">${esc(ME.moxfield)}</p><button type="button" class="plain" data-sync>Sync now</button></section>
+    <section class="card" id="owned"><h2>Owned cards</h2><p role="status">Loading&hellip;</p></section>
     <section class="card" id="subs"><h2>Deck subscriptions</h2><p role="status">Loading&hellip;</p></section>
     ${accountCard()}
     <section class="card"><h2>Theme</h2><span class="seg" role="group" aria-label="Theme">${["system", "light", "dark"].map(t => `<button type="button" data-theme-pick="${t}" aria-pressed="${getTheme() === t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join("")}</span></section></div>
@@ -426,6 +492,11 @@ function viewSettings() {
       return i.click();
     }
     if ("sync" in d) return syncMoxfield(b);
+    if (d.coll) {
+      if (d.do === "remove" && !confirm(`Remove ${d.name} from ultra-mtg? Nothing changes on its site.`)) return;
+      b.disabled = true;
+      return api(`owned/${d.coll}${d.do === "sync" ? "/sync" : ""}`, d.do === "sync" ? "POST" : "DELETE", {}).then(r => { toast(r.message); return drawOwned(); }).catch(ex => { toast(ex.message); b.disabled = false; });
+    }
     if (d.unsub) {
       if (!confirm(`Unsubscribe from ${d.unsub}? Their decks are removed here, except ones you edited.`)) return;
       b.disabled = true;
@@ -439,11 +510,17 @@ function viewSettings() {
     act(e);
   };
   main.oninput = e => {
-    if (!e.target.dataset.share) return;
+    const t = e.target;
+    if (t.dataset.printed) return api("owned/" + t.dataset.printed, "PUT", { printed: t.checked }).then(r => toast(r.message), ex => { t.checked = !t.checked; toast(ex.message); });
+    if (!t.dataset.share) return;
     api("groups/share", "PUT", Object.fromEntries($$("[data-share]").map(x => [x.dataset.share, x.checked]))).then(r => toast(r.message), ex => toast(ex.message));
   };
   main.onsubmit = e => {
     e.preventDefault(); const f = e.target.dataset.f, body = Object.fromEntries(new FormData(e.target));
+    if (f === "owned") {
+      const go = e.target.querySelector("button"); go.disabled = true;
+      return api(f, "POST", { link: body.link, printed: !!body.printed }).then(r => { toast(r.message); e.target.reset(); return drawOwned(); }).catch(ex => toast(ex.message)).finally(() => go.disabled = false);
+    }
     if (f === "subscriptions") {
       const go = e.target.querySelector("button"); go.disabled = true;
       return api(f, "POST", body).then(r => { toast(r.message); return drawSubscriptions(); }).catch(ex => { toast(ex.message); go.disabled = false; });
@@ -451,7 +528,7 @@ function viewSettings() {
     if (f === "groups") return api("groups", "POST", body).then(r => { toast(r.message); return drawGroups(); }).catch(ex => toast(ex.message));
     api(f === "mox" ? "settings" : f, f === "mox" ? "PUT" : "POST", body).then(r => again(r.message), ex => toast(ex.message));
   };
-  for (const draw of [drawGroups, drawSubscriptions]) draw().catch(ex => toast(ex.message));
+  for (const draw of [drawGroups, drawSubscriptions, drawOwned]) draw().catch(ex => toast(ex.message));
 }
 
 async function viewBots() {
@@ -495,8 +572,8 @@ async function viewBans() {
 }
 
 /* ── router ── */
-const VIEWS = { home: viewHome, play: viewPlay, convoke: viewConvoke, decks: viewDecks, custom: viewEditor, collection: viewCollection, community: viewCommunity, proxies: viewProxies, help: viewHelp, connect: viewConnect, settings: viewSettings, join: viewJoin, bots: viewBots, bans: viewBans };
-const TITLES = { home: "Home", play: "Play", convoke: "Convoke", decks: "Decks", custom: "Card editor", collection: "My collection", community: "Community cards", proxies: "Proxies", help: "Help", connect: "Connect your AI", settings: "Settings", join: "Join a group", bots: "Bots", bans: "Bans" };
+const VIEWS = { home: viewHome, play: viewPlay, convoke: viewConvoke, decks: viewDecks, custom: viewEditor, collection: viewCollection, community: viewCommunity, proxies: viewProxies, help: viewHelp, connect: viewConnect, settings: viewSettings, card: viewCard, join: viewJoin, bots: viewBots, bans: viewBans };
+const TITLES = { home: "Home", play: "Play", convoke: "Convoke", decks: "Decks", custom: "Card editor", collection: "My collection", community: "Community cards", proxies: "Proxies", help: "Help", connect: "Connect your AI", settings: "Settings", card: "Card", join: "Join a group", bots: "Bots", bans: "Bans" };
 async function route() {
   const [first, arg] = location.hash.slice(2).split("/");
   const v = Object.hasOwn(VIEWS, first) ? first : "home";
@@ -504,7 +581,7 @@ async function route() {
   main.onclick = main.oninput = main.onsubmit = null;
   if (dlg.open) dlg.close();
   main.dataset.view = v;
-  const section = ["collection", "community"].includes(v) ? "custom" : v === "connect" ? "help" : v === "convoke" ? "play" : v;
+  const section = ["collection", "community"].includes(v) ? "custom" : v === "connect" ? "help" : v === "convoke" ? "play" : v === "card" ? "decks" : v;
   $$(".top nav a, .top .avatar").forEach(a => a.getAttribute("href") === "#/" + section ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   document.title = `${TITLES[v]} - ultra-mtg`;
   try { await VIEWS[v](arg); }

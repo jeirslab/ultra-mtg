@@ -26,6 +26,7 @@ worked answers {"message": text}. portal.py has already checked sign-in and, for
   /api/now                   what the player is doing right now (now.py)
   /api/forge...              the Forge table and deck tests (forge.py)
   /api/convoke               open webcam tables at convoke.games (convoke.py)
+  /api/owned..., /api/decks/<id>/owned, /api/card   the cards a player owns, and a card's page (owned.py)
   /api/bans                  admins: GET, POST {name, minutes, reason}, DELETE {name} (bans.py)
 """
 import hashlib
@@ -48,6 +49,7 @@ import convoke
 import custom_cards
 import deck_tools
 import friends
+import owned
 import proxies
 
 MAX_BODY = 1 << 16
@@ -224,7 +226,7 @@ def _bracket(r: Req, deck: dict, content: str, given) -> dict:
     return {"bracket": level, "bracketEstimated": True, "bracketWhy": why}
 
 
-def _summary(r: Req, row: tuple, given: dict) -> dict:
+def _summary(r: Req, row: tuple, given: dict, have: dict | None = None) -> dict:
     deck_id, name, uploaded, content, profile = row
     site, _, creator = (profile or "cockatrice").partition(":")
     deck = ai.cod_to_deck(content, name, {})
@@ -232,6 +234,7 @@ def _summary(r: Req, row: tuple, given: dict) -> dict:
     if commander and deck["format"] == "casual":
         deck["format"] = "commander"
     return {"id": deck_id, "name": name, "commander": commander, **(_bracket(r, deck, content, given.get(deck_id)) if commander else {}), "updated": str(uploaded)[:19], "source": site, "creator": creator, "followed": bool(profile) and profile.endswith(":"),
+            "owned": {k: v for k, v in (owned.tally(owned.deck_cards(deck), have) or {}).items() if k != "missing"} or None,
             "cards": deck["count"] if deck else 0, "format": (deck["format"].capitalize() if deck else "")}
 
 
@@ -309,9 +312,9 @@ def card_data(cards: list, lookup, custom) -> tuple:
 
 
 def get_decks(r: Req) -> dict:
-    out, given = {"cockatrice": [], "synced": []}, r.portal.store.brackets(r.who)
+    out, given, have = {"cockatrice": [], "synced": []}, r.portal.store.brackets(r.who), owned.counts(r.portal.store, r.who)
     for row in r.portal.store.decks(r.who):
-        d = _summary(r, row, given)
+        d = _summary(r, row, given, have)
         out["cockatrice" if d["source"] == "cockatrice" else "synced"].append(d)
     return out
 
@@ -320,8 +323,11 @@ def get_deck(r: Req, deck_id: str) -> dict:
     row = next((x for x in r.portal.store.decks(r.who) if x[0] == int(deck_id)), None)  # the player's own only
     if not row:
         raise ApiError(404, "No such deck of yours.")
-    s = _summary(r, row, r.portal.store.brackets(r.who))
+    have = owned.counts(r.portal.store, r.who)
+    s = _summary(r, row, r.portal.store.brackets(r.who), have)
     cards, note = card_data(cod_cards(row[3]), r.portal.lookup, r.portal.custom)
+    if have is not None:
+        cards = [{**c, "owned": c["qty"] if deck_tools._front(c["name"]) in owned.BASICS else have.get(deck_tools._front(c["name"]), 0)} for c in cards]
     return {**s, "count": s["cards"], "cards": cards, "note": note}
 
 
@@ -341,6 +347,15 @@ ROUTES = [
     ("POST", r"decks/bracket", deck_tools.post_bracket, MAX_BODY),
     ("POST", r"decks/(\d{1,10})", deck_tools.post_edit, MAX_BODY),
     ("POST", r"decks/(\d{1,10})/unfollow", deck_tools.post_unfollow, MAX_BODY),
+    ("GET", r"decks/(\d{1,10})/owned", owned.get_deck_owned, 0),
+    ("GET", r"owned", owned.get_owned, 0),
+    ("POST", r"owned", owned.post_owned, MAX_BODY),
+    ("GET", r"owned/cards", owned.get_cards, 0),
+    ("POST", r"owned/check", owned.post_check, MAX_BODY),
+    ("POST", r"owned/([0-9a-f]{12})/sync", owned.post_sync, MAX_BODY),
+    ("PUT", r"owned/([0-9a-f]{12})", owned.put_owned, MAX_BODY),
+    ("DELETE", r"owned/([0-9a-f]{12})", owned.delete_owned, MAX_BODY),
+    ("GET", r"card", owned.get_card, 0),
     ("GET", r"printings", deck_tools.get_printings, 0),
     ("POST", r"printings", deck_tools.post_printing, MAX_BODY),
     ("GET", r"brewers", get_brewers, 0),

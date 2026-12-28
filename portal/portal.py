@@ -136,6 +136,8 @@ class Store:
         friends.migrate(self)
         import convoke
         convoke.migrate(self)
+        import owned
+        owned.migrate(self)
         import sync
         sync.migrate(self)
         import bots

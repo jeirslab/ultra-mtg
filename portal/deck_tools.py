@@ -52,17 +52,18 @@ def _bad(message: str, code: int = 400):
 
 # ── search ──────────────────────────────────────────────────────────────────
 
-def ask(url: str, open_=deck_links._DECK_OPENER.open) -> dict:
-    """A JSON answer of a card or deck site; one request a second for everybody together."""
+def ask(url: str, open_=deck_links._DECK_OPENER.open, body: dict | None = None) -> dict:
+    """A JSON answer of a card or deck site, a POST with a body; one request a second for everybody together."""
     with _turn:
         time.sleep(max(0.0, _last[0] + moxfield.DELAY - time.monotonic()))
         _last[0] = time.monotonic()
-    req = urllib.request.Request(url, headers={"User-Agent": "ultra-mtg/1.0", "Accept": "application/json"})
+    req = urllib.request.Request(url, None if body is None else json.dumps(body).encode(),
+                                 {"User-Agent": "ultra-mtg/1.0", "Accept": "application/json", **({"Content-Type": "application/json"} if body else {})})
     with open_(req, timeout=20) as r:
-        body = r.read(deck_links.DECK_MAX_BYTES + 1)
-    if len(body) > deck_links.DECK_MAX_BYTES:
+        answer = r.read(deck_links.DECK_MAX_BYTES + 1)
+    if len(answer) > deck_links.DECK_MAX_BYTES:
         raise ValueError("answer too large")
-    return json.loads(body)
+    return json.loads(answer)
 
 
 def _moxfield(q: dict, ask_) -> list:

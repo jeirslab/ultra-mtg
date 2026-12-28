@@ -49,6 +49,7 @@ class Store(FakeDB):
         return [(i, n, "2026-12-27 00:00:00", c, source.get(i)) for i, (n, c) in self.files.items()] if who == "ann" else []
 
     def brackets(self, who): return self.given
+    def _q(self, _db, _sql, _args=()): return 0, []  # no owned cards
 
     def save_deck(self, i, name, content, old):
         if self.files[i][1] != old:
