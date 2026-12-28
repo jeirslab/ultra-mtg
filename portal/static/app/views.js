@@ -93,20 +93,37 @@ function picture(src, name) {
 // A group's feed in #feed, with its own clicks: open a card, view a deck, filter by kind. A replay is a download.
 const FEED_KINDS = [["", "All"], ["games", "Games"], ["cards", "Cards"], ["decks", "Decks"]];
 const kindsBar = () => `<span class="seg">${FEED_KINDS.map(([k, t]) => `<button type="button" data-kind="${k}" aria-pressed="${feed.kind === k}">${t}</button>`).join("")}</span>`;
-const feedItem = (f, i) => `<li class="card">${face(f.who, f.avatar)}<div class="what"><p><b>${esc(f.who)}</b> ${esc(f.text)} <span class="muted small">${ago(f.age)}</span></p>
-      ${f.detail ? `<p class="small">${esc(f.detail)}</p>` : ""}${f.kind === "decks" ? `<button type="button" class="small ghost" data-deck="${f.deck}">View deck</button>` : ""}
-      ${f.replay ? `<a class="button small ghost" href="/api/groups/${feed.group}/replays/${f.replay}" download="cockatrice-game-${f.replay}.cor" title="Opens in desktop Cockatrice: File, Watch replay. It shows every hand.">Download replay</a>` : ""}
-      ${f.card ? `<p class="small">${esc(f.card)}</p>` : ""}</div>${f.card ? `<button type="button" class="open thumbcard" data-pic="${i}" aria-label="Open ${esc(f.card)}"><img class="pic" src="${esc(f.img)}" alt="${esc(f.card)}" loading="lazy"></button>` : ""}</li>`;
+// One feed event as a tile (LAB-68), on the home page and the group pages: a picture on the left, and a deck or card tile opens it.
+const GAME = svg("M2 1h4l6 6 1.5-1.5 1 1-2 2 2.5 2.5-2 2L10.5 10.5l-2 2-1-1L9 10 3 4V1Zm1.5 1.5v1L9 9.5l.5-.5-6-6.5Z");
+const feedItem = (f, i) => {
+  const say = `${f.who} ${f.text}${f.detail ? `: ${f.detail}` : ""}${f.card ? `: ${f.card}` : ""}`;
+  const [pic, open] = f.kind === "decks" ? [`<p class="art" data-cover="${f.deck}"></p>`, `<a class="open-tile" href="#/decks/${feed.group}.${f.deck}" aria-label="Open the deck: ${esc(say)}"></a>`]
+    : f.card ? [`<p class="art"><img class="pic" src="${esc(f.img)}" alt="" loading="lazy"></p>`, `<button type="button" class="open-tile" data-pic="${i}" aria-label="Open the card: ${esc(say)}"></button>`]
+    : [`<p class="art icon">${GAME}</p>`, ""];
+  return `<li class="card feed-tile feed-${f.kind}">${pic}<div class="what"><p class="who">${face(f.who, f.avatar)}<span><b>${esc(f.who)}</b> ${esc(f.text)} <span class="muted small">${ago(f.age)}</span></span></p>
+      ${f.detail ? `<p class="small">${esc(f.detail)}</p>` : ""}${f.card ? `<p class="small"><b>${esc(f.card)}</b></p>` : ""}
+      ${f.replay ? `<a class="button small ghost" href="/api/groups/${feed.group}/replays/${f.replay}" download="cockatrice-game-${f.replay}.cor" title="Opens in desktop Cockatrice: File, Watch replay. It shows every hand.">Download replay</a>` : ""}</div>${open}</li>`;
+};
+// Deck art and colours into every [data-cover] on the page; fetched once a view, it waits for Scryfall after a restart.
+let covers = null;
+const paintCovers = () => (covers ||= api("decks/covers").then(c => c.covers, () => ({}))).then(found => {
+  for (const el of $$("[data-cover]")) {
+    const c = found[el.dataset.cover], art = el.classList.contains("art") ? el : $(".art", el);
+    if (!c || $("img", art)) continue;
+    if (c.art) art.insertAdjacentHTML("afterbegin", `<img src="${esc(c.art)}" alt="" loading="lazy">`);
+    const dots = $(".colors", art); if (dots) dots.innerHTML = [...c.colors].map(sym).join("");
+  }
+});
 function showFeed(events, empty) {
-  let items = [];
+  let items = []; covers = null;  // a deck saved since the last view gets its art
   const draw = () => {
     items = events.filter(f => !feed.kind || f.kind === feed.kind);
     $("#feed").innerHTML = items.map(feedItem).join("") || `<li class="card"><span>${empty}</span></li>`;
+    paintCovers();
   };
   main.onclick = e => {
     const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
     if (d.pic) picture(items[d.pic].img, items[d.pic].card);
-    if (d.deck) api(`groups/${feed.group}/decks/${d.deck}`).then(k => results(k.name, [`<ul class="list">${k.cards.map(c => `<li><span>${c.qty} ${esc(c.name)}</span></li>`).join("")}</ul>`], "No cards."), ex => toast(ex.message));
     if (d.kind !== undefined) { feed.kind = d.kind; $$("[data-kind]").forEach(x => x.setAttribute("aria-pressed", x === b)); draw(); }
   };
   draw();
@@ -277,13 +294,7 @@ async function viewDecks(key) {
     ${decks.synced.length ? `<p class="small muted">Edits you make to a synced deck are kept. Moxfield can take a while to list a recent edit: open that deck and sync it on its own to get it right away. <a href="#/settings">Profiles and subscriptions</a></p>` : ""}</div>`;
   wireDecks(); const act = main.onclick;
   main.onclick = e => { if (!e.target.closest("[data-add]")) return act(e); const f = $("#dk-link"); f.hidden = !f.hidden; if (!f.hidden) $("#dk-url").focus(); };
-  const { covers } = await api("decks/covers");
-  if (mine !== turn) return;
-  for (const li of $$("[data-cover]")) {
-    const c = covers[li.dataset.cover]; if (!c) continue;
-    if (c.art) $(".art", li).insertAdjacentHTML("afterbegin", `<img src="${esc(c.art)}" alt="" loading="lazy">`);
-    $(".colors", li).innerHTML = [...c.colors].map(sym).join("");
-  }
+  covers = null; await paintCovers();
 }
 
 async function viewDeck(key) {

@@ -195,9 +195,25 @@ dialog#dlg.wide-dlg{width:min(46rem,94vw)}
 table.pick{min-width:34rem} table.pick input{width:1.15rem;height:1.15rem}
 .feed{list-style:none;margin:0;padding:0;display:grid;gap:.75rem}
 .feed li{display:flex;gap:.9rem;align-items:flex-start}
-.feed .what{flex:1;min-width:0} .feed .what p{margin:0 0 .4rem}
-.feed .thumbcard{display:block;width:6.5rem;flex:none;padding:0;margin:0;border:0;background:none;min-height:0}
-@media(max-width:52rem){.filters .span2{grid-column:1/-1}.feed li{gap:.6rem;padding:.75rem}.feed .thumbcard{width:4.5rem}}
+.feed .what{flex:1;min-width:0} .feed .what p{margin:0 0 .4rem;overflow-wrap:anywhere}
+/* LAB-68: a feed tile, its picture on the left; .open-tile covers the whole tile, the replay link stays above it */
+.feed .feed-tile{position:relative;padding:0;overflow:hidden;align-items:stretch;gap:0;transition:transform .18s ease,box-shadow .18s ease}
+.feed-tile .art{position:relative;flex:none;width:7.5rem;min-height:5.5rem;margin:0;max-width:none;background:#3d1b59;overflow:hidden}
+.feed-tile .art>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 25%;border-radius:0}
+.feed-cards .art{background:var(--act-soft);padding:.5rem}
+.feed-cards .art>img{position:static;height:auto;object-fit:contain;border-radius:4.5%}
+.feed-tile .art.icon{display:flex;align-items:center;justify-content:center;background:var(--act-soft);color:var(--act)}
+.feed-tile .art.icon svg{width:2.25rem;height:2.25rem}
+.feed-tile .what{padding:.8rem 1rem}
+.feed-tile .who{display:flex;align-items:flex-start;gap:.5rem}
+.feed-tile .who .avatar{width:28px;height:28px;min-height:0;flex:none;font-size:.6875rem}
+.feed-tile .open-tile{position:absolute;inset:0;margin:0;padding:0;border:0;border-radius:inherit;background:none;min-height:0;min-width:0;cursor:pointer}
+.feed-tile .what a,.feed-tile .what .button{position:relative;z-index:1}
+.feed-tile:has(.open-tile):hover{transform:translateY(-2px);box-shadow:0 10px 22px rgb(0 0 0/.22)}
+.feed-tile:has(.open-tile:focus-visible){outline:3px solid var(--act);outline-offset:2px}
+.feed-tile .open-tile:focus-visible{outline:0}
+@media(prefers-reduced-motion:reduce){.feed-tile{transition:none}.feed-tile:hover{transform:none}}
+@media(max-width:52rem){.filters .span2{grid-column:1/-1}.feed li{gap:.6rem;padding:.75rem}.feed .feed-tile{padding:0;gap:0}.feed-tile .art{width:5.25rem}.feed-tile .what{padding:.65rem .75rem}}
 /* large default type on a narrow phone: wrap, never scroll sideways */
 .row>*,.actions>*,.seg{min-width:0;max-width:100%}
 .row .grow{flex-basis:min(14rem,100%)}
