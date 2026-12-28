@@ -176,6 +176,38 @@ class McpTest(unittest.TestCase):
         asyncio.run(go())
         self.assertEqual(sent, [200, 200, 429, 200])
 
+    def test_consent_takes_one_click_and_explains_a_used_sign_in(self):
+        import base64
+        import hashlib
+        import html
+        import re
+
+        from fastmcp.server.auth.oidc_proxy import OIDCConfiguration
+        from key_value.aio.stores.memory import MemoryStore
+        from starlette.testclient import TestClient
+        idp = "https://idp.example"
+        found = OIDCConfiguration(issuer=idp, authorization_endpoint=idp + "/a", token_endpoint=idp + "/t", jwks_uri=idp + "/j",
+                                  response_types_supported=["code"], subject_types_supported=["public"],
+                                  id_token_signing_alg_values_supported=["RS256"])
+        back = "https://claude.ai/api/mcp/auth_callback"
+        with mock.patch.object(mtg_mcp.SignIn, "get_oidc_configuration", return_value=found):
+            auth = mtg_mcp.SignIn(config_url=idp, client_id="c", client_secret="s" * 32, base_url="https://mtg.example",
+                                  allowed_client_redirect_uris=[back], consent_csp_policy=mtg_mcp.CONSENT_CSP, client_storage=MemoryStore())
+        web = TestClient(FastMCP("t", auth=auth).http_app(), base_url="https://mtg.example", follow_redirects=False)
+        client = web.post("/register", json={"redirect_uris": [back], "token_endpoint_auth_method": "none"}).json()["client_id"]
+        to = web.get("/authorize", params={"response_type": "code", "client_id": client, "redirect_uri": back, "state": "x",
+                                           "code_challenge": "c" * 43, "code_challenge_method": "S256"}).headers["location"]
+        page = web.get(to).text
+        script = re.search("<script>(.*?)</script>", page, re.S)[1]
+        self.assertIn(f"script-src 'sha256-{base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()}'", html.unescape(page))
+        form = {**dict(re.findall(r'name="(txn_id|csrf_token)" value="([^"]+)"', page)), "action": "approve"}
+        first = web.post(to, data=form)
+        self.assertEqual((first.status_code, first.headers["location"].split("?")[0]), (302, idp + "/a"))
+        asyncio.run(auth._transaction_store.delete(key=form["txn_id"]))  # what a finished sign-in does
+        again = web.post(to, data=form)
+        self.assertEqual(again.status_code, 400)
+        self.assertIn("finished or has expired", again.text)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -16,6 +16,8 @@ Without an `oidc` section it serves unauthenticated on 127.0.0.1 only (local dev
 Run: ultra-mtg-mcp config.json
 """
 import asyncio
+import base64
+import hashlib
 import json
 import os
 import secrets
@@ -33,9 +35,43 @@ from fastmcp.server.middleware.response_limiting import ResponseLimitingMiddlewa
 from fastmcp.tools.base import ToolResult
 from mcp.types import ImageContent, TextContent
 from starlette.middleware import Middleware
-from starlette.responses import JSONResponse
+from starlette.responses import HTMLResponse, JSONResponse
 
 MAX_ART = 12 << 20  # ai_cards.MAX_DOWNLOAD
+
+# The consent form works once: a second click came after the sign-in was done and put an error over it.
+ONE_CLICK = """(() => {
+  const form = document.getElementById("consentForm");
+  let sent = false;
+  form.addEventListener("submit", e => {
+    if (sent) return e.preventDefault();
+    sent = true;
+    e.submitter.textContent = "Connecting\u2026";
+  });
+  addEventListener("pageshow", e => { if (e.persisted) location.reload(); });
+})();"""
+# FastMCP's own policy for the page, and this one script.
+CONSENT_CSP = ("default-src 'none'; style-src 'unsafe-inline'; img-src https: data:; base-uri 'none'; "
+               f"script-src 'sha256-{base64.b64encode(hashlib.sha256(ONE_CLICK.encode()).digest()).decode()}'")
+SIGN_IN_OVER = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Sign-in finished or expired</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"></head><body>
+<h1>This sign-in is finished or has expired</h1>
+<p>Go back to your AI app. If it shows the connector as connected, you are done. If not, press Connect there again.</p>
+</body></html>"""
+
+
+class SignIn(OIDCProxy):
+    async def _handle_consent(self, request):
+        r = await super()._handle_consent(request)
+        if r.status_code == 200:
+            page = r.body.decode().replace("</body>", f"<script>{ONE_CLICK}</script></body>")
+        elif b"expired transaction" in r.body:
+            page = SIGN_IN_OVER
+        else:
+            return r
+        out = HTMLResponse(page, r.status_code, {"X-Frame-Options": "DENY"})
+        out.raw_headers += [h for h in r.raw_headers if h[0] == b"set-cookie"]
+        return out
 
 
 def username() -> str:
@@ -376,7 +412,7 @@ def main() -> None:  # pragma: no cover
     if oidc:
         with open(os.path.join(os.environ["CREDENTIALS_DIRECTORY"], "oidc-secret"), encoding="utf-8") as f:
             secret = f.read().strip()
-        mcp.auth = OIDCProxy(
+        mcp.auth = SignIn(
             config_url=oidc["configUrl"],
             client_id=oidc["clientId"],
             client_secret=secret,
@@ -386,6 +422,7 @@ def main() -> None:  # pragma: no cover
             # offline_access makes Authentik give a refresh token, so players don't sign in every day.
             extra_authorize_params={"scope": "openid profile offline_access"},
             allowed_client_redirect_uris=cfg["redirectUris"],
+            consent_csp_policy=CONSENT_CSP,
         )
         add_whoami(mcp, cfg)
         if cfg.get("portalUrl"):
