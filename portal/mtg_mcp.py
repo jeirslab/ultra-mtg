@@ -298,6 +298,22 @@ def add_decks(mcp, cfg: dict, call=portal_call):
         per changed deck, in the background; deck_sync_settings says how it went)."""
         return portal("moxfield/sync" + (f"/{deck_id}" if deck_id is not None else ""), {})
 
+    @mcp.tool(annotations=read)
+    def search_my_cards(text: str = "", type: str = "", colors: str = "", max_mv: int | None = None, collection: str = "", page: int = 1) -> dict:
+        """Search the cards the player owns on paper, to build decks from what they have. text: words in the name or rules
+        text. type: words of the type line, like "legendary creature". colors: the colour identity a card must fit in, like
+        WU for a white-blue commander's deck, or C for colourless. max_mv: highest mana value. A page has 40 cards: narrow the
+        search instead of reading every page. owned is how many copies, of any printing. `collections` lists the player's
+        imported collections: only those with printed count as owned; search another one by its id in collection."""
+        return portal("owned/cards", text=text, type=type, colors=colors, max_mv=max_mv, collection=collection, page=page)
+
+    @mcp.tool(annotations=read)
+    def check_owned(deck_id: int | None = None, cards: list[dict] | None = None) -> dict:
+        """How much of a deck the player owns on paper: a saved deck by its id (my_decks; its sideboard is not counted), or
+        a list you are planning: [{"name": "Sol Ring", "qty": 1}]. `missing` has each card they are short of. Any printing
+        counts, and basic lands always count as owned. Copies that are in another paper deck are not known here."""
+        return portal("owned/check", {"deck": deck_id} if deck_id is not None else {"cards": cards})
+
     @mcp.tool
     def stop_syncing_deck(deck_id: int) -> dict:
         """Stop following one deck (`followed` in my_decks). The deck stays, as the player's own copy."""
